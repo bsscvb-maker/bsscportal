@@ -87,9 +87,9 @@
      return Number.isFinite(parsed) ? parsed : -1;
     };
     const receiptTimes = new Map(receipts.slice(1).filter(row=>row[0]&&row[3]).map(row=>[row[3],row[0]+' ET']));
-    members.sort((a,b)=>Number(receiptTimes.has(a[0]))-Number(receiptTimes.has(b[0])) ||
-      (receiptTimes.has(a[0]) ? Date.parse(receiptTimes.get(b[0]).replace(' ET',''))-Date.parse(receiptTimes.get(a[0]).replace(' ET','')) : timestamp(b)-timestamp(a)) ||
-      String(a[0]).localeCompare(String(b[0])));
+    const reportTime = row => receiptTimes.has(row[0])
+      ? Date.parse(receiptTimes.get(row[0]).replace(' ET','')) : timestamp(row);
+    members.sort((a,b)=>reportTime(b)-reportTime(a)||String(a[0]).localeCompare(String(b[0])));
     const voted = row => row[1] === 'Voted';
     const hasSelections = count => row => voted(row) && Number(row[2]) === count;
     const eligibleCount = Number(totals[0] ?? members.length);
