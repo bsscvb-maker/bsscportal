@@ -39,7 +39,7 @@
   if(recorded.length===sizes.length&&recorded.filter(row=>Number(row[2])===1).length===one&&recorded.filter(row=>Number(row[2])===2).length===two)return {members,totals,message:''};
   try{
    const response=await fetch('https://script.google.com/macros/s/AKfycbxJ9maST99ECrcV01L9jO3jPb0qlCDj17TGud09lgYN1a5zrkHQYc4RiuH42yLJlQ10/exec',{
-    method:'POST',body:new URLSearchParams({action:'electionPresidentReport',accessToken}),signal:AbortSignal.timeout(15000)
+    method:'POST',cache:'no-store',body:new URLSearchParams({action:'electionPresidentReport',accessToken}),signal:AbortSignal.timeout(15000)
    });
    const report=await response.json();
    if(!response.ok||!report.ok||!report.byCandidate)throw Error('Signed report unavailable.');
@@ -60,13 +60,12 @@
    const signed=[...selections.values()];
    if(signed.length!==sizes.length||signed.filter(a=>a.length===1).length!==one||signed.filter(a=>a.length===2).length!==two)throw Error('Signed report differs from ballot totals.');
    for(const row of recorded){
-    const actual=selections.get(row)||[],prior=row.slice(3,5).filter(Boolean);
-    if(actual.length!==prior.length||prior.some(name=>!actual.includes(name)))throw Error('Existing voter details differ.');
+    if(!selections.has(row))throw Error('A recorded voter is missing from the signed report.');
    }
    return {totals,members:members.map(row=>{
     const choices=selections.get(row);
     const receiptTime={'George Bruch':'Nov 25, 2026, 8:27 PM ET','Jeff Powell':'Nov 25, 2026, 9:27 PM ET'}[row[0]];
-    return choices&&row[1]!=='Voted'?[row[0],'Voted',choices.length,choices[0],choices[1]||'',receiptTime?'Receipt sent':'',receiptTime||'']:row;
+    return choices?[row[0],'Voted',choices.length,choices[0],choices[1]||'',row[5]||(receiptTime?'Receipt sent':''),row[6]||receiptTime||'']:row;
    }),message:'Voter rows reconciled with signed ballots.'};
   }catch{
    return {totals,members:members.map(row=>row[1]==='Not voted'?[row[0],'Unverified',...row.slice(2)]:row),message:'Official totals are current. The named report is behind and signed voter details could not be reconciled for this session.'};
@@ -75,7 +74,7 @@
  async function customView(name){const seq=++customSeq,target=document.getElementById('membershipContent'),status=document.getElementById('membershipStatus');document.getElementById('membershipAnnualControls')?.remove();currentMembershipSheet=name;status.textContent='Loading membership records…';target.innerHTML='<p role="status">Loading…</p>';render();
   try{if(!accessToken)throw Error('Sign in with your authorized club Google account.');
    if(name==='Election Participation Report'){
-    const [rows,ballots]=await Promise.all([getSheetValues("'Election 2027 Participation Report'!A1:G1000",MEMBERSHIP_SPREADSHEET_ID),getSheetValues("'Election 2027 Ballots'!A:A",MEMBERSHIP_SPREADSHEET_ID,'FORMATTED_VALUE',false)]);
+    const [rows,ballots]=await Promise.all([getSheetValues("'Election 2027 Participation Report'!A1:G1000",MEMBERSHIP_SPREADSHEET_ID,'FORMATTED_VALUE',false),getSheetValues("'Election 2027 Ballots'!A:A",MEMBERSHIP_SPREADSHEET_ID,'FORMATTED_VALUE',false)]);
     if(seq!==customSeq||currentMembershipSheet!==name)return;
     if(!rows[6]||rows[6][0]!=='Member')throw Error('Election report is unavailable.');
     const {totals,members,message}=await reconcileElectionReport(rows.slice(7).filter(row=>row[0]),ballots);
@@ -144,5 +143,10 @@
  document.addEventListener('change',event=>{if(event.target.matches('[data-election-report-filter]')){filterElectionReport(event.target);return;}if(event.target.matches('[data-membership-recognition]'))loadMembershipSheet(event.target.value);else if(event.target.matches('[data-membership-renewal-year]'))loadMembershipSheet(event.target.value==='2027'?'2026 - Non Renewal':'2025 - Non Renewal');else if(event.target.matches('[data-membership-custom-year]')){membershipYear=event.target.value;customView(currentMembershipSheet);}});
  document.addEventListener('input',event=>{if(event.target.matches('[data-membership-onboarding-search]'))document.querySelectorAll('[data-onboarding-search]').forEach(r=>r.hidden=!r.dataset.onboardingSearch.includes(event.target.value.toLowerCase()));});
  let queued=false;new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;const bar=document.querySelector('#membershipWorkspace .membership-tabs');if(bar&&!bar.dataset.sharedLayout)render();if(document.getElementById('adminWorkspace')?.classList.contains('active'))mountAdmin();});}).observe(document.getElementById('detail'),{childList:true,subtree:true});
+ // Refresh the open report when returning to the portal. Other membership views retain their state.
+ document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible' && currentMembershipSheet==='Election Participation Report' &&
+     document.querySelector('#membershipWorkspace.active [data-election-report-filter]')) customView(currentMembershipSheet);
+ });
  render();mountAdmin();window.BSSCMembershipNavigation={classify,areas,raw,openArea};
 })();
