@@ -7298,18 +7298,35 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       const status = document.getElementById('financeReconciliationStatus');
       const uncleared = rows.slice(1).map((row,index) => ({row,sourceRow:index + 2})).filter(item => ['no','pending at chase'].includes(String(item.row[14] || '').trim().toLowerCase())).sort((a,b) => b.sourceRow - a.sourceRow);
       const {paypalBundles,paypalDetails,differences} = financeSettlementLinks(rows);
-      updateFinanceReconciliationCount(uncleared.length);
+      // Show the payment and fee with the uncleared transfer where they can be cleared together.
+      const unclearedRows = new Set(uncleared.map(item => item.sourceRow));
+      const shownDetails = new Set();
+      for (const [transfer, members] of paypalBundles) {
+        if (!unclearedRows.has(transfer)) continue;
+        members.filter(n => n !== transfer).forEach(n => shownDetails.add(n));
+      }
+      const entries = uncleared.filter(item => !shownDetails.has(item.sourceRow));
+      const settlementSummary = sourceRow => {
+        const members = paypalBundles.get(sourceRow);
+        if (!members) return '';
+        return members.filter(n => n !== sourceRow).map(n => {
+          const row = rows[n - 1];
+          const label = row[12] === 'Expense' ? 'Processing fee' : 'Gross payment';
+          return label + ': ' + row[9];
+        }).join(' · ');
+      };
+      updateFinanceReconciliationCount(entries.length);
       const columns = [[0,'Date'],[3,'Description'],[6,'Fund'],[7,'Activity'],[8,'Payee/Payer'],[9,'Amount'],[13,'Payment Method']];
       const filterValue = (item,column) => column === -1 ? String(item.sourceRow) : column === 14 ? (paypalDetails.has(item.sourceRow) ? 'Clears with bank transfer' : String(item.row[14] || 'No')) : String(item.row[column] || '');
       const filterHeader = (column,label) => {
-        const options = [...new Set(uncleared.map(item => filterValue(item,column)))].filter(Boolean).sort((a,b) => a.localeCompare(b,undefined,{numeric:true}));
+        const options = [...new Set(entries.map(item => filterValue(item,column)))].filter(Boolean).sort((a,b) => a.localeCompare(b,undefined,{numeric:true}));
         return `<th><label class="reconciliation-filter-label"><span>${esc(label)} <span class="reconciliation-filter-arrow" aria-hidden="true">▾</span></span><select data-reconciliation-filter="${column}" aria-label="Filter ${esc(label)}"><option value="">All</option>${options.map(value => `<option value="${esc(value)}">${esc(value)}</option>`).join('')}</select></label></th>`;
       };
-      target.innerHTML = `<p class="control-edit-note">Select entries after they post in Chase, then click Submit. PayPal and Chase card deposits clear the payment, fee, and net transfer together.</p><div class="table-tools reconciliation-toolbar"><label class="table-search-wrap"><span class="sr-only">Search uncleared ledger entries</span><input class="table-search" type="search" id="reconciliationSearch" placeholder="Search uncleared ledger entries…" autocomplete="off"></label><button type="button" class="reconciliation-action" id="reconciliationResetFilters">Reset filters</button><button type="button" class="reconciliation-submit" data-reconciliation-submit>Submit</button></div><div class="table-search-count" id="reconciliationSearchCount"></div><div class="table-wrap"><table class="data-table"><thead><tr>${filterHeader(-1,'Row')}${columns.map(([column,label]) => filterHeader(column,label)).join('')}${filterHeader(14,'Bank status / clear')}<th>Actions</th></tr></thead><tbody>${uncleared.map(item => `<tr data-reconciliation-source="${item.sourceRow}"><td>${item.sourceRow}</td>${columns.map(([column]) => `<td>${esc(item.row[column] || '')}</td>`).join('')}<td>${paypalDetails.has(item.sourceRow) ? '<span class="reconciliation-linked">Clears with bank transfer</span>' : `<div class="reconciliation-clear-actions">${String(item.row[14] || '').trim().toLowerCase() === 'pending at chase' ? '<span class="reconciliation-pending-status">Pending at Chase</span>' : ''}<label class="reconciliation-check"><input type="checkbox" data-clear-row="${item.sourceRow}"> ${paypalBundles.has(item.sourceRow) ? `Clear <span class="reconciliation-linked-badge" title="Clears the linked payments, fees, and bank transfer together after posting">${paypalBundles.get(item.sourceRow).length} linked</span>${differences.get(item.sourceRow) ? `<span class="reconciliation-pending-status">Difference: ${money(differences.get(item.sourceRow)/100)}</span>` : ''}` : 'Clear'}</label>${paypalBundles.has(item.sourceRow) && String(item.row[14] || '').trim().toLowerCase() !== 'pending at chase' ? `<button type="button" class="reconciliation-pending-btn" data-pending-row="${item.sourceRow}">Pending at Chase</button>` : ''}</div>`}</td><td><button type="button" class="reconciliation-action" aria-label="Edit transaction row ${item.sourceRow}" data-reconciliation-edit="${item.sourceRow}">Action</button></td></tr>`).join('')}</tbody></table></div><div class="reconciliation-submit-footer"><button type="button" class="reconciliation-submit" data-reconciliation-submit>Submit</button></div>`;
-      status.textContent = `${uncleared.length} uncleared ledger entries. Linked payment, fee, refund, and transfer rows are bookkeeping components, not separate bank deposits.`;
+      target.innerHTML = `<p class="control-edit-note">Select entries after they post in Chase, then click Submit. PayPal and Chase card deposits clear the payment, fee, and net transfer together.</p><div class="table-tools reconciliation-toolbar"><label class="table-search-wrap"><span class="sr-only">Search uncleared ledger entries</span><input class="table-search" type="search" id="reconciliationSearch" placeholder="Search uncleared ledger entries…" autocomplete="off"></label><button type="button" class="reconciliation-action" id="reconciliationResetFilters">Reset filters</button><button type="button" class="reconciliation-submit" data-reconciliation-submit>Submit</button></div><div class="table-search-count" id="reconciliationSearchCount"></div><div class="table-wrap"><table class="data-table"><thead><tr>${filterHeader(-1,'Row')}${columns.map(([column,label]) => filterHeader(column,label)).join('')}${filterHeader(14,'Bank status / clear')}<th>Actions</th></tr></thead><tbody>${entries.map(item => `<tr data-reconciliation-source="${item.sourceRow}"><td>${item.sourceRow}</td>${columns.map(([column]) => `<td>${esc(item.row[column] || '')}${column === 3 && paypalBundles.has(item.sourceRow) ? `<br><small>${esc(settlementSummary(item.sourceRow))}</small>` : ''}</td>`).join('')}<td>${paypalDetails.has(item.sourceRow) ? '<span class="reconciliation-linked">Clears with bank transfer</span>' : `<div class="reconciliation-clear-actions">${String(item.row[14] || '').trim().toLowerCase() === 'pending at chase' ? '<span class="reconciliation-pending-status">Pending at Chase</span>' : ''}<label class="reconciliation-check"><input type="checkbox" data-clear-row="${item.sourceRow}"> ${paypalBundles.has(item.sourceRow) ? `Clear <span class="reconciliation-linked-badge" title="Clears the linked payments, fees, and bank transfer together after posting">${paypalBundles.get(item.sourceRow).length} linked</span>${differences.get(item.sourceRow) ? `<span class="reconciliation-pending-status">Difference: ${money(differences.get(item.sourceRow)/100)}</span>` : ''}` : 'Clear'}</label>${paypalBundles.has(item.sourceRow) && String(item.row[14] || '').trim().toLowerCase() !== 'pending at chase' ? `<button type="button" class="reconciliation-pending-btn" data-pending-row="${item.sourceRow}">Pending at Chase</button>` : ''}</div>`}</td><td><button type="button" class="reconciliation-action" aria-label="Edit transaction row ${item.sourceRow}" data-reconciliation-edit="${item.sourceRow}">Action</button></td></tr>`).join('')}</tbody></table></div><div class="reconciliation-submit-footer"><button type="button" class="reconciliation-submit" data-reconciliation-submit>Submit</button></div>`;
+      status.textContent = `${entries.length} uncleared reconciliation entries. Each linked settlement appears on one line with its gross payment and processing fee.`;
       const search = document.getElementById('reconciliationSearch');
       const filters = [...target.querySelectorAll('[data-reconciliation-filter]')];
-      const bySource = new Map(uncleared.map(item => [item.sourceRow,item]));
+      const bySource = new Map(entries.map(item => [item.sourceRow,item]));
       const applyFilters = () => {
         const query = search.value.trim().toLowerCase();
         let visible = 0;
@@ -7319,7 +7336,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
           row.hidden = !match;
           if (match) visible += 1;
         });
-        document.getElementById('reconciliationSearchCount').textContent = `${visible} of ${uncleared.length} uncleared ledger entries shown`;
+        document.getElementById('reconciliationSearchCount').textContent = `${visible} of ${entries.length} reconciliation entries shown`;
       };
       search.addEventListener('input',applyFilters);
       filters.forEach(filter => filter.addEventListener('change',() => { filter.closest('th').classList.toggle('filter-active',!!filter.value); filter.title = filter.value || 'All entries'; applyFilters(); }));
@@ -7347,11 +7364,11 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       });
       const updateSelectionStatus = () => {
         setSubmitState('ready','Submit');
-        status.textContent = staged.size ? `${staged.size} row status changes selected — click Submit to save.` : `${uncleared.length} uncleared ledger entries. Select entries, then click Submit.`;
+        status.textContent = staged.size ? `${staged.size} row status changes selected — click Submit to save.` : `${entries.length} uncleared reconciliation entries. Select entries, then click Submit.`;
       };
       if (submittedCount) {
         setSubmitState('saved','Submitted ✓');
-        status.textContent = `${submittedCount} row status changes saved successfully. ${uncleared.length} transactions remain uncleared.`;
+        status.textContent = `${submittedCount} row status changes saved successfully. ${entries.length} transactions remain uncleared.`;
       }
       target.querySelectorAll('[data-pending-row]').forEach(button => button.addEventListener('click', () => {
         const sourceRow = Number(button.dataset.pendingRow);
