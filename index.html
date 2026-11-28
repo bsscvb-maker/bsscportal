@@ -5500,7 +5500,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       document.getElementById(targetId).innerHTML = `<div class="market-subsummary">${cards.map(([label,value,cls = '']) => `<div class="market-summary-card ${esc(cls)}"><span>${esc(label)}</span><strong>${esc(value || '—')}</strong></div>`).join('')}</div>`;
     }
 
-    function renderManufacturerSummary(rows, ordersRows=[]) {
+    function renderManufacturerSummary(rows, ordersRows=[], salesRows=[]) {
   const summary=rows[2]||[], minimum=String(summary[1]||'—'), current=String(summary[3]||'—'), raw=String(summary[5]||'');
   const amount=raw.match(/\$[\d,]+(?:\.\d{2})?/), ready=/ready/i.test(raw);
   renderMarketSummary('marketManufacturerSummary',[
@@ -5508,25 +5508,44 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
     ['Order Status',ready?'Ready to Submit':'On Hold',ready?'success':'on-hold'],
     ['Amount Needed',ready?'$0.00':(amount?amount[0]:'—'),ready?'success':'amount-needed']
   ]);
-  const candidates=[],isTrue=v=>/^(true|yes|1)$/i.test(String(v||'').trim());
-  for(const order of ordersRows.slice(1)){
-    if(!order[1]||!order[4]||isTrue(order[13]))continue;
-    for(const line of String(order[8]||'').split(/\s*\|\s*/)){
-      const match=line.trim().match(/^(.*?)\s+\((.+)\)\s+x\s*(\d+)\s*$/i);if(!match)continue;
-      const details=match[2].split(',').map(v=>v.trim());
-      candidates.push({key:[match[1],details[0]||'',details.slice(1).join(', ')].map(v=>v.trim().toLowerCase()).join('|'),name:String(order[4]).trim(),quantity:Number(match[3])||1});
-    }
+  const orders = new Map(ordersRows.slice(1).filter(order => order[1]).map(order => [String(order[1]), order]));
+  const keyFor = values => values.map(value => String(value ?? '').trim().toLowerCase()).join('\u0000');
+  const orderLines = new Map();
+  // Match the Manufacturer Summary sheet's Sales History filter and row order before sorting.
+  for (const [, id, item, quantity] of salesRows.slice(6)) {
+    const order = orders.get(String(id));
+    if (!order || /^(true|yes|1)$/i.test(String(order[13] ?? '').trim())) continue;
+    if (/lapel pin|celebrating 20 years patch|bikes for tykes challenge coin|bssc ring|bssc logo sticker/i.test(item)) continue;
+    const variant = String(item ?? '').match(/ \(([^)]*)\)$/);
+    const [size, ...color] = variant ? variant[1].split(',') : ['One Size'];
+    const product = variant ? item.slice(0, variant.index) : item;
+    const key = keyFor([product, size, color.join(','), Number(String(quantity ?? '').replace(/,/g, ''))]);
+    if (!orderLines.has(key)) orderLines.set(key, []);
+    orderLines.get(key).push(order);
   }
-  const enriched=rows.map(row=>Array.isArray(row)?[...row]:row), header=rows[4]||['ITEM TYPE','SIZE','COLOR','QTY','PRICE EACH','LINE TOTAL'];
-  enriched[4]=['CUSTOMER',...header];
-  for(let i=5;i<enriched.length;i++){
-    const row=enriched[i];if(!Array.isArray(row)||!row.some(v=>String(v||'').trim()))continue;
-    const key=row.slice(0,3).map(v=>String(v||'').trim().toLowerCase()).join('|');
-    let remaining=Number(String(row[3]||'1').replace(/,/g,''))||1;const names=[];
-    for(const candidate of candidates){if(candidate.key!==key||candidate.quantity<=0||remaining<=0)continue;const used=Math.min(candidate.quantity,remaining);candidate.quantity-=used;remaining-=used;if(!names.includes(candidate.name))names.push(candidate.name);}
-    enriched[i]=[names.join(' • ')||'Name not matched',...row];
+  const previewRows = rows.slice(5).filter(row => row.some(value => String(value ?? '').trim()));
+  const rowKey = row => keyFor([...row.slice(0, 3), Number(String(row[3] ?? '').replace(/,/g, ''))]);
+  const summaryCounts = new Map();
+  for (const row of previewRows) {
+    const key = rowKey(row);
+    summaryCounts.set(key, (summaryCounts.get(key) || 0) + 1);
   }
-  renderDataTable('marketManufacturerTable','marketManufacturerStatus',enriched,4,7);
+  // Match only variants whose counts agree across the two source views.
+  for (const [key, matches] of orderLines) {
+    if (matches.length !== summaryCounts.get(key)) orderLines.delete(key);
+  }
+  const sorted = previewRows.map(row => {
+    const order = orderLines.get(rowKey(row))?.shift();
+    const date = String(order?.[0] ?? '').trim();
+    const time = Date.parse(date);
+    return {
+      time: Number.isFinite(time) ? time : -Infinity,
+      cells: [date || '—', String(order?.[4] ?? '').trim() || 'Name not matched', ...row]
+    };
+  }).sort((a, b) => b.time - a.time);
+  const header = rows[4] || ['ITEM TYPE','SIZE','COLOR','QTY','PRICE EACH','LINE TOTAL'];
+  renderDataTable('marketManufacturerTable', 'marketManufacturerStatus',
+    [[], [], [], [], ['ORDER DATE & TIME', 'CUSTOMER', ...header], ...sorted.map(entry => entry.cells)], 4, 8);
 }
 
     function submitMarketplaceVendorOrder() {
@@ -6169,7 +6188,8 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       } else document.getElementById('marketReceiving').innerHTML = '<p>Receiving is unavailable. Check access to Orders, Sales History, and Merchandise Activity.</p>';
       if (manufacturerResult.status === 'fulfilled') {
         const rows = manufacturerResult.value;
-        renderManufacturerSummary(rows, ordersResult.status === 'fulfilled' ? ordersResult.value : []);
+        renderManufacturerSummary(rows, ordersResult.status === 'fulfilled' ? ordersResult.value : [],
+          historyResult.status === 'fulfilled' ? historyResult.value : []);
       } else document.getElementById('marketManufacturerStatus').textContent = 'Manufacturer Summary could not be loaded from Google Sheets.';
       if (financialsResult.status === 'fulfilled') {
         const rows = financialsResult.value;
@@ -10530,6 +10550,7 @@ document.addEventListener('click',function(event){
 <script src="board-service-records.js?v=20261027-filenames-1"></script>
 <script src="portal-year-selects.js?v=20261027-anchored-1"></script>
 <script src="membership-navigation.js?v=20261126-election-width"></script>
+<script src="portal-tab-help.js?v=1"></script>
 </body>
 </html>
 
