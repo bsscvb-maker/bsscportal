@@ -171,5 +171,5 @@
   if(document.visibilityState==='visible' && currentMembershipSheet==='Election Participation Report' &&
      document.querySelector('#membershipWorkspace.active [data-election-report-filter]')) customView(currentMembershipSheet);
  });
- render();mountAdmin();window.BSSCMembershipNavigation={classify,areas,raw,openArea};
+ render();mountAdmin();window.BSSCMembershipNavigation={classify,areas,raw,openArea,reconcileElectionReport};
 })();
