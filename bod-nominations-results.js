@@ -433,6 +433,26 @@
     }
     return totals;
   }
+  function applyOfficialVoteCorrections(counts,members,corrections){
+    const applied=[];
+    const usedIds=new Set();
+    for(const [id,member,,keep,removeName,addName,approval] of corrections){
+      if(!id||usedIds.has(id)||!approval?.startsWith('Todd Humphrey approved in chat')||
+         !keep||!removeName||!addName||new Set([keep,removeName,addName]).size!==3)continue;
+      const remove=normalize(removeName),add=normalize(addName);
+      if(remove===add||!counts.has(normalize(keep))||!counts.has(add)||!(counts.get(remove)>0))continue;
+      const matches=members.filter(row=>row[0]===member&&row[1]==='Voted'&&
+        row.slice(3,5).includes(keep)&&row.slice(3,5).includes(removeName));
+      if(matches.length!==1)continue;
+      const row=matches[0];
+      row[row[3]===removeName?3:4]=addName;
+      counts.set(remove,counts.get(remove)-1);
+      counts.set(add,counts.get(add)+1);
+      usedIds.add(id);
+      applied.push({member,remove,add});
+    }
+    return applied;
+  }
   function electionResponseColumns(model,records,rehearsal=false,withdrawals=[],voteCounts=null,showSignedReport=false){
     const withdrawnByName=new Map(withdrawals.map(entry=>[normalize(entry.name),entry]));
     const byName=new Map(records.map(record=>[normalize(record.name),record]));
@@ -697,8 +717,14 @@
           signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])
         });
         const result=await response.json();
-        const names=result.byCandidate?.[candidate];
-        if(!response.ok||!result.ok||!Array.isArray(names))throw Error('Signed voter report is unavailable.');
+        const rawNames=result.byCandidate?.[candidate];
+        if(!response.ok||!result.ok||!Array.isArray(rawNames))throw Error('Signed voter report is unavailable.');
+        const names=[...rawNames];
+        for(const {member,remove,add} of appliedVoteCorrections){
+          const index=names.findIndex(name=>normalize(name)===normalize(member));
+          if(normalize(candidate)===remove&&index>=0)names.splice(index,1);
+          if(normalize(candidate)===add&&index<0)names.push(member);
+        }
         status.textContent=names.length?names.length+' signed ballot'+(names.length===1?'':'s'):'No signed ballots for this candidate.';
         for(const name of names){
           const row=document.createElement('li');
@@ -714,18 +740,37 @@
     turnout.setAttribute('role','status');
     turnout.hidden=true;
     panel.querySelector('[data-bod-response-note]').after(turnout);
-    let turnoutCheckedAt=0,officialBallotRows=null;
+    let turnoutCheckedAt=0,officialBallotRows=null,officialVoteCounts=null,appliedVoteCorrections=[];
     async function refreshOfficialTurnout(){
       if(election.hidden||responseMode.value!=='official'||Number(context.year)!==2027||
          Date.now()-turnoutCheckedAt<15000)return;
       turnoutCheckedAt=Date.now();
       try{
-        const rows=await getSheetValues("'Election 2027 Ballots'!A:A",MEMBERSHIP_SPREADSHEET_ID,'FORMATTED_VALUE',false);
+        const [rows,corrections]=await Promise.all([
+          getSheetValues("'Election 2027 Ballots'!A:A",MEMBERSHIP_SPREADSHEET_ID,'FORMATTED_VALUE',false),
+          getSheetValues("'Election 2027 Participation Report'!N1:U1000",MEMBERSHIP_SPREADSHEET_ID,'FORMATTED_VALUE',false).catch(()=>null)
+        ]);
         if(rows[0]?.[0]!=='Candidate IDs')throw Error('Unrecognized ballot sheet');
         officialBallotRows=rows.slice(1).filter(row=>row[0]);
         turnout.textContent='Official ballots cast: '+officialBallotRows.length;
+        officialVoteCounts=null;
+        appliedVoteCorrections=[];
+        if(corrections){
+          const counts=tallyOfficialVotes(officialBallotRows,context.candidates,certifiedSlate);
+          if(counts){
+            const members=corrections.length>1
+              ? await getSheetValues("'Election 2027 Participation Report'!A8:E1000",MEMBERSHIP_SPREADSHEET_ID,'FORMATTED_VALUE',false).catch(()=>null)
+              : [];
+            if(members){
+              appliedVoteCorrections=applyOfficialVoteCorrections(counts,members,corrections.slice(1));
+              officialVoteCounts=counts;
+            }
+          }
+        }
       }catch{
         officialBallotRows=null;
+        officialVoteCounts=null;
+        appliedVoteCorrections=[];
         turnout.textContent='Official ballot count is unavailable.';
       }
       renderElectionResponses();
@@ -736,11 +781,10 @@
       panel.querySelector('[data-bod-response-heading]').textContent=rehearsal?'Test nomination responses':'Official nominee responses';
       const results=rehearsal?rehearsalResults:officialResults;
       const error=rehearsal?rehearsalError:officialError;
-      const counts=!rehearsal&&officialBallotRows
-        ?tallyOfficialVotes(officialBallotRows,context.candidates,certifiedSlate):null;
+      const counts=rehearsal?null:officialVoteCounts;
       const note=panel.querySelector('[data-bod-response-note]');
       if(rehearsal)note.textContent='Test nominee responses and ballot totals.';
-      else if(officialBallotRows&&!counts)note.textContent='Candidate totals are unavailable until ballot IDs can be matched to the certified slate.';
+      else if(officialBallotRows&&!counts)note.textContent='Candidate totals are unavailable while ballot totals and approved corrections are being checked.';
       else note.textContent=certifiedSlate.length?'Candidate slate certified.':'Accepted nominees are pending qualification review.';
       if(error||!results){responseColumns.textContent=error||'Loading nominee responses…';return;}
       const nominees=rehearsal?[...new Map([...model.nominees,...results].map(person=>[normalize(person.name),person])).values()]:model.nominees;
