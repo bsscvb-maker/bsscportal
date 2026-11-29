@@ -23,7 +23,7 @@ window.BSSCLms=(()=>{
   const overdue=e['Due At']&&!isNaN(Date.parse(e['Due At']))&&Date.parse(e['Due At'])<Date.now()&&status!=='Complete';
   const remaining=sections.filter((_,i)=>!truth(bySection.get(i+1)?.['Quiz Passed']));
   const action=verified?'Verified by club leadership':inPerson?(signedInPerson?'Complete':'Submit in-person attestation'):validCompletion&&allPassed?'Complete':allPassed?'Submit final attestation':truth(next?.p?.['Rewatch Required'])?'Rewatch section '+next.n:truth(next?.p?.['Video Complete'])?'Take section '+next.n+' quiz':'Watch section '+next.n;
-  return {...e,rows,bySection,passed,completion,status,inPerson,attendance:a,verified,signedInPerson,overdue,remaining,action,attempts:attempts.filter(a=>a['Enrollment ID']===e['Enrollment ID']).sort((a,b)=>Date.parse(b['Submitted At'])-Date.parse(a['Submitted At']))};
+  return {...e,rows,bySection,passed,completion,status,inPerson,attendance:a,verified,signedInPerson,overdue,remaining,action,nextSection:next?.n,attempts:attempts.filter(a=>a['Enrollment ID']===e['Enrollment ID']).sort((a,b)=>Date.parse(b['Submitted At'])-Date.parse(a['Submitted At']))};
  }
  function pastFiveYears(value, now=new Date()){
   const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(now);
@@ -98,7 +98,10 @@ window.BSSCLms=(()=>{
    ...(mode==='Official'?[summaryCard('Needs assignment',needsAssignment?.length??'—',roster?`of ${roster.length} eligible roster members`:'Eligible roster unavailable',needsAssignment||[],'lms-summary-attention',exemptionList)]:[]),
    summaryCard('Complete',complete.length,`of ${records.length} assigned · ${records.length?Math.round(100*complete.length/records.length):0}%`,complete,'lms-summary-complete'),
    ...['In progress','Attestation pending','Not started','Rewatch required'].map(status=>{
-    const names=byStatus(status);
+    const showSection=status==='In progress'||status==='Rewatch required';
+    const names=records.filter(e=>e.status===status).map(e=>showSection&&e.nextSection
+      ? e['Full Name']+' · Section '+e.nextSection+' of '+sections.length
+      : e['Full Name']);
     const pending=status==='Attestation pending'&&mode==='Official';
     const eligible=records.filter(e=>e.status===status&&e.attendance?.Status==='Attestation pending'&&e.inPerson);
     const reminder=pending?'<button type="button" class="lms-tool lms-tool-primary" data-lms-reminders="'+esc(eligible.map(e=>e.attendance['Attendance ID']).join(','))+'">Send reminder email</button>':'';
