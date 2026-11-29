@@ -102,11 +102,18 @@ window.BSSCLms=(()=>{
     const names=records.filter(e=>e.status===status).map(e=>{
      const name=e['Full Name'];
      if(!showSection||!e.nextSection)return name;
-     const watched=Number(e.bySection.get(e.nextSection)?.['Watched Seconds']);
-     const elapsed=Number.isFinite(watched)&&watched>0?Math.floor(watched):0;
+     const progress=e.bySection.get(e.nextSection);
+     const section=`${name} · Section ${e.nextSection} of ${sections.length}`;
+     if(truth(progress?.['Video Complete']))return section+' · Quiz pending';
+     const position=progress?.['Last Position'];
+     const savedSeconds=Number(position==null||String(position).trim()===''?progress?.['Watched Seconds']:position);
+     if(!Number.isFinite(savedSeconds)||savedSeconds<=0){
+      return section+(progress?.['Started At']?' · No playback time saved':' · Video not started');
+     }
+     const elapsed=Math.floor(savedSeconds);
      const minutes=Math.floor(elapsed/60);
      const seconds=String(elapsed%60).padStart(2,'0');
-     return `${name} · Section ${e.nextSection} of ${sections.length} · ${minutes}:${seconds} watched`;
+     return `${section} · Saved position ${minutes}:${seconds}`;
     });
     const pending=status==='Attestation pending'&&mode==='Official';
     const eligible=records.filter(e=>e.status===status&&e.attendance?.Status==='Attestation pending'&&e.inPerson);
