@@ -759,7 +759,13 @@
           const counts=tallyOfficialVotes(officialBallotRows,context.candidates,certifiedSlate);
           if(counts){
             const members=corrections.length>1
-              ? await getSheetValues("'Election 2027 Participation Report'!A8:E1000",MEMBERSHIP_SPREADSHEET_ID,'FORMATTED_VALUE',false).catch(()=>null)
+              ? await getSheetValues("'Election 2027 Participation Report'!A1:G1000",MEMBERSHIP_SPREADSHEET_ID,'FORMATTED_VALUE',false)
+                .then(report=>{
+                  if(report[6]?.[0]!=='Member')throw Error('Election report is unavailable.');
+                  return window.BSSCMembershipNavigation.reconcileElectionReport(report.slice(7).filter(row=>row[0]),rows);
+                })
+                .then(({members})=>members.filter(row=>row[1]==='Voted').length===officialBallotRows.length?members:null)
+                .catch(()=>null)
               : [];
             if(members){
               appliedVoteCorrections=applyOfficialVoteCorrections(counts,members,corrections.slice(1));
