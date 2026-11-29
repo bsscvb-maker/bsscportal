@@ -99,9 +99,15 @@ window.BSSCLms=(()=>{
    summaryCard('Complete',complete.length,`of ${records.length} assigned · ${records.length?Math.round(100*complete.length/records.length):0}%`,complete,'lms-summary-complete'),
    ...['In progress','Attestation pending','Not started','Rewatch required'].map(status=>{
     const showSection=status==='In progress'||status==='Rewatch required';
-    const names=records.filter(e=>e.status===status).map(e=>showSection&&e.nextSection
-      ? e['Full Name']+' · Section '+e.nextSection+' of '+sections.length
-      : e['Full Name']);
+    const names=records.filter(e=>e.status===status).map(e=>{
+     const name=e['Full Name'];
+     if(!showSection||!e.nextSection)return name;
+     const watched=Number(e.bySection.get(e.nextSection)?.['Watched Seconds']);
+     const elapsed=Number.isFinite(watched)&&watched>0?Math.floor(watched):0;
+     const minutes=Math.floor(elapsed/60);
+     const seconds=String(elapsed%60).padStart(2,'0');
+     return `${name} · Section ${e.nextSection} of ${sections.length} · ${minutes}:${seconds} watched`;
+    });
     const pending=status==='Attestation pending'&&mode==='Official';
     const eligible=records.filter(e=>e.status===status&&e.attendance?.Status==='Attestation pending'&&e.inPerson);
     const reminder=pending?'<button type="button" class="lms-tool lms-tool-primary" data-lms-reminders="'+esc(eligible.map(e=>e.attendance['Attendance ID']).join(','))+'">Send reminder email</button>':'';
