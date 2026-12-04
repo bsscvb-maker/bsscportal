@@ -56,14 +56,15 @@ function minutesEmail_(value) {
 }
 
 function minutesRoster_() {
-  const book = SpreadsheetApp.openById(MINUTES.roster);
   const year = Utilities.formatDate(new Date(), 'America/New_York', 'yyyy');
-  const sheet = book.getSheetByName(year);
-  const officers = book.getSheetByName('Officer List');
-  if (!sheet || !officers) throw Error('The current year roster and Officer List are required.');
-  const members = sheet.getRange(1, 1, sheet.getLastRow(), 22).getDisplayValues();
-  if (members[0][0] !== 'Status' || members[0][21] !== 'Email') throw Error('The membership roster headers have changed.');
-  const slate = officers.getDataRange().getDisplayValues();
+  const response = Sheets.Spreadsheets.Values.batchGet(MINUTES.roster, {
+    ranges: ["'" + year + "'!A1:V", "'Officer List'!A1:AZ120"],
+    valueRenderOption: 'FORMATTED_VALUE'
+  });
+  const [members, slate] = (response.valueRanges || []).map(range => range.values || []);
+  if (members?.[0]?.[0] !== 'Status' || members[0][21] !== 'Email' || !slate?.[0]) {
+    throw Error('The current year roster or Officer List is unavailable.');
+  }
   const columns = slate[0].map((heading, index) => ({heading: heading.trim(), index}))
     .filter(({heading}) => new RegExp('^' + year + '-(?:Voted|Update#\\d+)', 'i').test(heading))
     .sort((a, b) => minutesSlateRank_(b.heading) - minutesSlateRank_(a.heading));
