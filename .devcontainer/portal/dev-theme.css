@@ -1,0 +1,11 @@
+.dev-ribbon{position:fixed;top:0;left:0;right:0;z-index:50000;display:flex;align-items:center;gap:.65rem;min-height:48px;padding:.45rem .85rem;background:#553516;color:#fff4d8;font:600 .88rem/1.35 system-ui;box-shadow:0 2px 9px #0004;flex-wrap:wrap}
+.dev-ribbon strong{border:1px solid #fbd58a;background:#ffe0a2;color:#3c240c;border-radius:.35rem;padding:.3rem .5rem;letter-spacing:.045em}
+.dev-ribbon label{margin-left:auto;display:flex;align-items:center;gap:.35rem}
+.dev-ribbon button,.dev-ribbon select,.dev-outbox button{font:inherit;padding:.37rem .55rem;border-radius:.4rem;border:1px solid #e5c99a;background:#fff7e7;color:#34220e;cursor:pointer}
+.dev-environment body{padding-top:48px}
+.dev-environment .sidebar{top:48px;height:calc(100dvh - 48px)}
+.dev-environment .topbar{top:48px}
+.dev-outbox{background:#fffbf2;color:#27211b;border:1px solid #b08d63;border-radius:.7rem;padding:1.25rem;width:min(95vw,620px);max-height:80vh}
+.dev-outbox::backdrop{background:#19130da0}
+.dev-outbox li{margin:.65rem 0}
+@media(max-width:740px){.dev-ribbon>span:not([role]){display:none}.dev-ribbon label{margin-left:0}.dev-ribbon{gap:.3rem;padding:.4rem}.dev-environment body{padding-top:74px}.dev-environment .sidebar,.dev-environment .topbar{top:74px}}
