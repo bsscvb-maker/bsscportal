@@ -123,7 +123,7 @@ function minutesBoardDirectory_(roster) {
 function minutesActor_(email, roster) {
   return {
     email,
-    president: Boolean(roster.president && (email === minutesOfficeEmail_(roster.president, 'president', roster) || email === MINUTES.president)),
+    president: Boolean(roster.president && (email === minutesOfficeEmail_(roster.president, 'president', roster) || email === MINUTES.president || email === 'bsscvb@boneshakerssocialclub.com')),
     secretary: Boolean(roster.secretary && (email === minutesOfficeEmail_(roster.secretary, 'secretary', roster) || email === 'secretary@boneshakerssocialclub.com')),
     board: minutesBoardDirectory_(roster).some(member => member.email === email),
     member: roster.members.some(member => member.email === email)
