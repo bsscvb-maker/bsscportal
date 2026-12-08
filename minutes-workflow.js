@@ -582,6 +582,21 @@
     const editField = field('Final minutes text', editor);
     editField.hidden = true;
     const decisions = () => Object.fromEntries(Array.from(decisionFields, ([id, field]) => [id, field.value]));
+    const memberPreview = element('div');
+    memberPreview.hidden = true;
+    const showMemberPreview = button('Preview member page', () => {
+      if (editField.hidden) return;
+      memberPreview.hidden = !memberPreview.hidden;
+      showMemberPreview.textContent = memberPreview.hidden ? 'Preview member page' : 'Hide member page preview';
+      if (!memberPreview.hidden) {
+        const publishedLayout = editor.value.split('\n').map(text => ({
+          text, heading: /^\s*(?:\d{1,2}[.)]?\s+[^.!?]{2,80}|call to order|adjournment|old business|new business|treasurer.s report|officer reports)\s*$/i.test(text)
+        }));
+        memberPreview.replaceChildren(publishedMinutesPage({...record, publishedLayout}, false));
+        memberPreview.scrollIntoView({block: 'start'});
+      }
+    });
+    showMemberPreview.hidden = true;
     const previewStatus = element('p', '', 'minutes-president-preview-status');
     previewStatus.setAttribute('role', 'status');
     const buildPreview = () => {
@@ -606,7 +621,8 @@
       return applyReviewEdits(record.draft, edits);
     };
     const reset = button('Back to suggestions', () => {
-      editField.hidden = reset.hidden = true;
+      editField.hidden = reset.hidden = memberPreview.hidden = showMemberPreview.hidden = true;
+      showMemberPreview.textContent = 'Preview member page';
       previewStatus.textContent = '';
       edit.hidden = false;
       for (const control of decisionFields.values()) control.disabled = false;
@@ -625,6 +641,7 @@
       editField.hidden = false;
       edit.hidden = true;
       reset.hidden = false;
+      showMemberPreview.hidden = !state.publishedDesign;
       for (const control of decisionFields.values()) control.disabled = true;
       for (const entry of commentDecisions) entry.card.disabled = true;
       editor.focus({preventScroll: true});
@@ -653,7 +670,7 @@
           message('Published. Open the recipient preview to try again.', true);
         }
       }), true));
-    if (state.finalTextEditing) box.append(actions(edit, reset), previewStatus, editField);
+    if (state.finalTextEditing) box.append(actions(edit, reset, showMemberPreview), previewStatus, editField, memberPreview);
     box.append(field('Decision note (optional)', note), field('Publishing audience', audience), audienceHelp, buttons);
     return box;
   }
@@ -859,6 +876,63 @@
     body.append(box, actions(button('Back', run(back))));
   }
 
+  async function downloadApprovedPdf(record) {
+    const result = await request('approvedPdf', {id: record.id});
+    const bytes = Uint8Array.from(atob(result.data), byte => byte.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], {type: 'application/pdf'}));
+    const link = element('a');
+    link.href = url;
+    link.download = result.filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    message('PDF ready.', false, true);
+  }
+
+  function publishedMinutesPage(record, allowDownload = true) {
+    const page = element('article', '', 'minutes-member-page');
+    const masthead = element('header', '', 'minutes-member-masthead');
+    const logo = element('img');
+    logo.src = 'assets/club-skull.webp';
+    logo.alt = 'BoneShakers Social Club';
+    logo.width = logo.height = 90;
+    const heading = element('div');
+    const date = new Intl.DateTimeFormat('en-US', {dateStyle: 'long', timeZone: 'America/New_York'})
+      .format(new Date(record.date + 'T12:00:00Z'));
+    heading.append(element('p', 'BoneShakers Social Club', 'minutes-member-brand'),
+      element('h2', record.title), element('p', types[record.type] + ' meeting · ' + date + (record.testRun ? ' · Test copy' : ''), 'minutes-member-meta'));
+    masthead.append(logo, heading);
+    const paper = element('section', '', 'minutes-member-content');
+    const lines = record.publishedLayout || record.publishedText.split('\n').map(text => ({text}));
+    lines.forEach(line => paper.append(element(line.heading ? 'h3' : 'p', line.text || ' ')));
+    page.append(masthead);
+    if (allowDownload) {
+      const bar = actions(button('Download PDF', run(() => downloadApprovedPdf(record)), true));
+      bar.classList.add('minutes-member-actions');
+      page.append(bar);
+    }
+    page.append(paper);
+    return page;
+  }
+
+  function drawMemberPreview(record, back, allowDownload = true) {
+    const body = screen('Member page preview', 'This is the page opened by the emailed link.');
+    body.append(actions(button('Back', run(back))), publishedMinutesPage(record, allowDownload));
+  }
+
+  async function drawNotificationPreview(record) {
+    const {notification} = await request('notificationPreview', {id: record.id});
+    const body = screen('Notification preview', 'Preview only. No email has been sent.');
+    const envelope = panel(notification.subject);
+    envelope.append(element('p', 'From: ' + notification.from), element('p', 'To: ' + notification.to));
+    const email = element('iframe', '', 'minutes-notification-preview');
+    email.title = 'Minutes notification email';
+    email.setAttribute('sandbox', '');
+    email.srcdoc = '<style>body{margin:0}a{pointer-events:none}</style>' + notification.html;
+    envelope.append(email);
+    body.append(actions(button('Back to recipients', run(() => drawRecipients(record))),
+      button('Open member page preview', () => drawMemberPreview(record, () => drawNotificationPreview(record)), true)), envelope);
+  }
+
   async function drawRecipients(record) {
     const result = await request('recipients', {id: record.id});
     const body = screen('Notify recipients', record.title);
@@ -893,7 +967,10 @@
       }
     }), true);
     send.disabled = !pending || !result.mailbox?.connected;
-    body.append(box, actions(send, button('Back to published minutes', () => drawRecord(record))));
+    body.append(box, actions(send,
+      ...(state.publishedDesign ? [button(record.testRun ? 'Preview test notification' : 'Preview notification',
+        run(() => drawNotificationPreview(record)))] : []),
+      button('Back to published minutes', () => drawRecord(record))));
   }
 
   async function change(record, action, values = {}) {
@@ -924,6 +1001,12 @@
     if (record.status === 'published' && actor.president) {
       menu.append(button('Preview and notify recipients', run(() => drawRecipients(record)), true));
       if (state.engagement) menu.append(button('Minutes readership', run(() => drawEngagement(record))));
+    }
+    if (record.status === 'published' && state.publishedDesign) {
+      body.firstElementChild.classList.add('sr-only');
+      body.querySelector('.minutes-flow-subtitle').hidden = true;
+      body.append(publishedMinutesPage(record));
+      return;
     }
     const canComment = actor.secretary && record.status === 'secretary' && (guest ? record.anchoredComments : state.anchoredComments);
     const paper = element('section', '', 'minutes-document-sheet');

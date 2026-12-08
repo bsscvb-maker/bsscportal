@@ -21,7 +21,7 @@ function setupMinutesWorkflow() {
 }
 
 function doGet() {
-  return minutesOutput_({service: 'bssc-minutes', version: 8});
+  return minutesOutput_({service: 'bssc-minutes', version: 9});
 }
 
 function doPost(event) {
@@ -168,11 +168,12 @@ function minutesView_(record, actor) {
   const reading = record.status === 'published' && record.delivery?.entries?.[actor.email] === 'sent' &&
     record.delivery?.engagement?.[actor.email];
   const readStatus = reading ? {acknowledgedAt: reading.acknowledgedAt || null} : undefined;
+  const publishedLayout = record.status === 'published' ? minutesPublishedLayout_(record.publishedText) : undefined;
   if (actor.president || actor.secretary) {
     const {attachment, reviewAccess, delivery, ...review} = record;
-    return {...review, readStatus, delivery: actor.president && delivery ? {entries: delivery.entries} : undefined, document: record.status === 'published' ? undefined : minutesDocument_(record), attachment: {name: attachment.name}};
+    return {...review, publishedLayout, readStatus, delivery: actor.president && delivery ? {entries: delivery.entries} : undefined, document: record.status === 'published' ? undefined : minutesDocument_(record), attachment: {name: attachment.name}};
   }
-  return {...minutesSummary_(record), readStatus, publishedText: record.publishedText};
+  return {...minutesSummary_(record), publishedLayout, readStatus, publishedText: record.publishedText};
 }
 
 function minutesRequest_(request, actor, roster) {
@@ -225,9 +226,21 @@ function minutesRequest_(request, actor, roster) {
       if (minutesCanRead_(record, actor)) records.push(minutesSummary_(record));
     }
     records.sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
-    return {actor, records, finalTextEditing: true, anchoredComments: true, engagement: true, secretarySender: true, testMode: MINUTES.testMode, secretary: roster.secretary?.name || ''};
+    return {actor, records, finalTextEditing: true, anchoredComments: true, engagement: true, secretarySender: true, publishedDesign: true, testMode: MINUTES.testMode, secretary: roster.secretary?.name || ''};
   }
   if (action === 'get' && !request.emailLink) return {record: minutesView_(minutesRecord_(folder, request.id).record, actor)};
+  if (action === 'approvedPdf' || action === 'notificationPreview') {
+    const {record} = minutesRecord_(folder, request.id);
+    minutesRequire_(record.status === 'published' && minutesCanRead_(record, actor), 'Published minutes unavailable.');
+    if (action === 'approvedPdf') {
+      const pdf = minutesApprovedPdf_(record);
+      return {data: Utilities.base64Encode(pdf.getBytes()), filename: pdf.getName()};
+    }
+    minutesRequire_(actor.president, 'Only the President can preview distribution email.');
+    const to = minutesRecipients_(record, roster)[0]?.email || 'Preview only';
+    const notification = minutesDistributionMessage_(record, to, minutesLink_(record.id));
+    return {notification: {to, from: MINUTES.distributionSender, subject: notification.subject, html: notification.htmlBody}};
+  }
   if (action === 'original') {
     if (!actor.president && !actor.secretary) throw Error('The original upload is available to the reviewers.');
     const record = minutesRecord_(folder, request.id).record;
@@ -489,6 +502,49 @@ function minutesReviewRecipient_(record, roster) {
   return record.testRun ? MINUTES.testSecretary : roster.secretary && minutesOfficeEmail_(roster.secretary, 'secretary', roster);
 }
 
+function minutesHtml_(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[char]);
+}
+
+function minutesPublishedLayout_(text) {
+  return String(text || '').split('\n').map(line => ({
+    text: line,
+    heading: /^\s*(?:\d{1,2}[.)]?\s+[^.!?]{2,80}|call to order|adjournment|old business|new business|treasurer.s report|officer reports)\s*$/i.test(line)
+  }));
+}
+
+function minutesApprovedPdf_(record) {
+  const logoResponse = UrlFetchApp.fetch(MINUTES.portal + 'bssc-favicon.png', {muteHttpExceptions: true});
+  const logo = logoResponse.getResponseCode() === 200 ? 'data:image/png;base64,' + Utilities.base64Encode(logoResponse.getContent()) : '';
+  const date = Utilities.formatDate(new Date(record.date + 'T12:00:00Z'), 'America/New_York', 'MMMM d, yyyy');
+  const content = minutesPublishedLayout_(record.publishedText).map(line => {
+    const value = minutesHtml_(line.text);
+    if (!value.trim()) return '<div style="height:7pt"></div>';
+    return line.heading ? '<h2>' + value + '</h2>' : '<p>' + value + '</p>';
+  }).join('');
+  const html = '<!doctype html><html><head><meta charset="utf-8"><style>' +
+    '@page{size:letter;margin:0.65in}body{font:11pt/1.52 Arial,sans-serif;color:#181818;margin:0}' +
+    'table{width:100%;border-collapse:collapse}h1{font-size:24pt;line-height:1.16;margin:5pt 0 7pt}' +
+    'h2{font-size:13pt;color:#a61029;margin:16pt 0 4pt;page-break-after:avoid}' +
+    'p{margin:0 0 6pt;white-space:pre-wrap;overflow-wrap:anywhere;orphans:2;widows:2}' +
+    '.header{border-bottom:3pt solid #c8102e;padding:10pt 0 13pt;margin-bottom:17pt}' +
+    '.brand{color:#a61029;font-size:9pt;font-weight:bold;letter-spacing:1pt}.meta{color:#4b4b4b;font-size:10pt}' +
+    '</style></head><body><div class="header"><table><tr><td style="width:68pt;vertical-align:top">' +
+    (logo ? '<img src="' + logo + '" alt="" width="76" height="76">' : '') +
+    '</td><td><div class="brand">BONESHAKERS SOCIAL CLUB</div><h1>' + minutesHtml_(record.title) +
+    '</h1><div class="meta">' + minutesHtml_(MINUTES.sections[record.type] + ' meeting · ' + date + (record.testRun ? ' · TEST COPY' : '')) +
+    '</div></td></tr></table></div>' + content + '</body></html>';
+  const filename = record.title.replace(/[^a-z0-9 _.-]/gi, '').trim() || 'Meeting Minutes';
+  return HtmlService.createHtmlOutput(html).getAs(MimeType.PDF).setName(filename + '.pdf');
+}
+
+function minutesDistributionMessage_(record, email, url) {
+  const subject = 'BoneShakers ' + MINUTES.sections[record.type] + ' meeting minutes are available';
+  const description = 'The approved meeting minutes for ' + record.date +
+    ' are available in Club Records. Open the minutes to read them or download a PDF. The portal records when you first open this link after signing in.';
+  return minutesMessage_(record, email, subject, description, 'Open approved minutes', url);
+}
+
 function minutesMessage_(record, email, title, description, action, url) {
   const subject = (record.testRun ? '[BSSC TEST] ' : '') + title;
   const escape = value => String(value).replace(/[&<>"']/g, char =>
@@ -496,7 +552,8 @@ function minutesMessage_(record, email, title, description, action, url) {
   const test = record.testRun ? 'Test workflow. This message is for the designated test inbox.\n\n' : '';
   const htmlBody = '<div style="background:#111113;padding:24px;font-family:Arial,sans-serif">' +
     '<div style="max-width:580px;margin:auto;background:#fff;border-radius:12px;overflow:hidden">' +
-    '<div style="background:#0a0a0b;color:#fff;padding:20px;border-bottom:4px solid #c8102e;font-weight:bold">BONESHAKERS SOCIAL CLUB</div>' +
+    '<div style="background:#0a0a0b;color:#fff;padding:20px;border-bottom:4px solid #c8102e;font-weight:bold">' +
+    '<img width="46" height="46" alt="" style="vertical-align:middle;margin-right:12px" src="' + MINUTES.portal + 'bssc-favicon.png">BONESHAKERS SOCIAL CLUB</div>' +
     '<div style="padding:24px;color:#161616">' + (test ? '<p style="color:#a00d26"><strong>TEST WORKFLOW</strong></p>' : '') +
     '<h1 style="font-size:22px">' + escape(title) + '</h1><p>' + escape(description) + '</p>' +
     '<p><a style="display:inline-block;background:#c8102e;color:white;border-radius:6px;padding:12px 18px;text-decoration:none" href="' +
@@ -670,16 +727,13 @@ function minutesNotify_(record, file, request, actor, roster) {
   const accessToken = minutesGmailAccess_();
   const engagement = record.delivery?.engagement || {};
   record.delivery = {entries: previous, engagement};
-  const subject = 'BoneShakers ' + MINUTES.sections[record.type] + ' meeting minutes are available';
-  const description = 'The approved meeting minutes for ' + record.date + ' are available in Club Records. The portal records when a recipient first opens this link after signing in.';
   for (const member of pending) {
     previous[member.email] = 'sending';
     const row = {name: member.name, link: Utilities.getUuid(), sentAt: new Date().toISOString()};
     engagement[member.email] = row;
     file.setContent(JSON.stringify(record));
     try {
-      const sent = minutesSendFromSecretary_(accessToken, minutesMessage_(record, member.email, subject,
-        description, 'Open approved minutes', minutesLink_(record.id) + '&via=' + encodeURIComponent(row.link)));
+      const sent = minutesSendFromSecretary_(accessToken, minutesDistributionMessage_(record, member.email, minutesLink_(record.id) + '&via=' + encodeURIComponent(row.link)));
       if (!sent) {
         delete previous[member.email];
         delete engagement[member.email];
