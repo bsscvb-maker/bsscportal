@@ -274,7 +274,10 @@
   let active;
   let hovered;
   let focused;
+  const hoverDelayMs = 2000;
+  let hoverTimer;
   function hide() {
+    clearTimeout(hoverTimer);
     help.hidden = true;
     active = null;
   }
@@ -324,12 +327,18 @@
     if (event.pointerType === 'touch') return;
     const control = findControl(event.target);
     if (!control || control.contains(event.relatedTarget)) return;
+    clearTimeout(hoverTimer);
     hovered = control;
-    show(control);
+    if (active !== control) {
+      hoverTimer = setTimeout(() => {
+        if (hovered === control && control.isConnected && control.matches(':hover')) show(control);
+      }, hoverDelayMs);
+    }
   });
   document.addEventListener('pointerout', event => {
     if (!hovered || !hovered.contains(event.target) || hovered.contains(event.relatedTarget)) return;
     const wasActive = active === hovered;
+    clearTimeout(hoverTimer);
     hovered = null;
     if (wasActive) show(focused);
   });
@@ -342,7 +351,11 @@
     if (focused !== findControl(event.target)) return;
     const wasActive = active === focused;
     focused = null;
-    if (wasActive) show(hovered);
+    if (wasActive) {
+      if (hovered === active) return;
+      help.hidden = true;
+      active = null;
+    }
   });
   document.addEventListener('click', hide, true);
   document.addEventListener('keydown', event => { if (event.key === 'Escape') hide(); });
