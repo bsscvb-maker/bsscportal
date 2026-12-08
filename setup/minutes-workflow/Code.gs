@@ -517,8 +517,13 @@ function minutesPublishedLayout_(text) {
 }
 
 function minutesApprovedPdf_(record) {
-  const logoResponse = UrlFetchApp.fetch(MINUTES.portal + 'bssc-favicon.png', {muteHttpExceptions: true});
-  const logo = logoResponse.getResponseCode() === 200 ? 'data:image/png;base64,' + Utilities.base64Encode(logoResponse.getContent()) : '';
+  const logoUrls = ['bssc-favicon.png', 'assets/bft-logo.webp'];
+  const logos = UrlFetchApp.fetchAll(logoUrls.map(path => ({url: MINUTES.portal + path, muteHttpExceptions: true})))
+    .map(response => {
+      minutesRequire_(response.getResponseCode() === 200, 'The club logos could not load. Try the PDF again.');
+      const blob = response.getBlob();
+      return 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes());
+    });
   const date = Utilities.formatDate(new Date(record.date + 'T12:00:00Z'), 'America/New_York', 'MMMM d, yyyy');
   const content = minutesPublishedLayout_(record.publishedText).map(line => {
     const value = minutesHtml_(line.text);
@@ -532,9 +537,10 @@ function minutesApprovedPdf_(record) {
     'p{margin:0 0 4pt;white-space:pre-wrap;overflow-wrap:anywhere;orphans:2;widows:2}' +
     '.header{border-bottom:3pt solid #c8102e;padding:10pt 0 13pt;margin-bottom:17pt}' +
     '.brand{color:#a61029;font-size:9pt;font-weight:bold;letter-spacing:1pt}.meta{color:#4b4b4b;font-size:10pt}' +
-    '</style></head><body><div class="header"><table><tr><td style="width:68pt;vertical-align:top">' +
-    (logo ? '<img src="' + logo + '" alt="" width="76" height="76">' : '') +
-    '</td><td><div class="brand">BONESHAKERS SOCIAL CLUB</div><h1>' + minutesHtml_(record.title) +
+    '</style></head><body><div class="header"><table><tr><td style="text-align:left">' +
+    '<img src="' + logos[0] + '" alt="BoneShakers Social Club" width="82" height="82">' +
+    '</td><td style="text-align:right"><img src="' + logos[1] + '" alt="Bikes for Tykes" width="82" height="82"></td></tr>' +
+    '<tr><td colspan="2" style="padding-top:12pt"><div class="brand">BONESHAKERS SOCIAL CLUB</div><h1>' + minutesHtml_(record.title) +
     '</h1><div class="meta">' + minutesHtml_(MINUTES.sections[record.type] + ' meeting · ' + date + (record.testRun ? ' · TEST COPY' : '')) +
     '</div></td></tr></table></div>' + content + '</body></html>';
   const filename = record.title.replace(/[^a-z0-9 _.-]/gi, '').trim() || 'Meeting Minutes';
