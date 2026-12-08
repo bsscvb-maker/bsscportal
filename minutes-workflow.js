@@ -266,17 +266,6 @@
     body.append(form);
   }
 
-  async function original(record) {
-    const result = await request('original', {id: record.id});
-    const bytes = Uint8Array.from(atob(result.data), char => char.charCodeAt(0));
-    const url = URL.createObjectURL(new Blob([bytes], {type: result.mime}));
-    const link = element('a');
-    link.href = url;
-    link.download = result.name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
-  }
-
   function documentPage(record, text) {
     const page = element('div', '', 'minutes-document-page');
     const paragraphs = record.document || [];
@@ -320,31 +309,58 @@
     return page;
   }
 
-  function drawComments(record, draft) {
-    const box = panel('Review comments');
+  function drawComments(record, draft, preview) {
+    const box = panel(preview ? 'Secretary review preview' : 'Review');
     const notes = textarea(3, 2000);
     const comments = element('div');
     let anchor;
     const highlights = typeof Highlight === 'function' && CSS.highlights ? new Highlight() : null;
     if (highlights) CSS.highlights.set('minutes-comments', highlights);
-    const add = button('Add comment', run(() => {
-      if (!anchor) throw Error('Highlight a phrase in the minutes first.');
-      if (comments.children.length >= 60) throw Error('You can add up to 60 comments.');
+    const modes = {
+      replace: 'Replace selected text with',
+      before: 'Insert before selected text',
+      after: 'Insert after selected text',
+      remove: 'Delete selected text'
+    };
+    function addEntry(isSuggestion) {
+      remember();
+      if (!anchor) throw Error('Highlight a word or phrase in the document first.');
+      if (comments.children.length >= 60) throw Error('You can add up to 60 review items.');
       const {range, ...selected} = anchor;
       highlights?.add(range);
       const row = element('fieldset', '', 'minutes-flow-suggestion');
-      const comment = textarea(3, 1500);
-      row.append(element('legend', 'Comment'), element('blockquote', record.draft.slice(selected.start, selected.end), 'minutes-flow-text'),
-        field('Your comment', comment), actions(button('Remove comment', () => {
-          highlights?.delete(range);
-          row.remove();
-        })));
-      row.collect = () => ({...selected, text: comment.value});
+      const comment = textarea(3, isSuggestion ? 1450 : 1500);
+      const mode = select(modes);
+      const prompt = element('label', '');
+      const label = element('span', isSuggestion ? 'Replacement text' : 'Your comment');
+      prompt.append(label, comment);
+      if (isSuggestion) {
+        mode.onchange = () => {
+          prompt.hidden = mode.value === 'remove';
+          label.textContent = mode.value === 'replace' ? 'Replacement text' : 'Text to insert';
+        };
+      }
+      row.append(element('legend', isSuggestion ? 'Suggested change' : 'Comment'),
+        element('blockquote', record.draft.slice(selected.start, selected.end), 'minutes-flow-text'));
+      if (isSuggestion) row.append(field('Change type', mode));
+      row.append(prompt, actions(button('Remove review item', () => {
+        highlights?.delete(range);
+        row.remove();
+      })));
+      row.collect = () => {
+        const value = comment.value.trim();
+        if ((!isSuggestion || mode.value !== 'remove') && !value) {
+          comment.focus();
+          throw Error('Complete or remove each review item before submitting.');
+        }
+        const text = !isSuggestion ? value : mode.value === 'remove' ? modes.remove : modes[mode.value] + ':\n' + value;
+        return {...selected, text};
+      };
       comments.append(row);
       anchor = null;
       window.getSelection()?.removeAllRanges();
       comment.focus();
-    }));
+    }
     const remember = () => {
       const selection = window.getSelection();
       if (!selection?.rangeCount || selection.isCollapsed) return;
@@ -365,8 +381,11 @@
     const submit = button('Submit review and notify President', run(() => change(record, 'return', {
       note: notes.value, comments: Array.from(comments.children, row => row.collect())
     })), true);
-    box.append(element('p', 'Highlight text in the document, then click Add comment.'),
-      actions(add), comments, field('General note (optional)', notes), actions(submit));
+    box.append(element('p', 'Highlight text in the document to suggest a change or leave a comment.'),
+      actions(button('Suggest change', run(() => addEntry(true)), true), button('Add comment', run(() => addEntry(false)))),
+      comments);
+    if (preview) box.append(element('p', 'Suggestions entered in this preview are discarded when you close it.'));
+    else box.append(field('General note (optional)', notes), actions(submit));
     return box;
   }
 
@@ -495,12 +514,16 @@
     return response.record;
   }
 
-  function drawRecord(record) {
+  function drawRecord(record, preview = false) {
     const {actor} = state;
     const body = screen(record.title, types[record.type] + ' meeting · ' + record.date + ' · ' + statuses[record.status] + (record.testRun ? ' · TEST' : ''));
     const menu = actions(button('All minutes', run(showList)));
     if (!guest) body.append(menu);
-    if (record.attachment) menu.append(button('Download original', run(() => original(record))));
+    if (record.status === 'draft' && actor.president && state.anchoredComments) {
+      menu.append(button(preview ? 'Close review preview' : 'Preview secretary review', () => drawRecord(record, !preview)));
+      if (!preview) menu.append(button(state.testMode ? 'Email Purchasing for test review' : state.secretary ?
+        'Email ' + state.secretary + ' for review' : 'Email Secretary for review', run(() => change(record, 'submit')), true));
+    }
     if (record.status === 'published' && actor.president) menu.append(button('Preview and notify recipients', run(() => drawRecipients(record)), true));
     const canComment = actor.secretary && record.status === 'secretary' && (guest ? record.anchoredComments : state.anchoredComments);
     const paper = element('section', '', 'minutes-document-sheet');
@@ -509,17 +532,14 @@
     if (record.status === 'secretary' && actor.secretary && !canComment) {
       paper.prepend(element('p', 'Refresh to load the document review workspace.'));
     }
-    if (canComment) {
+    if (canComment || preview) {
       const layout = element('div', '', 'minutes-review-layout');
-      const review = drawComments(record, draft);
+      const review = drawComments(record, draft, preview);
       review.dataset.minutesCommentPanel = '';
       layout.append(paper, review);
       body.append(layout);
     } else {
       body.append(paper);
-    }
-    if (record.status === 'draft' && actor.president) {
-      body.append(actions(button(state.testMode ? 'Email Purchasing for test review' : state.secretary ? 'Email ' + state.secretary + ' for review' : 'Email Secretary for review', run(() => change(record, 'submit')), true)));
     }
     if (record.status === 'president' && actor.president) body.append(drawPresident(record));
     if (['queued','failed'].includes(record.reviewNotice?.state)) {
