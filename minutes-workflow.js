@@ -175,12 +175,17 @@
     date.required = title.required = file.required = true;
     const save = button('Save draft', () => {}, true);
     save.type = 'submit';
-    form.append(field('Meeting type', type), field('Meeting date', date), field('Title', title), field('Source document', file));
+    form.append(field('Meeting type', type), field('Meeting date', date), field('Source document', file), field('Title', title));
     const reviewText = field('Minutes text for review', editable);
     reviewText.hidden = true;
     const fileHelp = element('p', 'Word and text files fill in the review text automatically.');
+    let automaticTitle = '';
     file.onchange = () => {
-      const needsText = /\.pdf$/i.test(file.files[0]?.name || '');
+      const filename = file.files[0]?.name || '';
+      const nextTitle = filename.replace(/\.(docx|pdf|txt)$/i, '').trim().slice(0, title.maxLength);
+      if (!title.value.trim() || title.value === automaticTitle) title.value = nextTitle;
+      automaticTitle = nextTitle;
+      const needsText = /\.pdf$/i.test(filename);
       reviewText.hidden = !needsText;
       editable.required = needsText;
       fileHelp.textContent = needsText ? 'Paste the full minutes text so the secretary can suggest changes to specific lines.' : 'Word and text files fill in the review text automatically.';
