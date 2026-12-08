@@ -61,10 +61,11 @@
     return node;
   }
 
-  function message(text, error = false) {
+  function message(text, error = false, success = false) {
     const node = dialog.querySelector('[data-flow-status]');
     node.textContent = text;
     node.classList.toggle('flow-error', error);
+    node.classList.toggle('flow-success', success);
   }
 
   function endpoint() {
@@ -93,13 +94,25 @@
       const owner = dialog;
       if (owner.dataset.busy) return;
       owner.dataset.busy = 'true';
-      const control = event?.currentTarget;
+      const control = event?.submitter || event?.currentTarget;
+      const primary = control?.classList.contains('minutes-flow-primary');
       if (control) control.disabled = true;
+      if (primary) control.dataset.actionState = 'working';
       message('Working…');
       try {
         await task();
-        if (dialog === owner && dialog.querySelector('[data-flow-status]').textContent === 'Working…') message('');
+        if (dialog === owner) {
+          const status = owner.querySelector('[data-flow-status]');
+          if (primary && !status.classList.contains('flow-error')) {
+            control.dataset.actionState = 'done';
+            if (status.textContent === 'Working…' || !status.textContent) message('Done', false, true);
+          } else {
+            if (primary) delete control.dataset.actionState;
+            if (status.textContent === 'Working…') message('');
+          }
+        }
       } catch (error) {
+        if (primary) delete control.dataset.actionState;
         if (dialog === owner) message(error.message, true);
       } finally {
         delete owner.dataset.busy;
@@ -133,7 +146,7 @@
     const {actor, records, secretary} = state;
     const body = screen('Meeting minutes', 'Review drafts and read published minutes.');
     if (actor.president) {
-      body.append(actions(button('Upload draft', drawCreate, true)));
+      body.append(actions(button('Upload draft', run(drawCreate), true)));
       if (state.testMode) body.append(element('p', 'Test mode · secretary email goes to Purchasing and distribution goes to Grants.'));
       else if (secretary) body.append(element('p', 'Current Secretary · ' + secretary));
     }
@@ -251,16 +264,12 @@
       event.preventDefault();
       if (!form.reportValidity()) return;
       run(async () => {
-        save.disabled = true;
-        try {
-          const source = file.files[0];
-          if (!source || source.size > 5242880) throw Error('Choose a file up to 5 MB.');
-          const data = await readFile(source);
-          const {record} = await request('create', {id, date: date.value, type: type.value, title: title.value, name: source.name, data, text: editable.required ? editable.value : ''});
-          drawRecord(record);
-        } finally {
-          save.disabled = false;
-        }
+        const source = file.files[0];
+        if (!source || source.size > 5242880) throw Error('Choose a file up to 5 MB.');
+        const data = await readFile(source);
+        const {record} = await request('create', {id, date: date.value, type: type.value, title: title.value, name: source.name, data, text: editable.required ? editable.value : ''});
+        drawRecord(record);
+        message('Draft saved.', false, true);
       })(event);
     };
     body.append(form);
@@ -499,6 +508,12 @@
     const send = button('Send ' + pending + ' notification' + (pending === 1 ? '' : 's'), run(async () => {
       const response = await request('notify', {id: record.id, version: result.version, fingerprint: result.fingerprint});
       await drawRecipients(response.record);
+      const delivered = response.record.delivery?.entries || {};
+      if (result.recipients.some(person => !entries[person.email] && delivered[person.email] !== 'sent')) {
+        message('Some email deliveries could not be confirmed. Check the recipient list.', true);
+      } else {
+        message('Notifications sent.', false, true);
+      }
     }), true);
     send.disabled = !pending;
     body.append(box, actions(send, button('Back to published minutes', () => drawRecord(record))));
@@ -508,9 +523,14 @@
     const response = await request(action, {id: record.id, version: record.version, ...values});
     if (guest && response.reviewSubmitted) {
       screen('Review submitted', 'The minutes are back with the president for a decision.');
+      message('Review submitted.', false, true);
       return;
     }
     drawRecord(response.record);
+    if (['submit', 'return', 'retryReviewNotice'].includes(action)) {
+      if (response.record.reviewNotice?.state === 'sent') message('Review email sent.', false, true);
+      else message('The review was saved. Email delivery could not be confirmed.', true);
+    }
     return response.record;
   }
 
