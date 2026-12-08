@@ -175,14 +175,21 @@
   function scheduledMeetingDate(type, now = new Date()) {
     if (type !== 'general' && type !== 'board') return '';
     const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'America/New_York', year: 'numeric', month: 'numeric'
+      timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric'
     }).formatToParts(now);
     const year = Number(parts.find(part => part.type === 'year').value);
     const month = Number(parts.find(part => part.type === 'month').value);
-    const date = type === 'general' ? new Date(Date.UTC(year, month - 1, 1)) : new Date(Date.UTC(year, month, 0));
-    const offset = type === 'general' ? (2 - date.getUTCDay() + 7) % 7 : -((date.getUTCDay() - 2 + 7) % 7);
-    date.setUTCDate(date.getUTCDate() + offset);
-    return date.toISOString().slice(0, 10);
+    const day = Number(parts.find(part => part.type === 'day').value);
+    function meetingInMonth(targetMonth) {
+      const first = type === 'general';
+      const date = first ? new Date(Date.UTC(year, targetMonth - 1, 1)) : new Date(Date.UTC(year, targetMonth, 0));
+      const offset = first ? (2 - date.getUTCDay() + 7) % 7 : -((date.getUTCDay() - 2 + 7) % 7);
+      date.setUTCDate(date.getUTCDate() + offset);
+      return date;
+    }
+    const current = meetingInMonth(month);
+    const latest = current.getUTCDate() <= day ? current : meetingInMonth(month - 1);
+    return latest.toISOString().slice(0, 10);
   }
 
   function drawCreate() {
@@ -219,7 +226,7 @@
       date.value = fromFile || scheduled;
       confirmDate.checked = false;
       dateHelp.textContent = fromFile ? 'Suggested from the filename.' :
-        scheduled ? (type.value === 'general' ? 'Suggested first Tuesday of this month.' : 'Suggested last Tuesday of this month.') :
+        scheduled ? (type.value === 'general' ? 'Suggested most recent first Tuesday.' : 'Suggested most recent last Tuesday.') :
           'Enter the actual meeting date.';
     }
     type.onchange = suggestDate;
