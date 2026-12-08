@@ -19,7 +19,7 @@ function setupMinutesWorkflow() {
 }
 
 function doGet() {
-  return minutesOutput_({service: 'bssc-minutes', version: 5});
+  return minutesOutput_({service: 'bssc-minutes', version: 6});
 }
 
 function doPost(event) {
@@ -162,16 +162,33 @@ function minutesSummary_(record) {
 
 function minutesView_(record, actor) {
   if (!minutesCanRead_(record, actor)) throw Error('Minutes record unavailable.');
+  const reading = record.status === 'published' && record.delivery?.entries?.[actor.email] === 'sent' &&
+    record.delivery?.engagement?.[actor.email];
+  const readStatus = reading ? {acknowledgedAt: reading.acknowledgedAt || null} : undefined;
   if (actor.president || actor.secretary) {
-    const {attachment, reviewAccess, ...review} = record;
-    return {...review, document: record.status === 'published' ? undefined : minutesDocument_(record), attachment: {name: attachment.name}};
+    const {attachment, reviewAccess, delivery, ...review} = record;
+    return {...review, readStatus, delivery: actor.president && delivery ? {entries: delivery.entries} : undefined, document: record.status === 'published' ? undefined : minutesDocument_(record), attachment: {name: attachment.name}};
   }
-  return {...minutesSummary_(record), publishedText: record.publishedText};
+  return {...minutesSummary_(record), readStatus, publishedText: record.publishedText};
 }
 
 function minutesRequest_(request, actor, roster) {
   const {action} = request;
   const folder = minutesStorage_();
+  if (action === 'engagementOverview') {
+    minutesRequire_(actor.president, 'Only the President can view minutes engagement.');
+    const meetings = [];
+    const files = folder.getFiles();
+    while (files.hasNext()) {
+      const file = files.next();
+      if (!/^[a-f0-9-]{36}\.json$/.test(file.getName())) continue;
+      const record = JSON.parse(file.getBlob().getDataAsString());
+      if (!record.testRun && record.status === 'published' && record.delivery) {
+        meetings.push({...minutesSummary_(record), recipients: minutesEngagementReport_(record)});
+      }
+    }
+    return {meetings: meetings.sort((a, b) => b.date.localeCompare(a.date))};
+  }
   if (action === 'list') {
     const records = [];
     const files = folder.getFiles();
@@ -182,9 +199,9 @@ function minutesRequest_(request, actor, roster) {
       if (minutesCanRead_(record, actor)) records.push(minutesSummary_(record));
     }
     records.sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
-    return {actor, records, finalTextEditing: true, anchoredComments: true, testMode: MINUTES.testMode, secretary: roster.secretary?.name || ''};
+    return {actor, records, finalTextEditing: true, anchoredComments: true, engagement: true, testMode: MINUTES.testMode, secretary: roster.secretary?.name || ''};
   }
-  if (action === 'get') return {record: minutesView_(minutesRecord_(folder, request.id).record, actor)};
+  if (action === 'get' && !request.emailLink) return {record: minutesView_(minutesRecord_(folder, request.id).record, actor)};
   if (action === 'original') {
     if (!actor.president && !actor.secretary) throw Error('The original upload is available to the reviewers.');
     const record = minutesRecord_(folder, request.id).record;
@@ -199,11 +216,19 @@ function minutesRequest_(request, actor, roster) {
     if (action === 'create') return {record: minutesView_(minutesCreate_(folder, request, actor), actor)};
     const {file, record} = minutesRecord_(folder, request.id);
     if (!minutesCanRead_(record, actor)) throw Error('Minutes record unavailable.');
+    if (action === 'get' || action === 'acknowledge') {
+      if (minutesEngagementEvent_(record, actor, action, request.emailLink)) file.setContent(JSON.stringify(record));
+      return {record: minutesView_(record, actor)};
+    }
+    if (action === 'engagement') {
+      minutesRequire_(actor.president && record.status === 'published', 'Only the President can view minutes engagement.');
+      return {recipients: minutesEngagementReport_(record)};
+    }
     if (action === 'recipients') {
       minutesRequire_(actor.president && record.status === 'published', 'Only the President can distribute published minutes.');
       const recipients = minutesRecipients_(record, roster);
       const missing = !record.testRun && !MINUTES.testMode && record.audience === 'board' ? minutesBoardDirectory_(roster).filter(member => !member.email).map(member => member.name) : [];
-      return {recipients, missing, version: record.version, fingerprint: minutesFingerprint_(recipients), delivery: record.delivery || null};
+      return {recipients, missing, version: record.version, fingerprint: minutesFingerprint_(recipients), delivery: record.delivery ? {entries: record.delivery.entries} : null};
     }
     minutesRequire_(request.version === record.version, 'This record changed. Reopen it to load the latest version.');
     if (action === 'notify') return minutesNotify_(record, file, request, actor, roster);
@@ -516,6 +541,28 @@ function minutesFingerprint_(recipients) {
   ));
 }
 
+function minutesEngagementEvent_(record, actor, action, emailLink) {
+  const row = record.status === 'published' && record.delivery?.entries?.[actor.email] === 'sent' &&
+    record.delivery?.engagement?.[actor.email];
+  if (action === 'acknowledge') {
+    minutesRequire_(row, 'Reading acknowledgment is available to recipients of this distribution.');
+    if (row.acknowledgedAt) return false;
+    row.acknowledgedAt = new Date().toISOString();
+    return true;
+  }
+  if (!row || !emailLink || row.link !== emailLink || row.firstOpenedAt) return false;
+  row.firstOpenedAt = new Date().toISOString();
+  return true;
+}
+
+function minutesEngagementReport_(record) {
+  return Object.entries(record.delivery?.entries || {}).map(([email, deliveryState]) => {
+    const row = record.delivery?.engagement?.[email];
+    return {email, deliveryState, name: row?.name, sentAt: row?.sentAt,
+      firstOpenedAt: row?.firstOpenedAt, acknowledgedAt: row?.acknowledgedAt};
+  });
+}
+
 function minutesNotify_(record, file, request, actor, roster) {
   minutesRequire_(actor.president && record.status === 'published', 'Only the President can distribute published minutes.');
   const recipients = minutesRecipients_(record, roster);
@@ -524,14 +571,17 @@ function minutesNotify_(record, file, request, actor, roster) {
   const pending = recipients.filter(member => !previous[member.email]);
   minutesRequire_(pending.length, 'All current recipients already have a sent or pending delivery.');
   minutesRequire_(MailApp.getRemainingDailyQuota() >= pending.length, 'The email quota is too low for this recipient list. Try again later.');
-  record.delivery = {entries: previous};
+  const engagement = record.delivery?.engagement || {};
+  record.delivery = {entries: previous, engagement};
   const subject = 'BoneShakers ' + MINUTES.sections[record.type] + ' meeting minutes are available';
-  const description = 'The approved meeting minutes for ' + record.date + ' are available in Club Records.';
+  const description = 'The approved meeting minutes for ' + record.date + ' are available in Club Records. The portal records when a recipient first opens this link after signing in. You can also confirm you read the minutes.';
   for (const member of pending) {
     previous[member.email] = 'sending';
+    const row = {name: member.name, link: Utilities.getUuid(), sentAt: new Date().toISOString()};
+    engagement[member.email] = row;
     file.setContent(JSON.stringify(record));
     try {
-      minutesMail_(record, member.email, subject, description, 'Open approved minutes', minutesLink_(record.id));
+      minutesMail_(record, member.email, subject, description, 'Open approved minutes', minutesLink_(record.id) + '&via=' + encodeURIComponent(row.link));
     } catch (error) {
       break;
     }

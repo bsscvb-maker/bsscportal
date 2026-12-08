@@ -146,7 +146,9 @@
     const {actor, records, secretary} = state;
     const body = screen('Meeting minutes', 'Review drafts and read published minutes.');
     if (actor.president) {
-      body.append(actions(button('Upload draft', run(drawCreate), true)));
+      const listActions = actions(button('Upload draft', run(drawCreate), true));
+      if (state.engagement) listActions.append(button('Minutes readership', run(drawEngagementOverview)));
+      body.append(listActions);
       if (state.testMode) body.append(element('p', 'Test mode · secretary email goes to Purchasing and distribution goes to Grants.'));
       else if (secretary) body.append(element('p', 'Current Secretary · ' + secretary));
     }
@@ -491,6 +493,97 @@
     return box;
   }
 
+  function engagementTable(headings, rows) {
+    const wrapper = element('div', '', 'minutes-engagement-table');
+    const table = element('table');
+    const header = element('tr');
+    headings.forEach(text => header.append(element('th', text)));
+    const thead = element('thead');
+    thead.append(header);
+    const tbody = element('tbody');
+    rows.forEach(values => {
+      const row = element('tr');
+      values.forEach(value => row.append(element('td', String(value))));
+      tbody.append(row);
+    });
+    table.append(thead, tbody);
+    wrapper.append(table);
+    return wrapper;
+  }
+
+  const openWindows = [['20 minutes', 20], ['1 day', 1440], ['2 days', 2880], ['2 weeks', 20160]];
+  const sentWithTracking = rows => rows.filter(row => row.deliveryState === 'sent' && row.sentAt);
+  const rate = (part, total) => total ? Math.round(100 * part / total) + '%' : '—';
+  const shownTime = value => value ? new Date(value).toLocaleString() : '—';
+
+  function engagementSummary(rows) {
+    const tracked = sentWithTracking(rows);
+    const opened = tracked.filter(row => row.firstOpenedAt);
+    const read = tracked.filter(row => row.acknowledgedAt);
+    const box = panel('Participation');
+    box.append(engagementTable(['Measure', 'Count', 'Share of tracked sends'], [
+      ['Opened email link', opened.length, rate(opened.length, tracked.length)],
+      ['Marked as read', read.length, rate(read.length, tracked.length)],
+      ...openWindows.map(([label, minutes]) => {
+        const count = opened.filter(row => Date.parse(row.firstOpenedAt) - Date.parse(row.sentAt) <= minutes * 60000).length;
+        return ['Opened within ' + label, count, rate(count, tracked.length)];
+      })
+    ]));
+    box.append(element('p', tracked.length + ' tracked sends. An open means the signed-in recipient loaded the emailed link. Marked as read is self-reported. Recent sends may still be within the listed windows.'));
+    return box;
+  }
+
+  async function drawEngagement(record) {
+    const {recipients} = await request('engagement', {id: record.id});
+    const body = screen('Minutes readership', record.title + (record.testRun ? ' · TEST' : ''));
+    body.append(actions(button('Back to minutes', () => drawRecord(record))), engagementSummary(recipients));
+    if (!recipients.length) body.append(element('p', 'Distribute the minutes to start tracking readership.'));
+    else body.append(engagementTable(['Recipient', 'Email status', 'Sent', 'First email-link open', 'Marked as read'],
+      recipients.map(row => [row.name ? row.name + ' · ' + row.email : row.email,
+        row.deliveryState !== 'sent' ? 'Send unconfirmed' : row.sentAt ? 'Sent' : 'Sent before tracking',
+        shownTime(row.sentAt), shownTime(row.firstOpenedAt), shownTime(row.acknowledgedAt)])));
+  }
+
+  async function drawEngagementOverview() {
+    const {meetings} = await request('engagementOverview');
+    const body = screen('Minutes readership', 'Across published meeting minutes');
+    const type = select({'': 'All meeting types', ...types});
+    const filter = input('search', 100);
+    const results = element('div');
+    const render = () => {
+      const selected = meetings.filter(meeting => !type.value || meeting.type === type.value);
+      const all = selected.flatMap(meeting => meeting.recipients);
+      const people = new Map();
+      for (const row of sentWithTracking(all)) {
+        const person = people.get(row.email) || {row, sent: 0, opened: 0, read: 0};
+        person.sent++;
+        person.opened += Boolean(row.firstOpenedAt);
+        person.read += Boolean(row.acknowledgedAt);
+        people.set(row.email, person);
+      }
+      const search = filter.value.trim().toLowerCase();
+      const personRows = [...people.values()].filter(person => ((person.row.name || '') + ' ' + person.row.email).toLowerCase().includes(search))
+        .sort((a, b) => b.read / b.sent - a.read / a.sent || b.sent - a.sent || a.row.email.localeCompare(b.row.email));
+      results.replaceChildren(engagementSummary(all));
+      if (!people.size) results.append(element('p', 'Club-wide metrics will appear after a tracked distribution. Test emails and older untracked sends are excluded.'));
+      else {
+        results.append(element('h3', 'By recipient'), engagementTable(['Recipient', 'Sent', 'Opened', 'Open rate', 'Marked as read', 'Read acknowledgment rate'],
+          personRows.map(({row, sent, opened, read}) => [row.name ? row.name + ' · ' + row.email : row.email, sent, opened, rate(opened, sent), read, rate(read, sent)])));
+      }
+      if (selected.length) {
+        const rows = selected.map(meeting => {
+          const tracked = sentWithTracking(meeting.recipients);
+          return [meeting.title, tracked.length, rate(tracked.filter(row => row.firstOpenedAt).length, tracked.length),
+            rate(tracked.filter(row => row.acknowledgedAt).length, tracked.length)];
+        });
+        results.append(element('h3', 'By meeting'), engagementTable(['Meeting', 'Tracked sends', 'Open rate', 'Read acknowledgment rate'], rows));
+      }
+    };
+    type.onchange = filter.oninput = render;
+    body.append(actions(button('All minutes', run(showList)), field('Meeting type', type), field('Find a recipient', filter)), results);
+    render();
+  }
+
   async function drawRecipients(record) {
     const result = await request('recipients', {id: record.id});
     const body = screen('Notify recipients', record.title);
@@ -545,7 +638,10 @@
       if (!preview) menu.append(button(state.testMode ? 'Email Purchasing for test review' : state.secretary ?
         'Email ' + state.secretary + ' for review' : 'Email Secretary for review', run(() => change(record, 'submit')), true));
     }
-    if (record.status === 'published' && actor.president) menu.append(button('Preview and notify recipients', run(() => drawRecipients(record)), true));
+    if (record.status === 'published' && actor.president) {
+      menu.append(button('Preview and notify recipients', run(() => drawRecipients(record)), true));
+      if (state.engagement) menu.append(button('Minutes readership', run(() => drawEngagement(record))));
+    }
     const canComment = actor.secretary && record.status === 'secretary' && (guest ? record.anchoredComments : state.anchoredComments);
     const paper = element('section', '', 'minutes-document-sheet');
     const draft = documentPage(record, record.status === 'published' ? record.publishedText : record.draft);
@@ -561,6 +657,15 @@
       body.append(layout);
     } else {
       body.append(paper);
+    }
+    if (record.readStatus) {
+      const read = record.readStatus.acknowledgedAt;
+      if (read) body.append(element('p', 'Marked as read on ' + shownTime(read) + '.'));
+      else body.append(actions(button('Mark as read', run(async () => {
+        const result = await request('acknowledge', {id: record.id});
+        drawRecord(result.record);
+        message('Marked as read.', false, true);
+      }), true)));
     }
     if (record.status === 'president' && actor.president) body.append(drawPresident(record));
     if (actor.president && record.testRun && record.status === 'secretary' && record.reviewNotice?.target === 'secretary') {
@@ -587,12 +692,12 @@
     }
   }
 
-  async function openRecord(id) {
-    const result = await request('get', {id});
+  async function openRecord(id, emailLink) {
+    const result = await request('get', {id, ...(emailLink ? {emailLink} : {})});
     drawRecord(result.record);
   }
 
-  function open(id) {
+  function open(id, emailLink) {
     if (dialog?.dataset.busy) return;
     const opening = ++openRequest;
     if (dialog?.open) dialog.close();
@@ -617,6 +722,7 @@
       const url = new URL(location.href);
       if (url.searchParams.has('minutes')) {
         url.searchParams.delete('minutes');
+        url.searchParams.delete('via');
         history.replaceState(history.state, '', url);
       }
     }, {once: true});
@@ -630,13 +736,17 @@
         return;
       }
       await showList();
-      if (id && opening === openRequest && owner.open) await openRecord(id);
+      if (id && opening === openRequest && owner.open) await openRecord(id, emailLink);
     })();
   }
 
   function restore() {
-    const id = new URLSearchParams(location.search).get('minutes');
-    if (id && /^[0-9a-f-]{36}$/.test(id) && !dialog?.open && endpoint()) open(id);
+    const params = new URLSearchParams(location.search);
+    const id = params.get('minutes');
+    const via = params.get('via');
+    if (id && /^[0-9a-f-]{36}$/.test(id) && !dialog?.open && endpoint()) {
+      open(id, /^[0-9a-f-]{36}$/.test(via || '') ? via : undefined);
+    }
   }
 
   function attach(navigation) {

@@ -89,6 +89,23 @@ vm.runInNewContext(code + `
   minutesTransition_(guestRecord, {action: 'publish', decisions: {}, note: '', audience: 'members', finalText: 'President revised'}, president, roster);
   assert.equal(guestRecord.publishedText, 'President revised');
   assert.equal(guestRecord.history[1].presidentEditedText, true);
+
+  const reading = {status: 'published', audience: 'members', delivery: {
+    entries: {'shared@example.com': 'sent', 'steve@example.com': 'sent'},
+    engagement: {'shared@example.com': {link: 'private-marker', sentAt: '2026-12-01T12:00:00Z'}}
+  }};
+  assert.equal(minutesEngagementEvent_(reading, board, 'get', 'private-marker'), false);
+  assert.equal(minutesEngagementEvent_(reading, memberOnly, 'get', 'wrong'), false);
+  assert.equal(minutesEngagementEvent_(reading, memberOnly, 'get', 'private-marker'), true);
+  assert.equal(minutesEngagementEvent_(reading, memberOnly, 'get', 'private-marker'), false);
+  assert.equal(minutesEngagementEvent_(reading, memberOnly, 'acknowledge'), true);
+  assert.equal(minutesEngagementEvent_(reading, memberOnly, 'acknowledge'), false);
+  assert.ok(minutesView_(reading, memberOnly).readStatus.acknowledgedAt);
+  assert.equal(minutesView_(reading, memberOnly).delivery, undefined);
+  const report = minutesEngagementReport_(reading);
+  assert.equal(report[0].link, undefined);
+  assert.equal(report[1].sentAt, undefined);
+  assert.ok(report[0].firstOpenedAt);
   MINUTES.testMode = true;
   const testRecord = {status: 'draft', history: [], suggestions: [], audience: 'members'};
   assert.equal(minutesRecipients_({audience: 'members'}, roster).length, 0);

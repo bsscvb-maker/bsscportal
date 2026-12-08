@@ -77,3 +77,8 @@ body[data-minutes-guest]{background:#111113}
   .minutes-document-page{padding:16px;min-height:0}
   .minutes-review-toolbar{top:69px}
 }
+
+.minutes-engagement-table{overflow-x:auto;margin:12px 0}
+.minutes-engagement-table table{width:100%;border-collapse:collapse;background:#fff}
+.minutes-engagement-table th,.minutes-engagement-table td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d8d8da}
+.minutes-engagement-table th{background:#252527;color:#fff}
