@@ -46,3 +46,5 @@ body[data-minutes-guest]{font-family:system-ui,sans-serif}
 .minutes-flow-status{background:#fce8ec;color:#8e1026}
 .minutes-flow-dialog mark{background:#fce8ec;color:#8e1026}
 body[data-minutes-guest]{background:#111113}
+
+.minutes-collection-grid .meeting-collection > span > b[aria-hidden="true"]{display:none}
