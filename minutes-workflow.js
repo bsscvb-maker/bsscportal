@@ -511,21 +511,82 @@
     return wrapper;
   }
 
-  const openWindows = [['20 minutes', 20], ['1 day', 1440], ['2 days', 2880], ['2 weeks', 20160]];
+  const openWindows = [['20 minutes', 20], ['1 hour', 60], ['6 hours', 360], ['1 day', 1440], ['2 days', 2880], ['1 week', 10080], ['2 weeks', 20160]];
   const sentWithTracking = rows => rows.filter(row => row.deliveryState === 'sent' && row.sentAt);
   const rate = (part, total) => total ? Math.round(100 * part / total) + '%' : '—';
   const shownTime = value => value ? new Date(value).toLocaleString() : '—';
+
+  function openingDelay(row) {
+    const duration = Date.parse(row.firstOpenedAt) - Date.parse(row.sentAt);
+    return Number.isFinite(duration) && duration >= 0 ? duration : null;
+  }
+
+  function durationLabel(milliseconds) {
+    if (milliseconds == null) return '—';
+    let seconds = Math.floor(milliseconds / 1000);
+    const units = [['d', 86400], ['h', 3600], ['m', 60], ['s', 1]];
+    const parts = [];
+    for (const [unit, size] of units) {
+      const whole = Math.floor(seconds / size);
+      if (whole) parts.push(whole + unit);
+      seconds %= size;
+    }
+    return parts.join(' ') || '<1s';
+  }
+
+  function openingSpread(rows) {
+    const delays = rows.map(openingDelay).filter(delay => delay != null).sort((a, b) => a - b);
+    if (!delays.length) return {fastest: null, median: null, slowest: null};
+    const middle = Math.floor(delays.length / 2);
+    return {fastest: delays[0], median: (delays[middle] + delays[Math.floor((delays.length - 1) / 2)]) / 2, slowest: delays.at(-1)};
+  }
+
+  function openingTimeline(rows, includeMeeting) {
+    const sort = select({fastest: 'Fastest first', slowest: 'Slowest first', recent: 'Most recent open', unopened: 'No recorded open'});
+    const results = element('div');
+    const render = () => {
+      const entries = rows.map(row => ({row, delay: openingDelay(row)}));
+      const visible = sort.value === 'unopened' ? entries.filter(item => item.delay == null && item.row.sentAt && item.row.deliveryState === 'sent') : entries;
+      visible.sort((a, b) => {
+        if (a.delay == null || b.delay == null) return Number(a.delay == null) - Number(b.delay == null) || (b.row.sentAt || '').localeCompare(a.row.sentAt || '');
+        if (sort.value === 'recent') return b.row.firstOpenedAt.localeCompare(a.row.firstOpenedAt);
+        return sort.value === 'slowest' ? b.delay - a.delay : a.delay - b.delay;
+      });
+      if (!visible.length) {
+        results.replaceChildren(element('p', 'No matching recipient records.'));
+        return;
+      }
+      results.replaceChildren(engagementTable(
+        [...(includeMeeting ? ['Meeting'] : []), 'Recipient', 'Email status', 'Sent', 'First email-link open', 'Time to first open', 'Marked as read'],
+        visible.map(({row, delay}) => [...(includeMeeting ? [row.meeting] : []), row.name ? row.name + ' · ' + row.email : row.email,
+          row.deliveryState !== 'sent' ? 'Send unconfirmed' : row.sentAt ? 'Sent' : 'Sent before tracking',
+          shownTime(row.sentAt), shownTime(row.firstOpenedAt),
+          delay != null ? durationLabel(delay) : row.sentAt && row.deliveryState === 'sent' ? 'No recorded open' : '—',
+          shownTime(row.acknowledgedAt)])));
+    };
+    sort.onchange = render;
+    render();
+    const box = panel('First opens by recipient');
+    box.append(actions(field('Sort by', sort)), results);
+    return box;
+  }
 
   function engagementSummary(rows) {
     const tracked = sentWithTracking(rows);
     const opened = tracked.filter(row => row.firstOpenedAt);
     const read = tracked.filter(row => row.acknowledgedAt);
     const box = panel('Participation');
+    const {fastest, median, slowest} = openingSpread(opened);
+    if (fastest != null) box.append(engagementTable(['Fastest open', 'Median open', 'Slowest open'],
+      [[durationLabel(fastest), durationLabel(median), durationLabel(slowest)]]));
     box.append(engagementTable(['Measure', 'Count', 'Share of tracked sends'], [
       ['Opened email link', opened.length, rate(opened.length, tracked.length)],
       ['Marked as read', read.length, rate(read.length, tracked.length)],
       ...openWindows.map(([label, minutes]) => {
-        const count = opened.filter(row => Date.parse(row.firstOpenedAt) - Date.parse(row.sentAt) <= minutes * 60000).length;
+        const count = opened.filter(row => {
+          const elapsed = openingDelay(row);
+          return elapsed != null && elapsed <= minutes * 60000;
+        }).length;
         return ['Opened within ' + label, count, rate(count, tracked.length)];
       })
     ]));
@@ -538,10 +599,7 @@
     const body = screen('Minutes readership', record.title + (record.testRun ? ' · TEST' : ''));
     body.append(actions(button('Back to minutes', () => drawRecord(record))), engagementSummary(recipients));
     if (!recipients.length) body.append(element('p', 'Distribute the minutes to start tracking readership.'));
-    else body.append(engagementTable(['Recipient', 'Email status', 'Sent', 'First email-link open', 'Marked as read'],
-      recipients.map(row => [row.name ? row.name + ' · ' + row.email : row.email,
-        row.deliveryState !== 'sent' ? 'Send unconfirmed' : row.sentAt ? 'Sent' : 'Sent before tracking',
-        shownTime(row.sentAt), shownTime(row.firstOpenedAt), shownTime(row.acknowledgedAt)])));
+    else body.append(openingTimeline(recipients, false));
   }
 
   async function drawEngagementOverview() {
@@ -552,11 +610,12 @@
     const results = element('div');
     const render = () => {
       const selected = meetings.filter(meeting => !type.value || meeting.type === type.value);
-      const all = selected.flatMap(meeting => meeting.recipients);
+      const all = selected.flatMap(meeting => meeting.recipients.map(row => ({...row, meeting: meeting.title})));
       const people = new Map();
       for (const row of sentWithTracking(all)) {
-        const person = people.get(row.email) || {row, sent: 0, opened: 0, read: 0};
+        const person = people.get(row.email) || {row, sent: 0, opened: 0, read: 0, history: []};
         person.sent++;
+        person.history.push(row);
         person.opened += Boolean(row.firstOpenedAt);
         person.read += Boolean(row.acknowledgedAt);
         people.set(row.email, person);
@@ -567,8 +626,9 @@
       results.replaceChildren(engagementSummary(all));
       if (!people.size) results.append(element('p', 'Club-wide metrics will appear after a tracked distribution. Test emails and older untracked sends are excluded.'));
       else {
-        results.append(element('h3', 'By recipient'), engagementTable(['Recipient', 'Sent', 'Opened', 'Open rate', 'Marked as read', 'Read acknowledgment rate'],
-          personRows.map(({row, sent, opened, read}) => [row.name ? row.name + ' · ' + row.email : row.email, sent, opened, rate(opened, sent), read, rate(read, sent)])));
+        results.append(element('h3', 'By recipient'), engagementTable(['Recipient', 'Sent', 'Opened', 'Open rate', 'Median time to open', 'Marked as read', 'Read acknowledgment rate'],
+          personRows.map(({row, sent, opened, read, history}) => [row.name ? row.name + ' · ' + row.email : row.email, sent, opened, rate(opened, sent), durationLabel(openingSpread(history).median), read, rate(read, sent)])));
+        results.append(openingTimeline(all.filter(row => ((row.name || '') + ' ' + row.email).toLowerCase().includes(search)), true));
       }
       if (selected.length) {
         const rows = selected.map(meeting => {
