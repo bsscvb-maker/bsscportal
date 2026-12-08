@@ -4,7 +4,7 @@ const MINUTES = {
   portal: 'https://bsscvb-maker.github.io/bsscportal/',
   president: 'president@boneshakerssocialclub.com',
   testMode: true,
-  testSecretary: 'purchasing@boneshakersocialclub.com',
+  testSecretary: 'purchasing@boneshakerssocialclub.com',
   testDistribution: 'grants@boneshakersocialclub.com',
   sections: {general: 'General', board: 'Board', emergency: 'Emergency'},
   files: {'pdf':'application/pdf', 'docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'txt':'text/plain'}
@@ -19,7 +19,7 @@ function setupMinutesWorkflow() {
 }
 
 function doGet() {
-  return minutesOutput_({service: 'bssc-minutes', version: 4});
+  return minutesOutput_({service: 'bssc-minutes', version: 5});
 }
 
 function doPost(event) {

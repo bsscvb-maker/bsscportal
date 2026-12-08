@@ -94,7 +94,7 @@ vm.runInNewContext(code + `
   assert.equal(minutesRecipients_({audience: 'members'}, roster).length, 0);
   minutesTransition_(testRecord, {action: 'submit'}, president, roster);
   assert.equal(testRecord.testRun, true);
-  assert.equal(minutesReviewRecipient_(testRecord, roster), 'purchasing@boneshakersocialclub.com');
+  assert.equal(minutesReviewRecipient_(testRecord, roster), 'purchasing@boneshakerssocialclub.com');
   testRecord.status = 'published';
   assert.equal(minutesCanRead_(testRecord, memberOnly), false);
   assert.equal(minutesRecipients_(testRecord, roster).map(recipient => recipient.email).join(','), 'grants@boneshakersocialclub.com');
