@@ -634,10 +634,33 @@
     return wrapper;
   }
 
-  const openWindows = [['20 minutes', 20], ['1 hour', 60], ['6 hours', 360], ['1 day', 1440], ['2 days', 2880], ['1 week', 10080], ['2 weeks', 20160]];
   const sentWithTracking = rows => rows.filter(row => row.deliveryState === 'sent' && row.sentAt);
   const rate = (part, total) => total ? Math.round(100 * part / total) + '%' : '—';
-  const shownTime = value => value ? new Date(value).toLocaleString() : '—';
+  const openDate = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'long'
+  });
+  const shownTime = value => value ? openDate.format(new Date(value)) : '—';
+
+  function addRosterRows(roster, recipients) {
+    const byEmail = new Map(recipients.map(row => [row.email, row]));
+    const names = new Map();
+    const emailCounts = new Map();
+    for (const member of roster) {
+      const identity = member.name.toLowerCase();
+      names.set(identity, (names.get(identity) || 0) + 1);
+      if (member.email) emailCounts.set(member.email, (emailCounts.get(member.email) || 0) + 1);
+    }
+    const byName = new Map(recipients.filter(row => row.name && names.get(row.name.toLowerCase()) === 1)
+      .map(row => [row.name.toLowerCase(), row]));
+    const matched = new Set();
+    const people = roster.map(member => {
+      const row = byEmail.get(member.email) || byName.get(member.name.toLowerCase());
+      if (!row) return {...member, deliveryState: 'notSent'};
+      matched.add(row.email);
+      return {...row, name: member.name, sharedMailbox: (emailCounts.get(row.email) || 0) > 1};
+    });
+    return [...people, ...recipients.filter(row => !matched.has(row.email))];
+  }
 
   function openingDelay(row) {
     const duration = Date.parse(row.firstOpenedAt) - Date.parse(row.sentAt);
@@ -647,14 +670,14 @@
   function durationLabel(milliseconds) {
     if (milliseconds == null) return '—';
     let seconds = Math.floor(milliseconds / 1000);
-    const units = [['d', 86400], ['h', 3600], ['m', 60], ['s', 1]];
+    const units = [['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]];
     const parts = [];
     for (const [unit, size] of units) {
       const whole = Math.floor(seconds / size);
-      if (whole) parts.push(whole + unit);
+      if (whole) parts.push(whole + ' ' + unit + (whole === 1 ? '' : 's'));
       seconds %= size;
     }
-    return parts.join(' ') || '<1s';
+    return parts.join(', ') || 'Less than 1 second';
   }
 
   function openingSpread(rows) {
@@ -665,12 +688,13 @@
   }
 
   function openingTimeline(rows, includeMeeting) {
-    const sort = select({fastest: 'Fastest first', slowest: 'Slowest first', recent: 'Most recent open', unopened: 'No recorded open'});
+    const sort = select({name: 'Name A–Z', fastest: 'Fastest first', slowest: 'Slowest first', recent: 'Most recent open', unopened: 'No recorded open'});
     const results = element('div');
     const render = () => {
       const entries = rows.map(row => ({row, delay: openingDelay(row)}));
       const visible = sort.value === 'unopened' ? entries.filter(item => item.delay == null && item.row.sentAt && item.row.deliveryState === 'sent') : entries;
       visible.sort((a, b) => {
+        if (sort.value === 'name') return (a.row.name || a.row.email).localeCompare(b.row.name || b.row.email);
         if (a.delay == null || b.delay == null) return Number(a.delay == null) - Number(b.delay == null) || (b.row.sentAt || '').localeCompare(a.row.sentAt || '');
         if (sort.value === 'recent') return b.row.firstOpenedAt.localeCompare(a.row.firstOpenedAt);
         return sort.value === 'slowest' ? b.delay - a.delay : a.delay - b.delay;
@@ -680,12 +704,11 @@
         return;
       }
       results.replaceChildren(engagementTable(
-        [...(includeMeeting ? ['Meeting'] : []), 'Recipient', 'Email status', 'Sent', 'First email-link open', 'Time to first open', 'Marked as read'],
-        visible.map(({row, delay}) => [...(includeMeeting ? [row.meeting] : []), row.name ? row.name + ' · ' + row.email : row.email,
-          row.deliveryState !== 'sent' ? 'Send unconfirmed' : row.sentAt ? 'Sent' : 'Sent before tracking',
-          shownTime(row.sentAt), shownTime(row.firstOpenedAt),
-          delay != null ? durationLabel(delay) : row.sentAt && row.deliveryState === 'sent' ? 'No recorded open' : '—',
-          shownTime(row.acknowledgedAt)])));
+        [...(includeMeeting ? ['Meeting'] : []), 'Name', 'Open status', 'Email sent', 'First link open (ET)', 'Time from send to open'],
+        visible.map(({row, delay}) => [...(includeMeeting ? [row.meeting] : []), (row.name || row.email) + (row.sharedMailbox ? ' (shared mailbox)' : ''),
+          delay != null ? 'Opened' : row.deliveryState === 'notSent' ? (row.email ? 'Not sent' : 'No email on roster') :
+            row.deliveryState !== 'sent' ? 'Send unconfirmed' : row.sentAt ? 'No recorded open' : 'Sent before tracking',
+          shownTime(row.sentAt), shownTime(row.firstOpenedAt), durationLabel(delay)])));
     };
     sort.onchange = render;
     render();
@@ -697,36 +720,24 @@
   function engagementSummary(rows) {
     const tracked = sentWithTracking(rows);
     const opened = tracked.filter(row => row.firstOpenedAt);
-    const read = tracked.filter(row => row.acknowledgedAt);
-    const box = panel('Participation');
-    const {fastest, median, slowest} = openingSpread(opened);
-    if (fastest != null) box.append(engagementTable(['Fastest open', 'Median open', 'Slowest open'],
-      [[durationLabel(fastest), durationLabel(median), durationLabel(slowest)]]));
-    box.append(engagementTable(['Measure', 'Count', 'Share of tracked sends'], [
-      ['Opened email link', opened.length, rate(opened.length, tracked.length)],
-      ['Marked as read', read.length, rate(read.length, tracked.length)],
-      ...openWindows.map(([label, minutes]) => {
-        const count = opened.filter(row => {
-          const elapsed = openingDelay(row);
-          return elapsed != null && elapsed <= minutes * 60000;
-        }).length;
-        return ['Opened within ' + label, count, rate(count, tracked.length)];
-      })
-    ]));
-    box.append(element('p', tracked.length + ' tracked sends. An open means the signed-in recipient loaded the emailed link. Marked as read is self-reported. Recent sends may still be within the listed windows.'));
+    const box = panel('Email-link opens');
+    box.append(engagementTable(['Tracked sends', 'Opened link', 'No recorded open', 'Open rate'],
+      [[tracked.length, opened.length, tracked.length - opened.length, rate(opened.length, tracked.length)]]));
+    box.append(element('p', 'An open is recorded when the signed-in recipient opens the minutes link in the email.'));
     return box;
   }
 
   async function drawEngagement(record) {
-    const {recipients} = await request('engagement', {id: record.id});
+    const {recipients, roster = []} = await request('engagement', {id: record.id});
     const body = screen('Minutes readership', record.title + (record.testRun ? ' · TEST' : ''));
     body.append(actions(button('Back to minutes', () => drawRecord(record))), engagementSummary(recipients));
     if (!recipients.length) body.append(element('p', 'Distribute the minutes to start tracking readership.'));
-    else body.append(openingTimeline(recipients, false));
+    const rows = addRosterRows(roster, recipients);
+    if (rows.length) body.append(openingTimeline(rows, false));
   }
 
   async function drawEngagementOverview() {
-    const {meetings} = await request('engagementOverview');
+    const {meetings, roster = []} = await request('engagementOverview');
     const body = screen('Minutes readership', 'Across published meeting minutes');
     const type = select({'': 'All meeting types', ...types});
     const filter = input('search', 100);
@@ -736,30 +747,36 @@
       const all = selected.flatMap(meeting => meeting.recipients.map(row => ({...row, meeting: meeting.title})));
       const people = new Map();
       for (const row of sentWithTracking(all)) {
-        const person = people.get(row.email) || {row, sent: 0, opened: 0, read: 0, history: []};
+        const person = people.get(row.email) || {row, sent: 0, opened: 0, history: []};
         person.sent++;
         person.history.push(row);
         person.opened += Boolean(row.firstOpenedAt);
-        person.read += Boolean(row.acknowledgedAt);
         people.set(row.email, person);
       }
       const search = filter.value.trim().toLowerCase();
-      const personRows = [...people.values()].filter(person => ((person.row.name || '') + ' ' + person.row.email).toLowerCase().includes(search))
-        .sort((a, b) => b.read / b.sent - a.read / a.sent || b.sent - a.sent || a.row.email.localeCompare(b.row.email));
+      const rosterRows = addRosterRows(roster, [...people.values()].map(person => person.row));
+      const personRows = rosterRows.filter(row => ((row.name || '') + ' ' + row.email).toLowerCase().includes(search))
+        .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
       results.replaceChildren(engagementSummary(all));
-      if (!people.size) results.append(element('p', 'Club-wide metrics will appear after a tracked distribution. Test emails and older untracked sends are excluded.'));
-      else {
-        results.append(element('h3', 'By recipient'), engagementTable(['Recipient', 'Sent', 'Opened', 'Open rate', 'Median time to open', 'Marked as read', 'Read acknowledgment rate'],
-          personRows.map(({row, sent, opened, read, history}) => [row.name ? row.name + ' · ' + row.email : row.email, sent, opened, rate(opened, sent), durationLabel(openingSpread(history).median), read, rate(read, sent)])));
-        results.append(openingTimeline(all.filter(row => ((row.name || '') + ' ' + row.email).toLowerCase().includes(search)), true));
+      if (!people.size) results.append(element('p', 'Club-wide metrics appear after a tracked distribution. Test emails and older untracked sends are excluded.'));
+      if (personRows.length) {
+        results.append(element('h3', 'By roster member'), engagementTable(['Name', 'Tracked sends', 'Opened', 'Open rate', 'Median time to open'],
+          personRows.map(row => {
+            const person = people.get(row.email);
+            return [(row.name || row.email) + (row.sharedMailbox ? ' (shared mailbox)' : ''), person?.sent || 0, person?.opened || 0,
+              rate(person?.opened || 0, person?.sent || 0), durationLabel(openingSpread(person?.history || []).median)];
+          })));
+      }
+      if (all.length) {
+        const history = selected.flatMap(meeting => addRosterRows(roster, meeting.recipients).map(row => ({...row, meeting: meeting.title})));
+        results.append(openingTimeline(history.filter(row => ((row.name || '') + ' ' + row.email).toLowerCase().includes(search)), true));
       }
       if (selected.length) {
         const rows = selected.map(meeting => {
           const tracked = sentWithTracking(meeting.recipients);
-          return [meeting.title, tracked.length, rate(tracked.filter(row => row.firstOpenedAt).length, tracked.length),
-            rate(tracked.filter(row => row.acknowledgedAt).length, tracked.length)];
+          return [meeting.title, tracked.length, rate(tracked.filter(row => row.firstOpenedAt).length, tracked.length)];
         });
-        results.append(element('h3', 'By meeting'), engagementTable(['Meeting', 'Tracked sends', 'Open rate', 'Read acknowledgment rate'], rows));
+        results.append(element('h3', 'By meeting'), engagementTable(['Meeting', 'Tracked sends', 'Open rate'], rows));
       }
     };
     type.onchange = filter.oninput = render;
@@ -840,15 +857,6 @@
       body.append(layout);
     } else {
       body.append(paper);
-    }
-    if (record.readStatus) {
-      const read = record.readStatus.acknowledgedAt;
-      if (read) body.append(element('p', 'Marked as read on ' + shownTime(read) + '.'));
-      else body.append(actions(button('Mark as read', run(async () => {
-        const result = await request('acknowledge', {id: record.id});
-        drawRecord(result.record);
-        message('Marked as read.', false, true);
-      }), true)));
     }
     if (record.status === 'president' && actor.president) body.append(drawPresident(record));
     if (actor.president && record.testRun && record.status === 'secretary' && record.reviewNotice?.target === 'secretary') {

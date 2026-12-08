@@ -19,7 +19,7 @@ function setupMinutesWorkflow() {
 }
 
 function doGet() {
-  return minutesOutput_({service: 'bssc-minutes', version: 6});
+  return minutesOutput_({service: 'bssc-minutes', version: 7});
 }
 
 function doPost(event) {
@@ -86,8 +86,9 @@ function minutesName_(value) {
 
 function minutesDirectory_(rows, slate, columns) {
   const active = rows.filter(row => String(row[0]).trim().toLowerCase() === 'active');
-  const members = active.map(row => ({name: row[2] + ' ' + row[1], email: minutesEmail_(row[21])}))
-    .filter(member => member.email);
+  const activeRoster = active.map(row => ({name: [row[2], row[1]].filter(Boolean).join(' ').trim(), email: minutesEmail_(row[21])}))
+    .filter(member => member.name || member.email);
+  const members = activeRoster.filter(member => member.email);
   const board = [];
   const officers = {};
   slate.forEach(row => {
@@ -107,7 +108,7 @@ function minutesDirectory_(rows, slate, columns) {
       officers[role] = member;
     }
   });
-  return {members, board, president: officers.president, secretary: officers.secretary};
+  return {members, activeRoster, board, president: officers.president, secretary: officers.secretary};
 }
 
 function minutesOfficeEmail_(member, role, roster) {
@@ -187,7 +188,7 @@ function minutesRequest_(request, actor, roster) {
         meetings.push({...minutesSummary_(record), recipients: minutesEngagementReport_(record)});
       }
     }
-    return {meetings: meetings.sort((a, b) => b.date.localeCompare(a.date))};
+    return {roster: roster.activeRoster, meetings: meetings.sort((a, b) => b.date.localeCompare(a.date))};
   }
   if (action === 'list') {
     const records = [];
@@ -222,7 +223,7 @@ function minutesRequest_(request, actor, roster) {
     }
     if (action === 'engagement') {
       minutesRequire_(actor.president && record.status === 'published', 'Only the President can view minutes engagement.');
-      return {recipients: minutesEngagementReport_(record)};
+      return {roster: roster.activeRoster, recipients: minutesEngagementReport_(record)};
     }
     if (action === 'recipients') {
       minutesRequire_(actor.president && record.status === 'published', 'Only the President can distribute published minutes.');
@@ -559,7 +560,7 @@ function minutesEngagementReport_(record) {
   return Object.entries(record.delivery?.entries || {}).map(([email, deliveryState]) => {
     const row = record.delivery?.engagement?.[email];
     return {email, deliveryState, name: row?.name, sentAt: row?.sentAt,
-      firstOpenedAt: row?.firstOpenedAt, acknowledgedAt: row?.acknowledgedAt};
+      firstOpenedAt: row?.firstOpenedAt};
   });
 }
 
@@ -574,7 +575,7 @@ function minutesNotify_(record, file, request, actor, roster) {
   const engagement = record.delivery?.engagement || {};
   record.delivery = {entries: previous, engagement};
   const subject = 'BoneShakers ' + MINUTES.sections[record.type] + ' meeting minutes are available';
-  const description = 'The approved meeting minutes for ' + record.date + ' are available in Club Records. The portal records when a recipient first opens this link after signing in. You can also confirm you read the minutes.';
+  const description = 'The approved meeting minutes for ' + record.date + ' are available in Club Records. The portal records when a recipient first opens this link after signing in.';
   for (const member of pending) {
     previous[member.email] = 'sending';
     const row = {name: member.name, link: Utilities.getUuid(), sentAt: new Date().toISOString()};
