@@ -757,7 +757,7 @@
     drawRecord(result.record);
   }
 
-  function open(id, emailLink) {
+  function open(id, emailLink, readership = false) {
     if (dialog?.dataset.busy) return;
     const opening = ++openRequest;
     if (dialog?.open) dialog.close();
@@ -795,6 +795,11 @@
         await openRecord(id);
         return;
       }
+      if (readership) {
+        state = await request('list');
+        await drawEngagementOverview();
+        return;
+      }
       await showList();
       if (id && opening === openRequest && owner.open) await openRecord(id, emailLink);
     })();
@@ -814,6 +819,10 @@
     const openButton = button('Review & published minutes', () => open(), true);
     openButton.dataset.flowOpen = '';
     navigation.append(openButton);
+    request('list').then(result => {
+      if (!navigation.isConnected || !result.actor?.president || !result.engagement) return;
+      navigation.append(button('Minutes readership', () => open(undefined, undefined, true)));
+    }).catch(() => {});
   }
 
   if (guest) open(guestLink?.[1]);
