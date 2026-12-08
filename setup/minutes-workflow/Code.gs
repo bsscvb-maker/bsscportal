@@ -3,6 +3,8 @@ const MINUTES = {
   client: '881518334290-kimg628u5oriddlrqoq6vb619m8gn13s.apps.googleusercontent.com',
   portal: 'https://bsscvb-maker.github.io/bsscportal/',
   president: 'president@boneshakerssocialclub.com',
+  distributionSender: 'secretary@boneshakerssocialclub.com',
+  gmailScope: 'https://www.googleapis.com/auth/gmail.send',
   testMode: true,
   testSecretary: 'purchasing@boneshakerssocialclub.com',
   testDistribution: 'grants@boneshakersocialclub.com',
@@ -19,7 +21,7 @@ function setupMinutesWorkflow() {
 }
 
 function doGet() {
-  return minutesOutput_({service: 'bssc-minutes', version: 7});
+  return minutesOutput_({service: 'bssc-minutes', version: 8});
 }
 
 function doPost(event) {
@@ -175,6 +177,29 @@ function minutesView_(record, actor) {
 
 function minutesRequest_(request, actor, roster) {
   const {action} = request;
+  if (['senderStatus','beginSenderConnection','connectSender'].includes(action)) {
+    minutesRequire_(actor.president, 'Only the President can connect the distribution mailbox.');
+    const mailbox = minutesSenderStatus_();
+    if (action === 'senderStatus') return {mailbox};
+    minutesRequire_(mailbox.configured, 'Gmail OAuth is not configured for the minutes service.');
+    const cache = CacheService.getScriptCache();
+    const key = 'minutes-sender-' + actor.email;
+    if (action === 'beginSenderConnection') {
+      const state = Utilities.getUuid();
+      cache.put(key, state, 600);
+      return {mailbox, state};
+    }
+    const lock = LockService.getScriptLock();
+    lock.waitLock(15000);
+    try {
+      minutesRequire_(request.state && cache.get(key) === request.state, 'The Gmail connection request expired. Start again.');
+      cache.remove(key);
+      minutesConnectSender_(request.code);
+      return {mailbox: minutesSenderStatus_()};
+    } finally {
+      lock.releaseLock();
+    }
+  }
   const folder = minutesStorage_();
   if (action === 'engagementOverview') {
     minutesRequire_(actor.president, 'Only the President can view minutes engagement.');
@@ -200,7 +225,7 @@ function minutesRequest_(request, actor, roster) {
       if (minutesCanRead_(record, actor)) records.push(minutesSummary_(record));
     }
     records.sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
-    return {actor, records, finalTextEditing: true, anchoredComments: true, engagement: true, testMode: MINUTES.testMode, secretary: roster.secretary?.name || ''};
+    return {actor, records, finalTextEditing: true, anchoredComments: true, engagement: true, secretarySender: true, testMode: MINUTES.testMode, secretary: roster.secretary?.name || ''};
   }
   if (action === 'get' && !request.emailLink) return {record: minutesView_(minutesRecord_(folder, request.id).record, actor)};
   if (action === 'original') {
@@ -229,7 +254,7 @@ function minutesRequest_(request, actor, roster) {
       minutesRequire_(actor.president && record.status === 'published', 'Only the President can distribute published minutes.');
       const recipients = minutesRecipients_(record, roster);
       const missing = !record.testRun && !MINUTES.testMode && record.audience === 'board' ? minutesBoardDirectory_(roster).filter(member => !member.email).map(member => member.name) : [];
-      return {recipients, missing, version: record.version, fingerprint: minutesFingerprint_(recipients), delivery: record.delivery ? {entries: record.delivery.entries} : null};
+      return {recipients, missing, mailbox: minutesSenderStatus_(), version: record.version, fingerprint: minutesFingerprint_(recipients), delivery: record.delivery ? {entries: record.delivery.entries} : null};
     }
     minutesRequire_(request.version === record.version, 'This record changed. Reopen it to load the latest version.');
     if (action === 'notify') return minutesNotify_(record, file, request, actor, roster);
@@ -464,7 +489,7 @@ function minutesReviewRecipient_(record, roster) {
   return record.testRun ? MINUTES.testSecretary : roster.secretary && minutesOfficeEmail_(roster.secretary, 'secretary', roster);
 }
 
-function minutesMail_(record, email, title, description, action, url) {
+function minutesMessage_(record, email, title, description, action, url) {
   const subject = (record.testRun ? '[BSSC TEST] ' : '') + title;
   const escape = value => String(value).replace(/[&<>"']/g, char =>
     ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[char]);
@@ -476,8 +501,12 @@ function minutesMail_(record, email, title, description, action, url) {
     '<h1 style="font-size:22px">' + escape(title) + '</h1><p>' + escape(description) + '</p>' +
     '<p><a style="display:inline-block;background:#c8102e;color:white;border-radius:6px;padding:12px 18px;text-decoration:none" href="' +
     escape(url) + '">' + escape(action) + '</a></p></div></div></div>';
-  MailApp.sendEmail({to: email, subject, body: test + description + '\n\n' + action + ': ' + url,
-    htmlBody, name: 'BoneShakers Social Club'});
+  return {to: email, subject, body: test + description + '\n\n' + action + ': ' + url,
+    htmlBody, name: 'BoneShakers Social Club'};
+}
+
+function minutesMail_(record, email, title, description, action, url) {
+  MailApp.sendEmail(minutesMessage_(record, email, title, description, action, url));
 }
 
 function minutesSendReview_(record, file, roster) {
@@ -564,6 +593,73 @@ function minutesEngagementReport_(record) {
   });
 }
 
+function minutesSenderStatus_() {
+  const properties = PropertiesService.getScriptProperties();
+  return {address: MINUTES.distributionSender,
+    client: properties.getProperty('MINUTES_GMAIL_CLIENT_ID') || MINUTES.client,
+    configured: Boolean(properties.getProperty('MINUTES_GMAIL_CLIENT_SECRET')),
+    connected: Boolean(properties.getProperty('MINUTES_GMAIL_REFRESH_TOKEN')) &&
+      properties.getProperty('MINUTES_GMAIL_AUTHORIZED_SENDER') === MINUTES.distributionSender};
+}
+
+function minutesGmailToken_(payload) {
+  const properties = PropertiesService.getScriptProperties();
+  const mailbox = minutesSenderStatus_();
+  const response = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {
+    method: 'post', muteHttpExceptions: true,
+    payload: {...payload, client_id: mailbox.client, client_secret: properties.getProperty('MINUTES_GMAIL_CLIENT_SECRET')}
+  });
+  minutesRequire_(response.getResponseCode() === 200, 'Google could not authorize the secretary mailbox. Reconnect it before sending.');
+  return JSON.parse(response.getContentText());
+}
+
+function minutesConnectSender_(code) {
+  minutesRequire_(typeof code === 'string' && code.length > 0 && code.length <= 4096, 'Google did not return an authorization code.');
+  const origin = MINUTES.portal.match(/^https:\/\/[^/]+/)[0];
+  const token = minutesGmailToken_({code, redirect_uri: origin, grant_type: 'authorization_code'});
+  const response = UrlFetchApp.fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+    headers: {Authorization: 'Bearer ' + token.access_token}, muteHttpExceptions: true
+  });
+  minutesRequire_(response.getResponseCode() === 200, 'Google could not verify the mailbox identity.');
+  const identity = JSON.parse(response.getContentText());
+  minutesRequire_(identity.email_verified === true && minutesEmail_(identity.email) === MINUTES.distributionSender,
+    'Choose ' + MINUTES.distributionSender + ' in the Google account picker.');
+  minutesRequire_(String(token.scope || '').split(' ').includes(MINUTES.gmailScope) && token.refresh_token,
+    'Google did not grant ongoing send permission. Reconnect and allow the Gmail send permission.');
+  PropertiesService.getScriptProperties().setProperties({
+    MINUTES_GMAIL_REFRESH_TOKEN: token.refresh_token, MINUTES_GMAIL_AUTHORIZED_SENDER: MINUTES.distributionSender
+  });
+}
+
+function minutesGmailAccess_() {
+  const mailbox = minutesSenderStatus_();
+  minutesRequire_(mailbox.configured && mailbox.connected, 'Connect the secretary mailbox before sending minutes.');
+  const refreshToken = PropertiesService.getScriptProperties().getProperty('MINUTES_GMAIL_REFRESH_TOKEN');
+  const token = minutesGmailToken_({refresh_token: refreshToken, grant_type: 'refresh_token'});
+  minutesRequire_(token.access_token, 'Google did not authorize the secretary mailbox.');
+  return token.access_token;
+}
+
+function minutesSendFromSecretary_(accessToken, message) {
+  minutesRequire_(minutesEmail_(message.to) === message.to, 'Invalid minutes recipient.');
+  const head = [
+    'From: BoneShakers Social Club Secretary <' + MINUTES.distributionSender + '>',
+    'To: ' + message.to,
+    'Subject: =?UTF-8?B?' + Utilities.base64Encode(message.subject, Utilities.Charset.UTF_8) + '?=',
+    'MIME-Version: 1.0', 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
+    Utilities.base64Encode(message.htmlBody, Utilities.Charset.UTF_8).match(/.{1,76}/g).join('\r\n')
+  ].join('\r\n');
+  const response = UrlFetchApp.fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: {Authorization: 'Bearer ' + accessToken},
+    payload: JSON.stringify({raw: Utilities.base64EncodeWebSafe(head, Utilities.Charset.UTF_8)})
+  });
+  const status = response.getResponseCode();
+  if (status >= 400 && status < 500) return false;
+  minutesRequire_(status === 200, 'Gmail did not confirm delivery.');
+  return true;
+}
+
 function minutesNotify_(record, file, request, actor, roster) {
   minutesRequire_(actor.president && record.status === 'published', 'Only the President can distribute published minutes.');
   const recipients = minutesRecipients_(record, roster);
@@ -571,7 +667,7 @@ function minutesNotify_(record, file, request, actor, roster) {
   const previous = record.delivery?.entries || {};
   const pending = recipients.filter(member => !previous[member.email]);
   minutesRequire_(pending.length, 'All current recipients already have a sent or pending delivery.');
-  minutesRequire_(MailApp.getRemainingDailyQuota() >= pending.length, 'The email quota is too low for this recipient list. Try again later.');
+  const accessToken = minutesGmailAccess_();
   const engagement = record.delivery?.engagement || {};
   record.delivery = {entries: previous, engagement};
   const subject = 'BoneShakers ' + MINUTES.sections[record.type] + ' meeting minutes are available';
@@ -582,7 +678,14 @@ function minutesNotify_(record, file, request, actor, roster) {
     engagement[member.email] = row;
     file.setContent(JSON.stringify(record));
     try {
-      minutesMail_(record, member.email, subject, description, 'Open approved minutes', minutesLink_(record.id) + '&via=' + encodeURIComponent(row.link));
+      const sent = minutesSendFromSecretary_(accessToken, minutesMessage_(record, member.email, subject,
+        description, 'Open approved minutes', minutesLink_(record.id) + '&via=' + encodeURIComponent(row.link)));
+      if (!sent) {
+        delete previous[member.email];
+        delete engagement[member.email];
+        file.setContent(JSON.stringify(record));
+        return {record: minutesView_(record, actor), sendError: 'Gmail rejected the send. Verify Gmail API access and reconnect the secretary mailbox if needed.'};
+      }
     } catch (error) {
       break;
     }

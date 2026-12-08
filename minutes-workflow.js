@@ -148,6 +148,7 @@
     if (actor.president) {
       const listActions = actions(button('Upload draft', run(drawCreate), true));
       if (state.engagement) listActions.append(button('Minutes readership', run(drawEngagementOverview)));
+      if (state.secretarySender) listActions.append(button('Secretary mailbox', run(() => drawSecretaryMailbox(showList))));
       body.append(listActions);
       if (state.testMode) body.append(element('p', 'Test mode · secretary email goes to Purchasing and distribution goes to Grants.'));
       else if (secretary) body.append(element('p', 'Current Secretary · ' + secretary));
@@ -825,6 +826,39 @@
     render();
   }
 
+  async function drawSecretaryMailbox(back) {
+    const {mailbox} = await request('senderStatus');
+    const body = screen('Secretary mailbox', mailbox.address);
+    const box = panel(mailbox.connected ? 'Connected' : 'Not connected');
+    if (mailbox.configured) {
+      box.append(element('p', 'Approve Gmail send access while signed in to this mailbox. The portal will send from this mailbox only after you confirm a distribution.'));
+      const {state: connectionState} = await request('beginSenderConnection');
+      const authorize = button(mailbox.connected ? 'Reconnect secretary mailbox' : 'Connect secretary mailbox', () => {
+        if (!window.google?.accounts?.oauth2?.initCodeClient) {
+          message('Google sign-in is still loading. Try the button again.', true);
+          return;
+        }
+        const client = window.google.accounts.oauth2.initCodeClient({
+          client_id: mailbox.client, ux_mode: 'popup', select_account: true, login_hint: mailbox.address,
+          include_granted_scopes: false,
+          scope: 'openid email https://www.googleapis.com/auth/gmail.send',
+          callback: response => run(async () => {
+            if (response.error || !response.code) throw Error('Google did not grant Gmail send access.');
+            await request('connectSender', {code: response.code, state: connectionState});
+            await drawSecretaryMailbox(back);
+            message('Secretary mailbox connected.', false, true);
+          })(),
+          error_callback: () => message('The Google approval window closed before connecting.', true)
+        });
+        client.requestCode();
+      }, true);
+      box.append(actions(authorize));
+    } else {
+      box.append(element('p', 'The portal’s Google OAuth configuration is required before this mailbox can approve access.'));
+    }
+    body.append(box, actions(button('Back', run(back))));
+  }
+
   async function drawRecipients(record) {
     const result = await request('recipients', {id: record.id});
     const body = screen('Notify recipients', record.title);
@@ -835,6 +869,13 @@
     box.append(element('p', record.testRun ? 'Test distribution goes only to Grants.' :
       state.testMode ? 'Roster distribution is paused during testing.' :
         'Each recipient receives a sign-in link. ' + (record.audience === 'members' ? 'Audience: active members.' : 'Audience: current Board members.')));
+    if (result.mailbox) {
+      box.append(element('p', 'Sender: ' + result.mailbox.address +
+        (result.mailbox.connected ? ' · Connected' : ' · Connect this mailbox before sending')));
+      if (!result.mailbox.connected) {
+        box.append(actions(button('Connect secretary mailbox', run(() => drawSecretaryMailbox(() => drawRecipients(record))))));
+      }
+    }
     if (result.missing?.length) box.append(element('p', 'These Board members need a unique roster email for private access: ' + result.missing.join(', ') + '.'));
     if (uncertain) box.append(element('p', uncertain + ' delivery outcome(s) could not be confirmed. Those messages are held to avoid duplicates.'));
     const list = element('ul', '', 'minutes-flow-recipient-list');
@@ -843,6 +884,7 @@
     const send = button('Send ' + pending + ' notification' + (pending === 1 ? '' : 's'), run(async () => {
       const response = await request('notify', {id: record.id, version: result.version, fingerprint: result.fingerprint});
       await drawRecipients(response.record);
+      if (response.sendError) throw Error(response.sendError);
       const delivered = response.record.delivery?.entries || {};
       if (result.recipients.some(person => !entries[person.email] && delivered[person.email] !== 'sent')) {
         message('Some email deliveries could not be confirmed. Check the recipient list.', true);
@@ -850,7 +892,7 @@
         message('Notifications sent.', false, true);
       }
     }), true);
-    send.disabled = !pending;
+    send.disabled = !pending || !result.mailbox?.connected;
     body.append(box, actions(send, button('Back to published minutes', () => drawRecord(record))));
   }
 
