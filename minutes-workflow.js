@@ -902,7 +902,16 @@
       .format(new Date(record.date + 'T12:00:00Z'));
     heading.append(element('p', 'BoneShakers Social Club', 'minutes-member-brand'),
       element('h2', record.title), element('p', types[record.type] + ' meeting · ' + date + (record.testRun ? ' · Test copy' : ''), 'minutes-member-meta'));
-    masthead.append(logo, heading);
+    const programLogo = element('img');
+    programLogo.src = 'assets/bft-logo.webp';
+    programLogo.alt = 'Bikes for Tykes';
+    programLogo.width = programLogo.height = 90;
+    const logos = element('div');
+    logos.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:24px;grid-column:1/-1';
+    programLogo.style.cssText = 'background:#e1e5e8;border-radius:8px;padding:6px;box-sizing:content-box';
+    logos.append(logo, programLogo);
+    heading.style.gridColumn = '1 / -1';
+    masthead.append(logos, heading);
     const paper = element('section', '', 'minutes-member-content');
     const lines = record.publishedLayout || record.publishedText.split('\n').map(text => text.trim()).filter(Boolean).map(text => ({text}));
     lines.forEach(line => paper.append(element(line.heading ? 'h3' : 'p', line.text || ' ')));
