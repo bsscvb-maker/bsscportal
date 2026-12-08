@@ -21,7 +21,7 @@ function setupMinutesWorkflow() {
 }
 
 function doGet() {
-  return minutesOutput_({service: 'bssc-minutes', version: 9});
+  return minutesOutput_({service: 'bssc-minutes', version: 10});
 }
 
 function doPost(event) {
@@ -507,7 +507,10 @@ function minutesHtml_(value) {
 }
 
 function minutesPublishedLayout_(text) {
-  return String(text || '').split('\n').map(line => ({
+  const lines = String(text || '').split('\n').map(line => line.trim())
+    .filter(line => line && !/^---+$/.test(line));
+  while (/^(?:BoneShakers Social Club|(?:General|Board|Emergency) Meeting Minutes)$/i.test(lines[0] || '')) lines.shift();
+  return lines.map(line => ({
     text: line,
     heading: /^\s*(?:\d{1,2}[.)]?\s+[^.!?]{2,80}|call to order|adjournment|old business|new business|treasurer.s report|officer reports)\s*$/i.test(line)
   }));
@@ -525,8 +528,8 @@ function minutesApprovedPdf_(record) {
   const html = '<!doctype html><html><head><meta charset="utf-8"><style>' +
     '@page{size:letter;margin:0.65in}body{font:11pt/1.52 Arial,sans-serif;color:#181818;margin:0}' +
     'table{width:100%;border-collapse:collapse}h1{font-size:24pt;line-height:1.16;margin:5pt 0 7pt}' +
-    'h2{font-size:13pt;color:#a61029;margin:16pt 0 4pt;page-break-after:avoid}' +
-    'p{margin:0 0 6pt;white-space:pre-wrap;overflow-wrap:anywhere;orphans:2;widows:2}' +
+    'h2{font-size:13pt;color:#a61029;margin:11pt 0 3pt;page-break-after:avoid}' +
+    'p{margin:0 0 4pt;white-space:pre-wrap;overflow-wrap:anywhere;orphans:2;widows:2}' +
     '.header{border-bottom:3pt solid #c8102e;padding:10pt 0 13pt;margin-bottom:17pt}' +
     '.brand{color:#a61029;font-size:9pt;font-weight:bold;letter-spacing:1pt}.meta{color:#4b4b4b;font-size:10pt}' +
     '</style></head><body><div class="header"><table><tr><td style="width:68pt;vertical-align:top">' +

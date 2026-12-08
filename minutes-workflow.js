@@ -589,7 +589,9 @@
       memberPreview.hidden = !memberPreview.hidden;
       showMemberPreview.textContent = memberPreview.hidden ? 'Preview member page' : 'Hide member page preview';
       if (!memberPreview.hidden) {
-        const publishedLayout = editor.value.split('\n').map(text => ({
+        const previewLines = editor.value.split('\n').map(text => text.trim()).filter(text => text && !/^---+$/.test(text));
+        while (/^(?:BoneShakers Social Club|(?:General|Board|Emergency) Meeting Minutes)$/i.test(previewLines[0] || '')) previewLines.shift();
+        const publishedLayout = previewLines.map(text => ({
           text, heading: /^\s*(?:\d{1,2}[.)]?\s+[^.!?]{2,80}|call to order|adjournment|old business|new business|treasurer.s report|officer reports)\s*$/i.test(text)
         }));
         memberPreview.replaceChildren(publishedMinutesPage({...record, publishedLayout}, false));
@@ -902,7 +904,7 @@
       element('h2', record.title), element('p', types[record.type] + ' meeting · ' + date + (record.testRun ? ' · Test copy' : ''), 'minutes-member-meta'));
     masthead.append(logo, heading);
     const paper = element('section', '', 'minutes-member-content');
-    const lines = record.publishedLayout || record.publishedText.split('\n').map(text => ({text}));
+    const lines = record.publishedLayout || record.publishedText.split('\n').map(text => text.trim()).filter(Boolean).map(text => ({text}));
     lines.forEach(line => paper.append(element(line.heading ? 'h3' : 'p', line.text || ' ')));
     page.append(masthead);
     if (allowDownload) {
@@ -1047,7 +1049,7 @@
     if (record.history?.length) {
       const history = element('details', '', 'minutes-flow-card');
       history.append(element('summary', 'Review history'));
-      const labels = {submit:'Submitted to Secretary', return:'Returned to President', resubmit:'Sent back to Secretary', publish:'Approved and published'};
+      const labels = {submit:'Submitted to Secretary', return:'Returned to President', resubmit:'Sent back to Secretary', publish:'Approved and published', formatCorrection:'Published formatting corrected'};
       for (const item of record.history) {
         history.append(element('p', labels[item.action] + ' · ' + new Date(item.date).toLocaleString() + ' · ' + item.actor));
         if (item.comments?.length) history.append(commentList(item.comments));
