@@ -221,6 +221,7 @@
       await service().update(item.id, { status, ...adjustments });
       const saved = (await service().read()).find(row => row[0] === item.id);
       if (!saved || (status !== undefined && saved[6] !== status)
+        || (adjustments.title !== undefined && saved[2] !== adjustments.title)
         || (adjustments.due !== undefined && (saved[4] || '') !== adjustments.due)
         || (adjustments.priority && saved[8] !== adjustments.priority)
         || (adjustments.category !== undefined && (saved[11] || '') !== adjustments.category)
@@ -228,6 +229,7 @@
         || (adjustments.company !== undefined && saved[13] !== adjustments.company)) {
         throw new Error('The change could not be verified. Refresh and try again.');
       }
+      if (adjustments.title !== undefined) item.title = saved[2];
       if (adjustments.due !== undefined) item.due = adjustments.due;
       if (adjustments.priority) item.priority = intakePriorities[adjustments.priority];
       if (adjustments.category !== undefined) item.project = adjustments.category;
@@ -267,7 +269,28 @@
       const addNote = make('button', 'Add note');
       addNote.onclick = () => { get('workDetails').close(); openNote(item.task); };
       body.append(edit, addNote);
-    } else {
+    }
+    if (item.task) {
+      const links = meta(item.task).links;
+      if (links?.length) body.append(...links.map(link => sourceDetails({ link, source: 'Task attachment' })));
+    } else if (!emailSource(item)) {
+      body.append(sourceDetails(item));
+    }
+    const form = make('form', '', 'work-source');
+    form.append(make('h3', 'Edit task details'));
+    const descriptionLabel = make('label', 'Task description');
+    const description = document.createElement('textarea');
+    description.rows = 4;
+    description.maxLength = 3000;
+    description.required = true;
+    description.value = item.title;
+    description.style.cssText = 'display:block;width:100%;box-sizing:border-box;font:inherit';
+    descriptionLabel.append(description);
+    form.append(descriptionLabel);
+
+    let readChanges = () => ({});
+    let selectedStatus;
+    if (!item.task) {
       const label = make('label', 'Status ');
       const select = document.createElement('select');
       intakeStates.forEach(state => select.add(new Option(state)));
@@ -283,42 +306,53 @@
       Object.keys(intakePriorities).forEach(value => priority.add(new Option(value)));
       priority.value = priorityLabels[item.priority] || 'Medium';
       priorityLabel.append(priority);
-      const save = make('button', 'Save changes');
-      const feedback = make('p', '', 'work-edit-feedback');
-      feedback.setAttribute('role', 'status');
-      save.onclick = async () => {
-        save.disabled = true;
-        if (await saveIntake(item, select.value, { due: due.value, priority: priority.value, reviewChoice: select.value === item.status ? undefined : select.value === 'Needs review' ? 'Needs review' : select.value === 'Open' ? 'Accepted' : undefined })) {
-          get('workDetails').close();
-        } else {
-          feedback.textContent = get('workFeedback').textContent;
-          save.disabled = false;
-        }
+      form.append(label, dueLabel, priorityLabel);
+      readChanges = () => {
+        selectedStatus = select.value === item.status ? undefined : select.value;
+        return {
+          due: due.value,
+          priority: priority.value,
+          reviewChoice: selectedStatus === 'Needs review' ? 'Needs review' : selectedStatus === 'Open' ? 'Accepted' : undefined
+        };
       };
-      body.append(label, dueLabel, priorityLabel, save, feedback);
     }
-    const complete = make('button', item.complete ? 'Reopen task' : 'Mark complete', 'work-complete');
-    complete.type = 'button';
-    complete.disabled = item.task ? busy || !ready : !service() || intakeLoading;
-    const actions = make('div', '', 'work-detail-actions');
-    const completionFeedback = make('p', '');
-    completionFeedback.setAttribute('role', 'status');
-    complete.onclick = async () => {
-      complete.disabled = true;
-      if (await completeItem(item)) get('workDetails').close();
-      else {
-        completionFeedback.textContent = get('workFeedback').textContent;
-        complete.disabled = false;
+
+    const save = make('button', 'Save changes');
+    save.type = 'submit';
+    const feedback = make('p', '', 'work-edit-feedback');
+    feedback.setAttribute('role', 'status');
+    form.append(save, feedback);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const title = description.value.trim();
+      if (!title) {
+        feedback.textContent = 'Enter a task description.';
+        return;
+      }
+      save.disabled = true;
+      feedback.textContent = 'Saving changes…';
+      try {
+        let saved;
+        if (item.task) {
+          const current = tasks.find(record => record.id === item.task.id);
+          if (!current) throw Error('This task is no longer available.');
+          if (current.text !== item.title) throw Error('This description changed. Reopen the task and try again.');
+          saved = await persist(tasks.map(record => record === current
+            ? {...record, text: title, updatedAt: new Date().toISOString()} : record));
+          if (!saved) throw Error(get('message').textContent || 'The task could not be saved.');
+        } else {
+          const changes = readChanges();
+          saved = await saveIntake(item, selectedStatus, {...changes, title});
+          if (!saved) throw Error(get('workFeedback').textContent || 'The task could not be saved.');
+        }
+        if (form.isConnected) get('workDetails').close();
+      } catch (error) {
+        feedback.textContent = error.message;
+      } finally {
+        save.disabled = false;
       }
     };
-    actions.append(complete, completionFeedback);
-    body.append(actions);
-    if (item.task) {
-      const links = meta(item.task).links;
-      if (links?.length) body.append(...links.map(link => sourceDetails({ link, source: 'Task attachment' })));
-    } else if (!emailSource(item)) {
-      body.append(sourceDetails(item));
-    }
+    body.append(form);
     const dialog = get('workDetails');
     if (!dialog.open) dialog.showModal();
   }
