@@ -19,7 +19,7 @@ function setupMinutesWorkflow() {
 }
 
 function doGet() {
-  return minutesOutput_({service: 'bssc-minutes', version: 3});
+  return minutesOutput_({service: 'bssc-minutes', version: 4});
 }
 
 function doPost(event) {
@@ -459,6 +459,7 @@ function minutesSendReview_(record, file, roster) {
   const email = notice.target === 'president' ? MINUTES.president : MINUTES.testMode && !record.testRun ? '' : minutesReviewRecipient_(record, roster);
   if (!email || MailApp.getRemainingDailyQuota() < 1) {
     notice.state = 'failed';
+    notice.problem = email ? 'Email quota exhausted.' : 'No review recipient is configured.';
     file.setContent(JSON.stringify(record));
     return;
   }
@@ -470,6 +471,7 @@ function minutesSendReview_(record, file, roster) {
     link = MINUTES.portal + 'minutes-review.html#' + record.id + '.' + token;
     instructions = 'Use this private link within seven days to submit your review:';
   }
+  delete notice.problem;
   notice.state = 'sending';
   file.setContent(JSON.stringify(record));
   try {
@@ -478,15 +480,24 @@ function minutesSendReview_(record, file, roster) {
       'The ' + MINUTES.sections[record.type] + ' meeting minutes dated ' + record.date + ' are ready. ' + instructions,
       notice.target === 'secretary' ? 'Review minutes' : 'Review secretary comments', link);
   } catch (error) {
+    console.error('Minutes review email failed: ' + error.message);
+    notice.state = 'failed';
+    notice.problem = 'Google did not confirm the review email.';
+    file.setContent(JSON.stringify(record));
     return;
   }
   notice.state = 'sent';
+  notice.sentAt = new Date().toISOString();
   file.setContent(JSON.stringify(record));
 }
 
 function minutesRetry_(record, file, actor, roster) {
   minutesRequire_(actor.president || actor.secretary, 'Only the reviewers can retry this notification.');
-  minutesRequire_(['queued','failed'].includes(record.reviewNotice?.state), 'There is no review notification available to retry.');
+  const isTestResend = actor.president && record.testRun && record.status === 'secretary' &&
+    record.reviewNotice?.target === 'secretary';
+  minutesRequire_(isTestResend || ['queued','failed'].includes(record.reviewNotice?.state), 'There is no review notification available to retry.');
+  record.version++;
+  file.setContent(JSON.stringify(record));
   minutesSendReview_(record, file, roster);
   return {record: minutesView_(record, actor)};
 }

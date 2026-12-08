@@ -390,9 +390,10 @@
     const submit = button('Submit review and notify President', run(() => change(record, 'return', {
       note: notes.value, comments: Array.from(comments.children, row => row.collect())
     })), true);
-    box.append(element('p', 'Highlight text in the document to suggest a change or leave a comment.'),
-      actions(button('Suggest change', run(() => addEntry(true)), true), button('Add comment', run(() => addEntry(false)))),
-      comments);
+    const toolbar = actions(button('Suggest change', run(() => addEntry(true)), true), button('Add comment', run(() => addEntry(false))));
+    toolbar.classList.add('minutes-review-toolbar');
+    box.toolbar = toolbar;
+    box.append(element('p', 'Press and hold or drag to highlight text, then use the review buttons.'), comments);
     if (preview) box.append(element('p', 'Suggestions entered in this preview are discarded when you close it.'));
     else box.append(field('General note (optional)', notes), actions(submit));
     return box;
@@ -529,7 +530,7 @@
     drawRecord(response.record);
     if (['submit', 'return', 'retryReviewNotice'].includes(action)) {
       if (response.record.reviewNotice?.state === 'sent') message('Review email sent.', false, true);
-      else message('The review was saved. Email delivery could not be confirmed.', true);
+      else message(response.record.reviewNotice?.problem || 'The review was saved. Email delivery could not be confirmed.', true);
     }
     return response.record;
   }
@@ -556,13 +557,16 @@
       const layout = element('div', '', 'minutes-review-layout');
       const review = drawComments(record, draft, preview);
       review.dataset.minutesCommentPanel = '';
-      layout.append(paper, review);
+      layout.append(review.toolbar, paper, review);
       body.append(layout);
     } else {
       body.append(paper);
     }
     if (record.status === 'president' && actor.president) body.append(drawPresident(record));
-    if (['queued','failed'].includes(record.reviewNotice?.state)) {
+    if (actor.president && record.testRun && record.status === 'secretary' && record.reviewNotice?.target === 'secretary') {
+      menu.append(button('Send new test link', run(() => change(record, 'retryReviewNotice')), true));
+      body.append(element('p', 'A new link replaces the previous Purchasing review link.'));
+    } else if (['queued','failed'].includes(record.reviewNotice?.state)) {
       body.append(actions(button('Retry review notice', run(() => change(record, 'retryReviewNotice')))));
     } else if (record.reviewNotice?.state === 'sending') {
       body.append(element('p', 'The review is ready. Email delivery could not be confirmed.'));
