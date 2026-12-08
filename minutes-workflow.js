@@ -277,29 +277,47 @@
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
 
-  function drawSecretary(record) {
-    const box = panel('Secretary review');
-    const notes = textarea(3, 2000);
-    const suggestions = element('div');
-    const add = button('Add suggested edit', () => {
-      const row = element('fieldset', '', 'minutes-flow-suggestion');
-      const start = input('number');
-      const end = input('number');
-      const replacement = textarea(3, 10000);
-      const reason = textarea(2, 1500);
-      start.min = end.min = 1;
-      start.max = end.max = record.draft.split('\n').length;
-      row.append(element('legend', 'Suggested edit'), field('First line', start), field('Last line', end), field('Replacement text', replacement), field('Reason (optional)', reason), button('Remove', () => row.remove()));
-      row.collect = () => ({start: start.valueAsNumber, end: end.valueAsNumber, replacement: replacement.value, reason: reason.value});
-      suggestions.append(row);
-      start.focus();
-    });
-    box.append(element('p', 'Use the numbered draft above to select the lines. Leave replacement text blank to delete those lines.'),
-      suggestions, actions(add), field('Review note (optional)', notes),
-      actions(button('Return to President', run(() => change(record, 'return', {
-        note: notes.value, suggestions: Array.from(suggestions.children, row => row.collect())
-      })), true)));
-    return box;
+  function documentPage(record, text) {
+    const page = element('div', '', 'minutes-document-page');
+    const paragraphs = record.document || [];
+    const source = paragraphs.map(paragraph => paragraph.runs.map(run => run.text).join('')).join('\n').replace(/\r\n?/g, '\n');
+    if (!paragraphs.length || source.trim() !== text) {
+      text.split('\n').forEach((line, index) => {
+        if (index) page.append('\n');
+        page.append(element('p', line));
+      });
+      return page;
+    }
+    const beginning = source.length - source.trimStart().length;
+    const finish = beginning + text.length;
+    let offset = 0;
+    for (const [index, paragraph] of paragraphs.entries()) {
+      if (index && offset++ >= beginning && offset <= finish) page.append('\n');
+      const lineStart = offset;
+      const heading = /^(?:heading|title|subtitle)/i.test(paragraph.style);
+      const block = element('p', '', heading ? 'minutes-document-heading' : '');
+      if (['left', 'center', 'right', 'both'].includes(paragraph.align)) {
+        block.style.textAlign = paragraph.align === 'both' ? 'justify' : paragraph.align;
+      }
+      for (const [property, value] of [['marginTop', paragraph.before], ['marginBottom', paragraph.after], ['paddingInlineStart', paragraph.indent]]) {
+        if (value > 0) block.style[property] = Math.min(value / 20, 60) + 'pt';
+      }
+      for (const run of paragraph.runs) {
+        const content = run.text.replace(/\r\n?/g, '\n');
+        const start = offset;
+        offset += content.length;
+        if (start >= finish || offset <= beginning) continue;
+        const span = element('span', content.slice(Math.max(0, beginning - start), Math.min(content.length, finish - start)));
+        if (run.bold) span.style.fontWeight = 'bold';
+        if (run.italic) span.style.fontStyle = 'italic';
+        if (run.underline) span.style.textDecoration = 'underline';
+        if (run.size >= 12 && run.size <= 144) span.style.fontSize = run.size / 2 + 'pt';
+        block.append(span);
+      }
+      if (offset >= beginning && lineStart <= finish) page.append(block);
+    }
+    if (page.textContent !== text) page.textContent = text;
+    return page;
   }
 
   function drawComments(record, draft) {
@@ -307,14 +325,20 @@
     const notes = textarea(3, 2000);
     const comments = element('div');
     let anchor;
-    const add = button('Comment on highlighted text', run(() => {
+    const highlights = typeof Highlight === 'function' && CSS.highlights ? new Highlight() : null;
+    if (highlights) CSS.highlights.set('minutes-comments', highlights);
+    const add = button('Add comment', run(() => {
       if (!anchor) throw Error('Highlight a phrase in the minutes first.');
       if (comments.children.length >= 60) throw Error('You can add up to 60 comments.');
-      const selected = anchor;
+      const {range, ...selected} = anchor;
+      highlights?.add(range);
       const row = element('fieldset', '', 'minutes-flow-suggestion');
       const comment = textarea(3, 1500);
       row.append(element('legend', 'Comment'), element('blockquote', record.draft.slice(selected.start, selected.end), 'minutes-flow-text'),
-        field('Your comment', comment), actions(button('Remove comment', () => row.remove())));
+        field('Your comment', comment), actions(button('Remove comment', () => {
+          highlights?.delete(range);
+          row.remove();
+        })));
       row.collect = () => ({...selected, text: comment.value});
       comments.append(row);
       anchor = null;
@@ -331,14 +355,17 @@
       prefix.setEnd(range.startContainer, range.startOffset);
       const start = prefix.toString().length;
       const quote = range.toString();
-      if (quote.trim()) anchor = {start, end: start + quote.length};
+      if (quote.trim()) anchor = {start, end: start + quote.length, range: range.cloneRange()};
     };
     document.addEventListener('selectionchange', remember);
-    box.dispose = () => document.removeEventListener('selectionchange', remember);
+    box.dispose = () => {
+      document.removeEventListener('selectionchange', remember);
+      if (highlights) CSS.highlights.delete('minutes-comments');
+    };
     const submit = button('Submit review and notify President', run(() => change(record, 'return', {
       note: notes.value, comments: Array.from(comments.children, row => row.collect())
     })), true);
-    box.append(element('p', 'Highlight a word or phrase in the draft, then add a comment.'),
+    box.append(element('p', 'Highlight text in the document, then click Add comment.'),
       actions(add), comments, field('General note (optional)', notes), actions(submit));
     return box;
   }
@@ -351,7 +378,6 @@
       if (draft?.slice(comment.start, comment.end) === comment.quote) {
         const lineStart = draft.lastIndexOf('\n', comment.start - 1) + 1;
         const nextLine = draft.indexOf('\n', comment.end);
-        card.append(element('p', 'Line ' + draft.slice(0, comment.start).split('\n').length));
         excerpt.append(draft.slice(lineStart, comment.start), element('mark', comment.quote),
           draft.slice(comment.end, nextLine < 0 ? draft.length : nextLine));
       } else {
@@ -477,16 +503,11 @@
     if (record.attachment) menu.append(button('Download original', run(() => original(record))));
     if (record.status === 'published' && actor.president) menu.append(button('Preview and notify recipients', run(() => drawRecipients(record)), true));
     const canComment = actor.secretary && record.status === 'secretary' && (guest ? record.anchoredComments : state.anchoredComments);
-    const paper = panel(record.status === 'published' ? 'Approved minutes' : 'Current draft');
-    const draft = canComment ? element('p', record.draft, 'minutes-flow-text') : null;
-    if (draft) {
-      paper.append(draft);
-    } else if (record.status === 'published') {
-      paper.append(element('div', record.publishedText, 'minutes-flow-text'));
-    } else {
-      const text = element('ol', '', 'minutes-flow-lines');
-      record.draft.split('\n').forEach(line => text.append(element('li', line || ' ')));
-      paper.append(text);
+    const paper = element('section', '', 'minutes-document-sheet');
+    const draft = documentPage(record, record.status === 'published' ? record.publishedText : record.draft);
+    paper.append(draft);
+    if (record.status === 'secretary' && actor.secretary && !canComment) {
+      paper.prepend(element('p', 'Refresh to load the document review workspace.'));
     }
     if (canComment) {
       const layout = element('div', '', 'minutes-review-layout');
@@ -499,19 +520,6 @@
     }
     if (record.status === 'draft' && actor.president) {
       body.append(actions(button(state.testMode ? 'Email Purchasing for test review' : state.secretary ? 'Email ' + state.secretary + ' for review' : 'Email Secretary for review', run(() => change(record, 'submit')), true)));
-    }
-    if (record.status === 'secretary' && actor.secretary && !canComment) {
-      const review = drawSecretary(record);
-      if (guest) {
-        review.hidden = true;
-        const start = button('Review and add comments', () => {
-          review.hidden = false;
-          start.remove();
-          review.querySelector('textarea').focus();
-        }, true);
-        body.append(actions(start));
-      }
-      body.append(review);
     }
     if (record.status === 'president' && actor.president) body.append(drawPresident(record));
     if (['queued','failed'].includes(record.reviewNotice?.state)) {
@@ -548,6 +556,7 @@
     dialog = owner;
     owner.setAttribute('aria-labelledby', 'minutes-flow-title');
     const top = element('header', '', 'minutes-flow-header');
+    owner.classList.add('minutes-document-dialog');
     top.append(element('span', 'BONESHAKERS SOCIAL CLUB'));
     if (!guest) top.append(button('Close', () => { if (!owner.dataset.busy) owner.close(); }));
     const status = element('p', '');

@@ -19,7 +19,7 @@ function setupMinutesWorkflow() {
 }
 
 function doGet() {
-  return minutesOutput_({service: 'bssc-minutes', version: 2});
+  return minutesOutput_({service: 'bssc-minutes', version: 3});
 }
 
 function doPost(event) {
@@ -164,7 +164,7 @@ function minutesView_(record, actor) {
   if (!minutesCanRead_(record, actor)) throw Error('Minutes record unavailable.');
   if (actor.president || actor.secretary) {
     const {attachment, reviewAccess, ...review} = record;
-    return {...review, attachment: {name: attachment.name}};
+    return {...review, document: record.status === 'published' ? undefined : minutesDocument_(record), attachment: {name: attachment.name}};
   }
   return {...minutesSummary_(record), publishedText: record.publishedText};
 }
@@ -262,6 +262,19 @@ function minutesCreate_(folder, request, actor) {
 function minutesExtract_(bytes, extension) {
   if (extension === 'txt') return Utilities.newBlob(bytes).getDataAsString('UTF-8');
   if (extension === 'pdf') throw Error('Paste the editable text of the PDF for line-by-line review.');
+  return minutesWordParagraphs_(bytes).map(paragraph => paragraph.runs.map(run => run.text).join('')).join('\n');
+}
+
+function minutesDocument_(record) {
+  if (record.attachment?.mime !== MINUTES.files.docx) return undefined;
+  try {
+    return minutesWordParagraphs_(DriveApp.getFileById(record.attachment.id).getBlob().getBytes());
+  } catch (error) {
+    return undefined;
+  }
+}
+
+function minutesWordParagraphs_(bytes) {
   const document = Utilities.unzip(Utilities.newBlob(bytes, 'application/zip'))
     .find(file => file.getName() === 'word/document.xml');
   minutesRequire_(document, 'This Word file is missing its document body.');
@@ -271,21 +284,36 @@ function minutesExtract_(bytes, extension) {
   const ns = root.getNamespace();
   const body = root.getChild('body', ns);
   minutesRequire_(body, 'This Word file is missing its document body.');
+  const value = (node, name) => node?.getChild(name, ns)?.getAttribute('val', ns)?.getValue();
+  const enabled = (node, name) => Boolean(node?.getChild(name, ns)) && !['0','false','off','none'].includes(value(node, name));
+  function runs(node, style = {}) {
+    if (node.getNamespace().getURI() === ns.getURI()) {
+      const name = node.getName();
+      if (name === 't' || name === 'tab' || name === 'br') {
+        return [{...style, text: name === 't' ? node.getText() : name === 'tab' ? '\t' : '\n'}];
+      }
+      if (name === 'r') {
+        const properties = node.getChild('rPr', ns);
+        style = {bold: enabled(properties, 'b'), italic: enabled(properties, 'i'), underline: enabled(properties, 'u'),
+          size: Number(value(properties, 'sz')) || undefined};
+      }
+    }
+    return node.getChildren().flatMap(child => runs(child, style));
+  }
   function paragraphs(node) {
     if (node.getName() === 'p' && node.getNamespace().getURI() === ns.getURI()) {
-      function pieces(element) {
-        if (element.getNamespace().getURI() === ns.getURI()) {
-          if (element.getName() === 't') return [element.getText()];
-          if (element.getName() === 'tab') return [String.fromCharCode(9)];
-          if (element.getName() === 'br') return [String.fromCharCode(10)];
-        }
-        return element.getChildren().flatMap(pieces);
-      }
-      return [pieces(node).join('')];
+      const properties = node.getChild('pPr', ns);
+      const style = value(properties, 'pStyle') || '';
+      const align = value(properties, 'jc');
+      const spacing = properties?.getChild('spacing', ns);
+      const indent = properties?.getChild('ind', ns);
+      return [{style, align, before: Number(spacing?.getAttribute('before', ns)?.getValue()) || undefined,
+        after: Number(spacing?.getAttribute('after', ns)?.getValue()) || undefined,
+        indent: Number(indent?.getAttribute('left', ns)?.getValue()) || undefined, runs: runs(node)}];
     }
     return node.getChildren().flatMap(paragraphs);
   }
-  return paragraphs(body).join(String.fromCharCode(10));
+  return paragraphs(body);
 }
 
 function minutesSuggestions_(draft, suggestions) {
@@ -394,7 +422,7 @@ function minutesGuestReview_(request, roster) {
     minutesRequire_(record.status === 'secretary' && access && access.expiresAt > Date.now() &&
       access.email === secretaryEmail && access.digest === minutesReviewDigest_(request.reviewToken),
       'This review link has expired or the review is closed.');
-    if (request.action === 'get') return {record: {...minutesSummary_(record), draft: record.draft, anchoredComments: true}};
+    if (request.action === 'get') return {record: {...minutesSummary_(record), draft: record.draft, document: minutesDocument_(record), anchoredComments: true}};
     minutesRequire_(request.version === record.version, 'This record changed. Reopen the link to review the latest version.');
     minutesTransition_(record, request, {secretary: true, email: secretaryEmail}, roster);
     record.version++;

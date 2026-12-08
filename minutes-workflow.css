@@ -48,3 +48,12 @@ body[data-minutes-guest]{font-family:system-ui,sans-serif}
 body[data-minutes-guest]{background:#111113}
 
 .minutes-collection-grid .meeting-collection > span > b[aria-hidden="true"]{display:none}
+
+.minutes-document-dialog{width:min(1160px,calc(100% - 24px))}
+.minutes-document-sheet{min-width:0;margin:12px 0}
+.minutes-document-page{background:white;box-shadow:0 1px 4px #0002;padding:clamp(18px,5vw,64px);min-height:420px;line-height:1.45;font:11pt/1.5 Arial,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.minutes-document-page p{margin:0 0 .55em;min-height:1em}
+.minutes-document-page .minutes-document-heading{font-size:1.25em;font-weight:700}
+.minutes-document-page::highlight(minutes-comments){background:#ffe48c;color:#161616}
+.minutes-review-layout [data-minutes-comment-panel]{position:sticky;top:72px;max-height:calc(100dvh - 130px);overflow:auto}
+@media(max-width:640px){.minutes-review-layout [data-minutes-comment-panel]{position:static;max-height:none}}
