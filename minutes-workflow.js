@@ -491,7 +491,7 @@
     placement.value = intent.placement;
     const wording = textarea(3, 10000);
     wording.value = intent.wording;
-    const wordingField = field('Proposed minutes wording', wording);
+    const wordingField = field('Text to put in the minutes', wording);
     wordingField.hidden = placement.value === 'delete';
     const preview = element('blockquote', '', 'minutes-flow-text');
     const update = () => {
@@ -505,24 +505,41 @@
         preview.textContent = error.message;
       }
     };
+    const aiStatus = element('p');
+    aiStatus.setAttribute('role', 'status');
     const generate = async () => {
-      wording.value = await draftReviewWording(comment, placement.value,
-        record.draft.slice(Math.max(0, comment.start - 250), comment.end + 250));
+      aiStatus.textContent = 'Drafting wording…';
+      try {
+        wording.value = await draftReviewWording(comment, placement.value,
+          record.draft.slice(Math.max(0, comment.start - 250), comment.end + 250));
+        update();
+        aiStatus.textContent = 'Draft ready. You can revise it before previewing.';
+      } catch (error) {
+        aiStatus.textContent = error.message;
+        message(error.message, true);
+      }
+    };
+    const ai = button('Help me phrase this', run(generate));
+    placement.onchange = () => {
+      ai.hidden = placement.value === 'delete' || !window.LanguageModel;
+      aiStatus.textContent = '';
       update();
     };
-    const ai = button('Draft wording with AI', run(generate));
-    placement.onchange = () => { ai.hidden = placement.value === 'delete'; update(); };
     wording.oninput = update;
     const decision = select({'': 'Choose Yes or No', yes: 'Yes — include this change', no: 'No — skip this change'});
     decision.onchange = run(async () => {
       controls.hidden = decision.value !== 'yes';
       if (controls.hidden) return;
       update();
-      if (placement.value !== 'delete' && !wording.value && window.LanguageModel) await generate();
+      if (placement.value !== 'delete' && !wording.value) {
+        if (window.LanguageModel) await generate();
+        else aiStatus.textContent = 'Type what you want the minutes to say. AI phrasing is unavailable in this browser.';
+      }
     });
     controls.hidden = true;
-    ai.hidden = placement.value === 'delete';
-    controls.append(field('Placement', placement), actions(ai), wordingField, element('h4', 'How it will appear in the minutes'), preview);
+    ai.hidden = placement.value === 'delete' || !window.LanguageModel;
+    controls.append(field('Placement', placement), wordingField, actions(ai), aiStatus,
+      element('h4', 'Preview in context'), preview);
     card.append(element('legend', 'Secretary’s suggestion'), review, field('Include this change?', decision), controls);
     return {card, decision, edit: () => reviewCommentEdit(record.draft, comment, placement.value, wording.value)};
   }
@@ -564,9 +581,13 @@
     const editField = field('Final minutes text', editor);
     editField.hidden = true;
     const decisions = () => Object.fromEntries(Array.from(decisionFields, ([id, field]) => [id, field.value]));
-    const edit = button('Preview final minutes', run(() => {
+    const previewStatus = element('p', '', 'minutes-president-preview-status');
+    previewStatus.setAttribute('role', 'status');
+    const buildPreview = () => {
       const choices = decisions();
-      if (Object.values(choices).some(choice => !choice) || commentDecisions.some(entry => !entry.decision.value)) {
+      const missing = [...decisionFields.values(), ...commentDecisions.map(entry => entry.decision)].find(control => !control.value);
+      if (missing) {
+        missing.focus();
         throw Error('Choose Yes or No for each suggestion before previewing.');
       }
       const lines = record.draft.split('\n');
@@ -581,29 +602,49 @@
         edits.push({start: !text && next == null && start > 0 ? start - 1 : start,
           end: next == null ? record.draft.length : next, text: next != null && text ? text + '\n' : text});
       }
-      editor.value = applyReviewEdits(record.draft, edits);
-      editField.hidden = false;
-      edit.hidden = true;
-      editor.focus();
-    }), true);
-    const reset = button('Discard text edits and change decisions', () => {
+      return applyReviewEdits(record.draft, edits);
+    };
+    const reset = button('Back to suggestions', () => {
       editField.hidden = reset.hidden = true;
+      previewStatus.textContent = '';
       edit.hidden = false;
       for (const control of decisionFields.values()) control.disabled = false;
       for (const entry of commentDecisions) entry.card.disabled = false;
       edit.focus();
     });
     reset.hidden = true;
-    edit.addEventListener('click', () => {
-      if (editField.hidden) return;
+    const edit = button('Preview final minutes', run(() => {
+      previewStatus.textContent = '';
+      try {
+        editor.value = buildPreview();
+      } catch (error) {
+        previewStatus.textContent = error.message;
+        throw error;
+      }
+      editField.hidden = false;
+      edit.hidden = true;
       reset.hidden = false;
       for (const control of decisionFields.values()) control.disabled = true;
       for (const entry of commentDecisions) entry.card.disabled = true;
-    });
+      editor.focus({preventScroll: true});
+      editField.scrollIntoView({block: 'center'});
+    }), true);
+    const audienceHelp = element('p');
+    const describeAudience = () => {
+      const scope = audience.value === 'members' ? 'active roster members with an email address' : 'current Board members with an email address';
+      audienceHelp.textContent = record.testRun ? 'This is a test. The published copy stays private and the email preview lists only the Grants test inbox.' :
+        'Publishing makes the minutes available to ' + scope + '. ' +
+          (state.testMode ? 'Roster emailing is paused in test mode.' : 'After publishing, review the actual email recipient list before sending.');
+    };
+    audience.onchange = describeAudience;
+    describeAudience();
     const values = () => ({audience: audience.value, note: note.value, decisions: decisions(),
       ...(editField.hidden ? {} : {finalText: editor.value})});
     const buttons = actions(button('Finish & publish', run(async () => {
-        if (commentDecisions.length && editField.hidden) throw Error('Decide each suggestion and preview the final minutes before publishing.');
+        if (commentDecisions.length && editField.hidden) {
+          previewStatus.textContent = 'Decide each suggestion and preview the final minutes before publishing.';
+          throw Error(previewStatus.textContent);
+        }
         const published = await change(record, 'publish', values());
         try {
           await drawRecipients(published);
@@ -611,8 +652,8 @@
           message('Published. Open the recipient preview to try again.', true);
         }
       }), true));
-    if (state.finalTextEditing) box.append(actions(edit, reset), editField);
-    box.append(field('Decision note (optional)', note), field('Publishing audience', audience), buttons);
+    if (state.finalTextEditing) box.append(actions(edit, reset), previewStatus, editField);
+    box.append(field('Decision note (optional)', note), field('Publishing audience', audience), audienceHelp, buttons);
     return box;
   }
 
@@ -855,10 +896,21 @@
       review.dataset.minutesCommentPanel = '';
       layout.append(review.toolbar, paper, review);
       body.append(layout);
+    } else if (record.status === 'president' && actor.president) {
+      menu.classList.add('minutes-president-toolbar');
+      paper.hidden = true;
+      const showMinutes = button('Show full minutes', () => {
+        paper.hidden = !paper.hidden;
+        showMinutes.textContent = paper.hidden ? 'Show full minutes' : 'Hide full minutes';
+        showMinutes.setAttribute('aria-expanded', String(!paper.hidden));
+        if (!paper.hidden) paper.scrollIntoView({block: 'start'});
+      });
+      showMinutes.setAttribute('aria-expanded', 'false');
+      menu.append(showMinutes);
+      body.append(paper, drawPresident(record));
     } else {
       body.append(paper);
     }
-    if (record.status === 'president' && actor.president) body.append(drawPresident(record));
     if (actor.president && record.testRun && record.status === 'secretary' && record.reviewNotice?.target === 'secretary') {
       menu.append(button('Send new test link', run(() => change(record, 'retryReviewNotice')), true));
       body.append(element('p', 'A new link replaces the previous Purchasing review link.'));

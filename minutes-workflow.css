@@ -82,3 +82,8 @@ body[data-minutes-guest]{background:#111113}
 .minutes-engagement-table table{width:100%;border-collapse:collapse;background:#fff}
 .minutes-engagement-table th,.minutes-engagement-table td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d8d8da}
 .minutes-engagement-table th{background:#252527;color:#fff}
+
+.minutes-president-toolbar{position:sticky;top:69px;z-index:1;background:#e1e5e8;padding:8px 0}
+.minutes-president-toolbar + .minutes-document-sheet{scroll-margin-top:135px}
+.minutes-president-preview-status:empty{display:none}
+.minutes-president-preview-status{color:#9e1931;font-weight:650}
