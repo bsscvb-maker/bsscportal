@@ -161,12 +161,45 @@
     });
   }
 
+  function meetingDateFromFilename(filename) {
+    const yearFirst = filename.match(/(?:^|\D)(20\d{2})[. _-](\d{1,2})[. _-](\d{1,2})(?!\d)/);
+    const monthFirst = filename.match(/(?:^|\D)(\d{1,2})[. _-](\d{1,2})[. _-](20\d{2})(?!\d)/);
+    const parts = yearFirst?.slice(1) || (monthFirst && [monthFirst[3], monthFirst[1], monthFirst[2]]);
+    if (!parts) return '';
+    const [year, month, day] = parts.map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return '';
+    return date.toISOString().slice(0, 10);
+  }
+
+  function scheduledMeetingDate(type, now = new Date()) {
+    if (type !== 'general' && type !== 'board') return '';
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York', year: 'numeric', month: 'numeric'
+    }).formatToParts(now);
+    const year = Number(parts.find(part => part.type === 'year').value);
+    const month = Number(parts.find(part => part.type === 'month').value);
+    const date = type === 'general' ? new Date(Date.UTC(year, month - 1, 1)) : new Date(Date.UTC(year, month, 0));
+    const offset = type === 'general' ? (2 - date.getUTCDay() + 7) % 7 : -((date.getUTCDay() - 2 + 7) % 7);
+    date.setUTCDate(date.getUTCDate() + offset);
+    return date.toISOString().slice(0, 10);
+  }
+
   function drawCreate() {
     message('');
     const body = screen('Upload meeting minutes', 'The draft stays in the review queue until you publish it.');
     const form = element('form', '', 'minutes-flow-card');
     const type = select(types);
     const date = input('date');
+    const confirmDate = input('checkbox');
+    confirmDate.required = true;
+    confirmDate.style.width = 'auto';
+    confirmDate.style.minHeight = 'auto';
+    const dateConfirmation = field('I confirm this is the actual meeting date.', confirmDate);
+    dateConfirmation.style.display = 'flex';
+    dateConfirmation.style.alignItems = 'center';
+    dateConfirmation.prepend(confirmDate);
+    const dateHelp = element('p');
     const title = input('text', 120);
     const file = input('file');
     file.accept = '.pdf,.docx,.txt';
@@ -175,12 +208,28 @@
     date.required = title.required = file.required = true;
     const save = button('Save draft', () => {}, true);
     save.type = 'submit';
-    form.append(field('Meeting type', type), field('Meeting date', date), field('Source document', file), field('Title', title));
+    form.append(field('Meeting type', type), field('Source document', file), field('Title', title), field('Meeting date', date), dateHelp, dateConfirmation);
     const reviewText = field('Minutes text for review', editable);
     reviewText.hidden = true;
     const fileHelp = element('p', 'Word and text files fill in the review text automatically.');
     let automaticTitle = '';
+    function suggestDate() {
+      const fromFile = meetingDateFromFilename(file.files[0]?.name || '');
+      const scheduled = scheduledMeetingDate(type.value);
+      date.value = fromFile || scheduled;
+      confirmDate.checked = false;
+      dateHelp.textContent = fromFile ? 'Suggested from the filename.' :
+        scheduled ? (type.value === 'general' ? 'Suggested first Tuesday of this month.' : 'Suggested last Tuesday of this month.') :
+          'Enter the actual meeting date.';
+    }
+    type.onchange = suggestDate;
+    date.oninput = () => {
+      confirmDate.checked = false;
+      dateHelp.textContent = '';
+    };
+    suggestDate();
     file.onchange = () => {
+      suggestDate();
       const filename = file.files[0]?.name || '';
       const nextTitle = filename.replace(/\.(docx|pdf|txt)$/i, '').trim().slice(0, title.maxLength);
       if (!title.value.trim() || title.value === automaticTitle) title.value = nextTitle;
@@ -193,6 +242,7 @@
     form.append(fileHelp, reviewText, actions(save, button('Cancel', run(showList))));
     form.onsubmit = event => {
       event.preventDefault();
+      if (!form.reportValidity()) return;
       run(async () => {
         save.disabled = true;
         try {
