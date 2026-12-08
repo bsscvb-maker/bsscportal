@@ -3,6 +3,9 @@ const MINUTES = {
   client: '881518334290-kimg628u5oriddlrqoq6vb619m8gn13s.apps.googleusercontent.com',
   portal: 'https://bsscvb-maker.github.io/bsscportal/',
   president: 'president@boneshakerssocialclub.com',
+  testMode: true,
+  testSecretary: 'purchasing@boneshakersocialclub.com',
+  testDistribution: 'grants@boneshakersocialclub.com',
   sections: {general: 'General', board: 'Board', emergency: 'Emergency'},
   files: {'pdf':'application/pdf', 'docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'txt':'text/plain'}
 };
@@ -16,7 +19,7 @@ function setupMinutesWorkflow() {
 }
 
 function doGet() {
-  return minutesOutput_({service: 'bssc-minutes', version: 1});
+  return minutesOutput_({service: 'bssc-minutes', version: 2});
 }
 
 function doPost(event) {
@@ -24,10 +27,11 @@ function doPost(event) {
     const body = event.postData.contents;
     if (body.length > 7150000) throw Error('Choose a document up to 5 MB.');
     const request = JSON.parse(body);
-    const email = minutesIdentity_(request.token);
     const roster = minutesRoster_();
+    if (request.reviewToken) return minutesOutput_({ok: true, ...minutesGuestReview_(request, roster)});
+    const email = minutesIdentity_(request.token);
     const actor = minutesActor_(email, roster);
-    if (!actor.member && !actor.president && !actor.secretary) throw Error('This account does not have minutes access.');
+    if (!actor.member && !actor.president && !actor.secretary && !actor.testReader) throw Error('This account does not have minutes access.');
     return minutesOutput_({ok: true, ...minutesRequest_(request, actor, roster)});
   } catch (error) {
     return minutesOutput_({ok: false, error: error.message || 'The minutes request failed.'});
@@ -123,6 +127,7 @@ function minutesBoardDirectory_(roster) {
 function minutesActor_(email, roster) {
   return {
     email,
+    testReader: email === MINUTES.testDistribution,
     president: Boolean(roster.president && (email === minutesOfficeEmail_(roster.president, 'president', roster) || email === MINUTES.president || email === 'bsscvb@boneshakerssocialclub.com')),
     secretary: Boolean(roster.secretary && (email === minutesOfficeEmail_(roster.secretary, 'secretary', roster) || email === 'secretary@boneshakerssocialclub.com')),
     board: minutesBoardDirectory_(roster).some(member => member.email === email),
@@ -145,19 +150,20 @@ function minutesRecord_(folder, id) {
 }
 
 function minutesCanRead_(record, actor) {
+  if (record.testRun) return actor.president || (actor.testReader && record.status === 'published');
   if (actor.president || actor.secretary) return true;
   return record.status === 'published' && (record.audience === 'members' ? actor.member : actor.board);
 }
 
 function minutesSummary_(record) {
-  const {id, type, date, title, status, version, publishedAt, audience} = record;
-  return {id, type, date, title, status, version, publishedAt, audience};
+  const {id, type, date, title, status, version, publishedAt, audience, testRun} = record;
+  return {id, type, date, title, status, version, publishedAt, audience, testRun};
 }
 
 function minutesView_(record, actor) {
   if (!minutesCanRead_(record, actor)) throw Error('Minutes record unavailable.');
   if (actor.president || actor.secretary) {
-    const {attachment, ...review} = record;
+    const {attachment, reviewAccess, ...review} = record;
     return {...review, attachment: {name: attachment.name}};
   }
   return {...minutesSummary_(record), publishedText: record.publishedText};
@@ -176,12 +182,14 @@ function minutesRequest_(request, actor, roster) {
       if (minutesCanRead_(record, actor)) records.push(minutesSummary_(record));
     }
     records.sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
-    return {actor, records, secretary: roster.secretary?.name || ''};
+    return {actor, records, finalTextEditing: true, anchoredComments: true, testMode: MINUTES.testMode, secretary: roster.secretary?.name || ''};
   }
   if (action === 'get') return {record: minutesView_(minutesRecord_(folder, request.id).record, actor)};
   if (action === 'original') {
     if (!actor.president && !actor.secretary) throw Error('The original upload is available to the reviewers.');
-    const {attachment} = minutesRecord_(folder, request.id).record;
+    const record = minutesRecord_(folder, request.id).record;
+    minutesRequire_(minutesCanRead_(record, actor), 'Minutes record unavailable.');
+    const {attachment} = record;
     const bytes = DriveApp.getFileById(attachment.id).getBlob().getBytes();
     return {name: attachment.name, mime: attachment.mime, data: Utilities.base64Encode(bytes)};
   }
@@ -194,7 +202,7 @@ function minutesRequest_(request, actor, roster) {
     if (action === 'recipients') {
       minutesRequire_(actor.president && record.status === 'published', 'Only the President can distribute published minutes.');
       const recipients = minutesRecipients_(record, roster);
-      const missing = record.audience === 'board' ? minutesBoardDirectory_(roster).filter(member => !member.email).map(member => member.name) : [];
+      const missing = !record.testRun && !MINUTES.testMode && record.audience === 'board' ? minutesBoardDirectory_(roster).filter(member => !member.email).map(member => member.name) : [];
       return {recipients, missing, version: record.version, fingerprint: minutesFingerprint_(recipients), delivery: record.delivery || null};
     }
     minutesRequire_(request.version === record.version, 'This record changed. Reopen it to load the latest version.');
@@ -294,6 +302,16 @@ function minutesSuggestions_(draft, suggestions) {
   return result;
 }
 
+function minutesComments_(draft, comments = []) {
+  minutesRequire_(Array.isArray(comments) && comments.length <= 60, 'Submit up to 60 comments.');
+  return comments.map(({start, end, text}) => {
+    minutesRequire_(Number.isInteger(start) && Number.isInteger(end) &&
+      start >= 0 && end > start && end <= draft.length && draft.slice(start, end).trim(),
+      'Highlight the text that your comment refers to.');
+    return {start, end, quote: draft.slice(start, end), text: minutesText_(text, 1500, 'a comment')};
+  });
+}
+
 function minutesApply_(record, decisions) {
   const lines = record.draft.split('\n');
   minutesRequire_(decisions && typeof decisions === 'object' && record.suggestions.every(s => ['accept','decline'].includes(decisions[s.id])), 'Accept or decline every suggestion.');
@@ -313,23 +331,28 @@ function minutesTransition_(record, request, actor, roster) {
   const date = new Date().toISOString();
   if (action === 'submit') {
     minutesRequire_(actor.president && record.status === 'draft', 'Only the President can submit a draft.');
-    minutesRequire_(roster.secretary, 'The Secretary must have an active roster entry and email.');
+    if (MINUTES.testMode) record.testRun = true;
+    minutesRequire_(minutesReviewRecipient_(record, roster), 'The Secretary must have an active roster entry and email.');
     record.status = 'secretary';
     record.reviewNotice = {state: 'queued', target: 'secretary'};
     event = {action, date, actor: actor.email};
   } else if (action === 'return') {
     minutesRequire_(actor.secretary && record.status === 'secretary', 'Only the Secretary can return minutes in review.');
     minutesRequire_(roster.president, 'The President must have an active roster entry.');
-    record.suggestions = minutesSuggestions_(record.draft, request.suggestions);
+    record.suggestions = minutesSuggestions_(record.draft, request.suggestions || []);
+    record.comments = minutesComments_(record.draft, request.comments);
     record.secretaryNote = minutesText_(request.note, 2000, 'a review note', false);
+    delete record.reviewAccess;
     record.status = 'president';
     record.reviewNotice = {state: 'queued', target: 'president'};
-    event = {action, date, actor: actor.email, note: record.secretaryNote};
+    event = {action, date, actor: actor.email, note: record.secretaryNote, comments: record.comments};
   } else if (action === 'publish' || action === 'resubmit') {
     minutesRequire_(actor.president && record.status === 'president', 'Only the President can decide after Secretary review.');
     const note = minutesText_(request.note, 2000, 'a review note', false);
-    const text = minutesApply_(record, request.decisions);
+    const acceptedText = minutesApply_(record, request.decisions);
+    const text = request.finalText === undefined ? acceptedText : minutesText_(request.finalText, 60000, 'the final minutes');
     event = {action, date, actor: actor.email, note, suggestions: record.suggestions.map(s => ({...s, decision: request.decisions[s.id]}))};
+    if (text !== acceptedText) event.presidentEditedText = true;
     if (action === 'publish') {
       minutesRequire_(['members', 'board'].includes(request.audience), 'Choose who can read the published minutes.');
       record.audience = request.audience;
@@ -345,6 +368,7 @@ function minutesTransition_(record, request, actor, roster) {
     }
     record.suggestions = [];
     delete record.secretaryNote;
+    delete record.comments;
   } else {
     throw Error('Unknown minutes action.');
   }
@@ -355,19 +379,76 @@ function minutesLink_(id) {
   return MINUTES.portal + '?minutes=' + encodeURIComponent(id);
 }
 
+function minutesReviewDigest_(token) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token));
+}
+
+function minutesGuestReview_(request, roster) {
+  minutesRequire_(['get', 'return'].includes(request.action) && /^[a-f0-9]{64}$/.test(request.reviewToken), 'Review link unavailable.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const {file, record} = minutesRecord_(minutesStorage_(), request.id);
+    const access = record.reviewAccess;
+    const secretaryEmail = minutesReviewRecipient_(record, roster);
+    minutesRequire_(record.status === 'secretary' && access && access.expiresAt > Date.now() &&
+      access.email === secretaryEmail && access.digest === minutesReviewDigest_(request.reviewToken),
+      'This review link has expired or the review is closed.');
+    if (request.action === 'get') return {record: {...minutesSummary_(record), draft: record.draft, anchoredComments: true}};
+    minutesRequire_(request.version === record.version, 'This record changed. Reopen the link to review the latest version.');
+    minutesTransition_(record, request, {secretary: true, email: secretaryEmail}, roster);
+    record.version++;
+    file.setContent(JSON.stringify(record));
+    minutesSendReview_(record, file, roster);
+    return {reviewSubmitted: true};
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function minutesReviewRecipient_(record, roster) {
+  return record.testRun ? MINUTES.testSecretary : roster.secretary && minutesOfficeEmail_(roster.secretary, 'secretary', roster);
+}
+
+function minutesMail_(record, email, title, description, action, url) {
+  const subject = (record.testRun ? '[BSSC TEST] ' : '') + title;
+  const escape = value => String(value).replace(/[&<>"']/g, char =>
+    ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[char]);
+  const test = record.testRun ? 'Test workflow. This message is for the designated test inbox.\n\n' : '';
+  const htmlBody = '<div style="background:#111113;padding:24px;font-family:Arial,sans-serif">' +
+    '<div style="max-width:580px;margin:auto;background:#fff;border-radius:12px;overflow:hidden">' +
+    '<div style="background:#0a0a0b;color:#fff;padding:20px;border-bottom:4px solid #c8102e;font-weight:bold">BONESHAKERS SOCIAL CLUB</div>' +
+    '<div style="padding:24px;color:#161616">' + (test ? '<p style="color:#a00d26"><strong>TEST WORKFLOW</strong></p>' : '') +
+    '<h1 style="font-size:22px">' + escape(title) + '</h1><p>' + escape(description) + '</p>' +
+    '<p><a style="display:inline-block;background:#c8102e;color:white;border-radius:6px;padding:12px 18px;text-decoration:none" href="' +
+    escape(url) + '">' + escape(action) + '</a></p></div></div></div>';
+  MailApp.sendEmail({to: email, subject, body: test + description + '\n\n' + action + ': ' + url,
+    htmlBody, name: 'BoneShakers Social Club'});
+}
+
 function minutesSendReview_(record, file, roster) {
   const notice = record.reviewNotice;
-  const email = notice.target === 'president' ? MINUTES.president : roster.secretary && minutesOfficeEmail_(roster.secretary, 'secretary', roster);
+  const email = notice.target === 'president' ? MINUTES.president : MINUTES.testMode && !record.testRun ? '' : minutesReviewRecipient_(record, roster);
   if (!email || MailApp.getRemainingDailyQuota() < 1) {
     notice.state = 'failed';
     file.setContent(JSON.stringify(record));
     return;
   }
+  let link = minutesLink_(record.id);
+  let instructions = 'Open the minutes in the portal:';
+  if (notice.target === 'secretary') {
+    const token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+    record.reviewAccess = {email, digest: minutesReviewDigest_(token), expiresAt: Date.now() + 7 * 86400000};
+    link = MINUTES.portal + 'minutes-review.html#' + record.id + '.' + token;
+    instructions = 'Use this private link within seven days to submit your review:';
+  }
   notice.state = 'sending';
   file.setContent(JSON.stringify(record));
   try {
-    MailApp.sendEmail(email, 'BoneShakers minutes ready for review',
-      'The ' + MINUTES.sections[record.type] + ' meeting minutes dated ' + record.date + ' are ready for your review. Sign in to open them:\n' + minutesLink_(record.id));
+    const subject = notice.target === 'secretary' ? 'BoneShakers minutes ready for secretary review' : 'BoneShakers minutes ready for president decision';
+    minutesMail_(record, email, subject,
+      'The ' + MINUTES.sections[record.type] + ' meeting minutes dated ' + record.date + ' are ready. ' + instructions,
+      notice.target === 'secretary' ? 'Review minutes' : 'Review secretary comments', link);
   } catch (error) {
     return;
   }
@@ -383,6 +464,8 @@ function minutesRetry_(record, file, actor, roster) {
 }
 
 function minutesRecipients_(record, roster) {
+  if (record.testRun) return [{name: 'Roster distribution test inbox', email: MINUTES.testDistribution}];
+  if (MINUTES.testMode) return [];
   const directory = (record.audience === 'members' ? roster.members : minutesBoardDirectory_(roster)).filter(member => member.email);
   return [...new Map(directory.map(member => [member.email, member])).values()]
     .sort((a,b) => a.email.localeCompare(b.email));
@@ -404,12 +487,12 @@ function minutesNotify_(record, file, request, actor, roster) {
   minutesRequire_(MailApp.getRemainingDailyQuota() >= pending.length, 'The email quota is too low for this recipient list. Try again later.');
   record.delivery = {entries: previous};
   const subject = 'BoneShakers ' + MINUTES.sections[record.type] + ' meeting minutes are available';
-  const body = 'Sign in to view the approved minutes for ' + record.date + ':\n' + minutesLink_(record.id);
+  const description = 'The approved meeting minutes for ' + record.date + ' are available in Club Records.';
   for (const member of pending) {
     previous[member.email] = 'sending';
     file.setContent(JSON.stringify(record));
     try {
-      MailApp.sendEmail(member.email, subject, body);
+      minutesMail_(record, member.email, subject, description, 'Open approved minutes', minutesLink_(record.id));
     } catch (error) {
       break;
     }

@@ -26,6 +26,7 @@ vm.runInNewContext(code + `
   assert.equal(prospect.member, false);
   assert.equal(minutesActor_('president@boneshakerssocialclub.com', roster).president, true);
 
+  MINUTES.testMode = false;
   for (const type of ['general','board','emergency']) {
     const record = {type, date:'2026-12-01', status:'draft', draft:'Opening\\nOriginal\\nClosing',
       suggestions:[], history:[], attachment:{id:'private-drive-id',name:'draft.docx'}};
@@ -58,5 +59,45 @@ vm.runInNewContext(code + `
     assert.equal(recipients.includes('jeff@example.com'), false);
     assert.equal(recipients.filter(email => email === 'shared@example.com').length, type === 'general' ? 1 : 0);
   }
-`, {assert});
+
+  const token = '1'.repeat(64);
+  const guestRecord = {id: 'review-id', type: 'general', status: 'secretary', version: 2,
+    draft: 'Original', suggestions: [], history: [], attachment: {id: 'private', name: 'draft.docx'},
+    reviewAccess: {email: 'amy@example.com', digest: token, expiresAt: Date.now() + 60000}};
+  minutesStorage_ = () => ({});
+  minutesRecord_ = () => ({record: guestRecord, file: {setContent() {}}});
+  minutesReviewDigest_ = value => value;
+  minutesSendReview_ = record => assert.equal(record.reviewNotice.target, 'president');
+  assert.equal(minutesView_(guestRecord, president).reviewAccess, undefined);
+  const get = {action: 'get', id: guestRecord.id, reviewToken: token};
+  assert.equal(minutesGuestReview_(get, roster).record.draft, 'Original');
+  assert.equal(minutesGuestReview_(get, roster).record.attachment, undefined);
+  assert.throws(() => minutesGuestReview_({...get, reviewToken: '2'.repeat(64)}, roster), /expired/);
+  guestRecord.reviewAccess.expiresAt = Date.now() - 1;
+  assert.throws(() => minutesGuestReview_(get, roster), /expired/);
+  guestRecord.reviewAccess.expiresAt = Date.now() + 60000;
+  assert.throws(() => minutesGuestReview_({...get, action: 'publish'}, roster), /unavailable/);
+  const submit = {...get, action: 'return', note: 'Secretary reviewed', comments: [{start: 0, end: 8, text: 'Check the figure'}], version: 2};
+  assert.throws(() => minutesGuestReview_({...submit, version: 1}, roster), /changed/);
+  assert.throws(() => minutesGuestReview_({...submit, comments: [{start: 0, end: 99, text: 'Bad range'}]}, roster), /Highlight/);
+  assert.equal(minutesGuestReview_(submit, roster).reviewSubmitted, true);
+  assert.equal(guestRecord.comments[0].quote, 'Original');
+  assert.equal(guestRecord.draft, 'Original');
+  assert.equal(guestRecord.history[0].comments[0].text, 'Check the figure');
+  assert.equal(guestRecord.status, 'president');
+  assert.throws(() => minutesGuestReview_(get, roster), /closed/);
+  minutesTransition_(guestRecord, {action: 'publish', decisions: {}, note: '', audience: 'members', finalText: 'President revised'}, president, roster);
+  assert.equal(guestRecord.publishedText, 'President revised');
+  assert.equal(guestRecord.history[1].presidentEditedText, true);
+  MINUTES.testMode = true;
+  const testRecord = {status: 'draft', history: [], suggestions: [], audience: 'members'};
+  assert.equal(minutesRecipients_({audience: 'members'}, roster).length, 0);
+  minutesTransition_(testRecord, {action: 'submit'}, president, roster);
+  assert.equal(testRecord.testRun, true);
+  assert.equal(minutesReviewRecipient_(testRecord, roster), 'purchasing@boneshakersocialclub.com');
+  testRecord.status = 'published';
+  assert.equal(minutesCanRead_(testRecord, memberOnly), false);
+  assert.equal(minutesRecipients_(testRecord, roster).map(recipient => recipient.email).join(','), 'grants@boneshakersocialclub.com');
+
+`, {assert, LockService: {getScriptLock: () => ({waitLock() {}, releaseLock() {}})}});
 console.log('Minutes review, publication, and roster access tests passed.');

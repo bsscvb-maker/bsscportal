@@ -4,6 +4,8 @@
   let dialog;
   let state;
   let openRequest = 0;
+  const guest = document.body.hasAttribute('data-minutes-guest');
+  const guestLink = guest && /^#([a-f0-9-]{36})\.([a-f0-9]{64})$/.exec(location.hash);
 
   function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -13,7 +15,7 @@
   }
 
   function button(text, handler, primary = false) {
-    const node = element('button', text, primary ? 'open-btn' : 'sponsor-tab');
+    const node = element('button', text, primary ? 'open-btn minutes-flow-primary' : 'sponsor-tab');
     node.type = 'button';
     node.addEventListener('click', handler);
     return node;
@@ -73,11 +75,11 @@
   async function request(action, data = {}) {
     const url = endpoint();
     if (!url) throw Error('The minutes service is awaiting activation.');
-    if (!accessToken) throw Error('Sign in to the portal to view meeting minutes.');
+    if (!guest && !accessToken) throw Error('Sign in to the portal to view meeting minutes.');
     const response = await fetch(url, {
       method: 'POST',
       headers: {'Content-Type': 'text/plain;charset=UTF-8'},
-      body: JSON.stringify({action, token: accessToken, ...data}),
+      body: JSON.stringify({action, ...data, ...(guest ? {id: guestLink[1], reviewToken: guestLink[2]} : {token: accessToken})}),
       signal: AbortSignal.timeout(45000)
     });
     if (!response.ok) throw Error('The minutes service is temporarily unavailable.');
@@ -108,6 +110,7 @@
 
   function screen(title, subtitle) {
     const body = dialog.querySelector('[data-flow-body]');
+    body.querySelector('[data-minutes-comment-panel]')?.dispose();
     body.replaceChildren(element('h2', title), element('p', subtitle, 'minutes-flow-subtitle'));
     body.firstElementChild.id = 'minutes-flow-title';
     return body;
@@ -131,7 +134,8 @@
     const body = screen('Meeting minutes', 'Review drafts and read published minutes.');
     if (actor.president) {
       body.append(actions(button('Upload draft', drawCreate, true)));
-      if (secretary) body.append(element('p', 'Current Secretary · ' + secretary));
+      if (state.testMode) body.append(element('p', 'Test mode · secretary email goes to Purchasing and distribution goes to Grants.'));
+      else if (secretary) body.append(element('p', 'Current Secretary · ' + secretary));
     }
     const filters = actions();
     const type = select({'': 'All meeting types', ...types});
@@ -172,7 +176,16 @@
     const save = button('Save draft', () => {}, true);
     save.type = 'submit';
     form.append(field('Meeting type', type), field('Meeting date', date), field('Title', title), field('Source document', file));
-    form.append(field('Editable minutes', editable), element('p', 'Word and text files can supply the review text automatically. For PDFs, paste the full text here.'), actions(save, button('Cancel', run(showList))));
+    const reviewText = field('Minutes text for review', editable);
+    reviewText.hidden = true;
+    const fileHelp = element('p', 'Word and text files fill in the review text automatically.');
+    file.onchange = () => {
+      const needsText = /\.pdf$/i.test(file.files[0]?.name || '');
+      reviewText.hidden = !needsText;
+      editable.required = needsText;
+      fileHelp.textContent = needsText ? 'Paste the full minutes text so the secretary can suggest changes to specific lines.' : 'Word and text files fill in the review text automatically.';
+    };
+    form.append(fileHelp, reviewText, actions(save, button('Cancel', run(showList))));
     form.onsubmit = event => {
       event.preventDefault();
       run(async () => {
@@ -181,7 +194,7 @@
           const source = file.files[0];
           if (!source || source.size > 5242880) throw Error('Choose a file up to 5 MB.');
           const data = await readFile(source);
-          const {record} = await request('create', {id, date: date.value, type: type.value, title: title.value, name: source.name, data, text: editable.value});
+          const {record} = await request('create', {id, date: date.value, type: type.value, title: title.value, name: source.name, data, text: editable.required ? editable.value : ''});
           drawRecord(record);
         } finally {
           save.disabled = false;
@@ -227,11 +240,75 @@
     return box;
   }
 
+  function drawComments(record, draft) {
+    const box = panel('Review comments');
+    const notes = textarea(3, 2000);
+    const comments = element('div');
+    let anchor;
+    const add = button('Comment on highlighted text', run(() => {
+      if (!anchor) throw Error('Highlight a phrase in the minutes first.');
+      if (comments.children.length >= 60) throw Error('You can add up to 60 comments.');
+      const selected = anchor;
+      const row = element('fieldset', '', 'minutes-flow-suggestion');
+      const comment = textarea(3, 1500);
+      row.append(element('legend', 'Comment'), element('blockquote', record.draft.slice(selected.start, selected.end), 'minutes-flow-text'),
+        field('Your comment', comment), actions(button('Remove comment', () => row.remove())));
+      row.collect = () => ({...selected, text: comment.value});
+      comments.append(row);
+      anchor = null;
+      window.getSelection()?.removeAllRanges();
+      comment.focus();
+    }));
+    const remember = () => {
+      const selection = window.getSelection();
+      if (!selection?.rangeCount || selection.isCollapsed) return;
+      const range = selection.getRangeAt(0);
+      if (!draft.contains(range.startContainer) || !draft.contains(range.endContainer)) return;
+      const prefix = range.cloneRange();
+      prefix.selectNodeContents(draft);
+      prefix.setEnd(range.startContainer, range.startOffset);
+      const start = prefix.toString().length;
+      const quote = range.toString();
+      if (quote.trim()) anchor = {start, end: start + quote.length};
+    };
+    document.addEventListener('selectionchange', remember);
+    box.dispose = () => document.removeEventListener('selectionchange', remember);
+    const submit = button('Submit review and notify President', run(() => change(record, 'return', {
+      note: notes.value, comments: Array.from(comments.children, row => row.collect())
+    })), true);
+    box.append(element('p', 'Highlight a word or phrase in the draft, then add a comment.'),
+      actions(add), comments, field('General note (optional)', notes), actions(submit));
+    return box;
+  }
+
+  function commentList(comments, draft) {
+    const list = element('div');
+    for (const comment of comments || []) {
+      const card = element('div', '', 'minutes-flow-suggestion');
+      const excerpt = element('blockquote', '', 'minutes-flow-text');
+      if (draft?.slice(comment.start, comment.end) === comment.quote) {
+        const lineStart = draft.lastIndexOf('\n', comment.start - 1) + 1;
+        const nextLine = draft.indexOf('\n', comment.end);
+        card.append(element('p', 'Line ' + draft.slice(0, comment.start).split('\n').length));
+        excerpt.append(draft.slice(lineStart, comment.start), element('mark', comment.quote),
+          draft.slice(comment.end, nextLine < 0 ? draft.length : nextLine));
+      } else {
+        excerpt.append(element('mark', comment.quote));
+      }
+      card.append(excerpt, element('p', comment.text, 'minutes-flow-text'));
+      list.append(card);
+    }
+    return list;
+  }
+
   function drawPresident(record) {
     const box = panel('President decision');
     const decisionFields = new Map();
     if (record.secretaryNote) box.append(element('p', record.secretaryNote, 'minutes-flow-text'));
-    if (!record.suggestions.length) box.append(element('p', 'The Secretary returned these minutes without suggested edits.'));
+    if (record.comments?.length) box.append(commentList(record.comments, record.draft));
+    if (!record.suggestions.length && !record.comments?.length && !record.secretaryNote) {
+      box.append(element('p', 'The secretary submitted the review without comments.'));
+    }
     for (const suggestion of record.suggestions) {
       const card = element('fieldset', '', 'minutes-flow-suggestion');
       card.append(element('legend', 'Lines ' + suggestion.start + '–' + suggestion.end));
@@ -243,7 +320,7 @@
       }
       card.append(changes);
       if (suggestion.reason) card.append(element('p', suggestion.reason, 'minutes-flow-text'));
-      const selectDecision = select({'': 'Choose a decision', accept: 'Accept', decline: 'Decline'});
+      const selectDecision = select({'': 'Choose a decision', accept: 'Approve change', decline: 'Decline change'});
       decisionFields.set(suggestion.id, selectDecision);
       card.append(field('Decision', selectDecision));
       box.append(card);
@@ -251,9 +328,40 @@
     const note = textarea(3, 2000);
     const audience = select({members: 'Active membership', board: 'Board only'});
     audience.value = record.type === 'general' ? 'members' : 'board';
-    const values = () => ({audience: audience.value, note: note.value, decisions: Object.fromEntries(Array.from(decisionFields, ([id, field]) => [id, field.value]))});
-    const buttons = actions(button('Send back to Secretary', run(() => change(record, 'resubmit', values()))),
-      button('Approve & publish', run(async () => {
+    const editor = textarea(12, 60000);
+    const editField = field('Final minutes text', editor);
+    editField.hidden = true;
+    const decisions = () => Object.fromEntries(Array.from(decisionFields, ([id, field]) => [id, field.value]));
+    const edit = button('Edit final text', run(() => {
+      const choices = decisions();
+      if (Object.values(choices).some(choice => !choice)) throw Error('Approve or decline each suggested change first.');
+      const lines = record.draft.split('\n');
+      for (const suggestion of record.suggestions.slice().reverse()) {
+        if (choices[suggestion.id] === 'accept') {
+          lines.splice(suggestion.start - 1, suggestion.end - suggestion.start + 1,
+            ...(suggestion.replacement ? suggestion.replacement.split('\n') : []));
+        }
+      }
+      editor.value = lines.join('\n');
+      editField.hidden = false;
+      edit.hidden = true;
+      editor.focus();
+    }));
+    const reset = button('Discard text edits and change decisions', () => {
+      editField.hidden = reset.hidden = true;
+      edit.hidden = false;
+      for (const control of decisionFields.values()) control.disabled = false;
+      edit.focus();
+    });
+    reset.hidden = true;
+    edit.addEventListener('click', () => {
+      if (editField.hidden) return;
+      reset.hidden = false;
+      for (const control of decisionFields.values()) control.disabled = true;
+    });
+    const values = () => ({audience: audience.value, note: note.value, decisions: decisions(),
+      ...(editField.hidden ? {} : {finalText: editor.value})});
+    const buttons = actions(button('Approve & publish', run(async () => {
         const published = await change(record, 'publish', values());
         try {
           await drawRecipients(published);
@@ -261,6 +369,7 @@
           message('Published. Open the recipient preview to try again.', true);
         }
       }), true));
+    if (state.finalTextEditing) box.append(actions(edit, reset), editField);
     box.append(field('Decision note (optional)', note), field('Publishing audience', audience), buttons);
     return box;
   }
@@ -272,7 +381,9 @@
     const pending = result.recipients.filter(person => !entries[person.email]).length;
     const uncertain = result.recipients.filter(person => entries[person.email] === 'sending').length;
     const box = panel(result.recipients.length + ' eligible · ' + pending + ' ready to email');
-    box.append(element('p', 'Each recipient receives a sign-in link. ' + (record.audience === 'members' ? 'Audience: active members.' : 'Audience: current Board members.')));
+    box.append(element('p', record.testRun ? 'Test distribution goes only to Grants.' :
+      state.testMode ? 'Roster distribution is paused during testing.' :
+        'Each recipient receives a sign-in link. ' + (record.audience === 'members' ? 'Audience: active members.' : 'Audience: current Board members.')));
     if (result.missing?.length) box.append(element('p', 'These Board members need a unique roster email for private access: ' + result.missing.join(', ') + '.'));
     if (uncertain) box.append(element('p', uncertain + ' delivery outcome(s) could not be confirmed. Those messages are held to avoid duplicates.'));
     const list = element('ul', '', 'minutes-flow-recipient-list');
@@ -288,30 +399,58 @@
 
   async function change(record, action, values = {}) {
     const response = await request(action, {id: record.id, version: record.version, ...values});
+    if (guest && response.reviewSubmitted) {
+      screen('Review submitted', 'The minutes are back with the president for a decision.');
+      return;
+    }
     drawRecord(response.record);
     return response.record;
   }
 
   function drawRecord(record) {
     const {actor} = state;
-    const body = screen(record.title, types[record.type] + ' meeting · ' + record.date + ' · ' + statuses[record.status]);
+    const body = screen(record.title, types[record.type] + ' meeting · ' + record.date + ' · ' + statuses[record.status] + (record.testRun ? ' · TEST' : ''));
     const menu = actions(button('All minutes', run(showList)));
-    body.append(menu);
+    if (!guest) body.append(menu);
     if (record.attachment) menu.append(button('Download original', run(() => original(record))));
     if (record.status === 'published' && actor.president) menu.append(button('Preview and notify recipients', run(() => drawRecipients(record)), true));
+    const canComment = actor.secretary && record.status === 'secretary' && (guest ? record.anchoredComments : state.anchoredComments);
     const paper = panel(record.status === 'published' ? 'Approved minutes' : 'Current draft');
-    if (record.status === 'published') {
+    const draft = canComment ? element('p', record.draft, 'minutes-flow-text') : null;
+    if (draft) {
+      paper.append(draft);
+    } else if (record.status === 'published') {
       paper.append(element('div', record.publishedText, 'minutes-flow-text'));
     } else {
       const text = element('ol', '', 'minutes-flow-lines');
       record.draft.split('\n').forEach(line => text.append(element('li', line || ' ')));
       paper.append(text);
     }
-    body.append(paper);
-    if (record.status === 'draft' && actor.president) {
-      body.append(actions(button('Submit to Secretary', run(() => change(record, 'submit')), true)));
+    if (canComment) {
+      const layout = element('div', '', 'minutes-review-layout');
+      const review = drawComments(record, draft);
+      review.dataset.minutesCommentPanel = '';
+      layout.append(paper, review);
+      body.append(layout);
+    } else {
+      body.append(paper);
     }
-    if (record.status === 'secretary' && actor.secretary) body.append(drawSecretary(record));
+    if (record.status === 'draft' && actor.president) {
+      body.append(actions(button(state.testMode ? 'Email Purchasing for test review' : state.secretary ? 'Email ' + state.secretary + ' for review' : 'Email Secretary for review', run(() => change(record, 'submit')), true)));
+    }
+    if (record.status === 'secretary' && actor.secretary && !canComment) {
+      const review = drawSecretary(record);
+      if (guest) {
+        review.hidden = true;
+        const start = button('Review and add comments', () => {
+          review.hidden = false;
+          start.remove();
+          review.querySelector('textarea').focus();
+        }, true);
+        body.append(actions(start));
+      }
+      body.append(review);
+    }
     if (record.status === 'president' && actor.president) body.append(drawPresident(record));
     if (['queued','failed'].includes(record.reviewNotice?.state)) {
       body.append(actions(button('Retry review notice', run(() => change(record, 'retryReviewNotice')))));
@@ -324,6 +463,7 @@
       const labels = {submit:'Submitted to Secretary', return:'Returned to President', resubmit:'Sent back to Secretary', publish:'Approved and published'};
       for (const item of record.history) {
         history.append(element('p', labels[item.action] + ' · ' + new Date(item.date).toLocaleString() + ' · ' + item.actor));
+        if (item.comments?.length) history.append(commentList(item.comments));
         if (item.note) history.append(element('p', item.note, 'minutes-flow-text'));
         for (const suggestion of item.suggestions || []) {
           history.append(element('p', 'Lines ' + suggestion.start + '–' + suggestion.end + ' · ' + (suggestion.decision === 'accept' ? 'Accepted' : 'Declined') + '\nOriginal: ' + suggestion.original + '\nSuggested: ' + suggestion.replacement, 'minutes-flow-text'));
@@ -346,7 +486,8 @@
     dialog = owner;
     owner.setAttribute('aria-labelledby', 'minutes-flow-title');
     const top = element('header', '', 'minutes-flow-header');
-    top.append(element('span', 'BONESHAKERS SOCIAL CLUB'), button('Close', () => { if (!owner.dataset.busy) owner.close(); }));
+    top.append(element('span', 'BONESHAKERS SOCIAL CLUB'));
+    if (!guest) top.append(button('Close', () => { if (!owner.dataset.busy) owner.close(); }));
     const status = element('p', '');
     status.setAttribute('role', 'status');
     status.setAttribute('data-flow-status', '');
@@ -354,8 +495,9 @@
     body.setAttribute('data-flow-body', '');
     owner.append(top, status, body);
     document.body.append(owner);
-    owner.addEventListener('cancel', event => { if (owner.dataset.busy) event.preventDefault(); });
+    owner.addEventListener('cancel', event => { if (guest || owner.dataset.busy) event.preventDefault(); });
     owner.addEventListener('close', () => {
+      owner.querySelector('[data-minutes-comment-panel]')?.dispose();
       owner.remove();
       const url = new URL(location.href);
       if (url.searchParams.has('minutes')) {
@@ -366,6 +508,12 @@
     owner.showModal();
     screen('Meeting minutes', 'Loading the minutes workspace…');
     run(async () => {
+      if (guest) {
+        if (!guestLink) throw Error('Open the private review link from your email.');
+        state = {actor: {secretary: true}};
+        await openRecord(id);
+        return;
+      }
       await showList();
       if (id && opening === openRequest && owner.open) await openRecord(id);
     })();
@@ -382,6 +530,8 @@
     openButton.dataset.flowOpen = '';
     navigation.append(openButton);
   }
+
+  if (guest) open(guestLink?.[1]);
 
   window.bsscMinutesWorkflow = {attach, restore};
   document.getElementById('authGate') && new MutationObserver(() => {
