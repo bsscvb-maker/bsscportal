@@ -1935,6 +1935,19 @@ body:has(#recordsWorkspace.active) .detail-shell{overflow:clip}.minutes-breadcru
 @media(max-width:750px){.bft-executive-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.bft-exec-card,.bft-exec-card:nth-child(4){grid-column:span 1}.bft-exec-card:nth-child(5){grid-column:span 2}.bft-exec-card-top{min-height:55px}.bft-exec-card>strong{font-size:1.6rem}}
 @media(max-width:450px){.bft-executive-cards{grid-template-columns:1fr}.bft-exec-card,.bft-exec-card:nth-child(4),.bft-exec-card:nth-child(5){grid-column:span 1}.bft-exec-card-top{min-height:0}.bft-exec-card{gap:14px}.bft-exec-card>strong{font-size:1.9rem}}
 
+
+#recordsWorkspace .summary-thumbnail .strategy-sheet-content{gap:0}
+#recordsWorkspace .summary-thumbnail .strategy-fixed-grid{grid-template-rows:minmax(0,1.25fr) minmax(0,1fr);min-height:0}
+#recordsWorkspace .summary-thumbnail .strategy-panel{overflow:hidden;min-height:0;padding:9px}
+#recordsWorkspace .summary-thumbnail .strategy-panel-head{padding-bottom:6px;margin-bottom:6px;flex-wrap:nowrap}
+#recordsWorkspace .summary-thumbnail .strategy-panel-head h4{font-size:18px;min-width:0}
+#recordsWorkspace .summary-thumbnail .strategy-mini{padding:7px;margin-bottom:5px}
+#recordsWorkspace .summary-thumbnail .strategy-mini p{font-size:13px;line-height:1.35}
+#recordsWorkspace .summary-thumbnail .strategy-mini h5{font-size:14px;margin-bottom:4px}
+#recordsWorkspace .summary-thumbnail .strategy-money-notes p{font-size:12px;line-height:1.35;margin:5px 0}
+#recordsWorkspace .summary-thumbnail .strategy-cash{padding:9px 8px}
+#recordsWorkspace .summary-thumbnail .strategy-cash>strong{font-size:34px;margin:5px 0 8px}
+#recordsWorkspace .summary-thumbnail .strategy-funds b{font-size:18px}
 </style>
 
 <style>
@@ -9678,25 +9691,20 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       document.querySelectorAll('.strategy-reference .strategy-sheet-content').forEach(content=>{
         const sheet=content.parentElement;
         if(sheet.parentElement.classList.contains('summary-landscape-stage')){
-          for(const name of ['width','minHeight','left','transform'])content.style[name]='';
+          for(const name of ['width','minHeight','maxHeight','overflow','left','transform'])content.style[name]='';
           return;
         }
         if(!sheet.offsetWidth)return;
         const availableHeight=sheet.clientHeight-48,availableWidth=sheet.clientWidth-48;
         content.style.minHeight='0';content.style.left='0';
-        // Keep treasury type at a common size after the content is scaled to fit.
-        const sizeContent=scale=>{
-          content.style.width=(availableWidth/scale)+'px';
-          content.style.setProperty('--summary-content-scale',String(scale));
-        };
-        let low=.1,high=1;
-        for(let i=0;i<12;i++){
-          const trial=(low+high)/2;sizeContent(trial);
-          if(content.scrollHeight*trial<=availableHeight)low=trial;else high=trial;
-        }
-        sizeContent(low);
-        content.style.transform='scale('+low+')';
-        content.style.minHeight=(availableHeight/low)+'px';
+        // Use a fixed typography scale for every meeting thumbnail.
+        content.style.width=availableWidth+'px';
+        content.style.setProperty('--summary-content-scale','1');
+        content.style.transform='none';
+        content.style.minHeight=availableHeight+'px';
+        // Dense summaries remain fully available in the expanded meeting view.
+        content.style.maxHeight=availableHeight+'px';
+        content.style.overflow='hidden';
       });
       document.querySelectorAll('.summary-thumbnail .summary-paper,.summary-landscape-stage .summary-paper').forEach(p=>{
         const box=p.parentElement,detail=box.classList.contains('summary-landscape-stage');
