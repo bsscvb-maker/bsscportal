@@ -21,7 +21,7 @@ function setupMinutesWorkflow() {
 }
 
 function doGet() {
-  return minutesOutput_({service: 'bssc-minutes', version: 10});
+  return minutesOutput_({service: 'bssc-minutes', version: 11});
 }
 
 function doPost(event) {
@@ -480,7 +480,7 @@ function minutesReadLink_(request) {
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
   const unavailable = 'This minutes link is unavailable.';
   minutesRequire_(uuid.test(request.id || '') && uuid.test(request.minutesToken || '') &&
-    ['get', 'approvedPdf'].includes(request.action), unavailable);
+    ['get', 'approvedPdf', 'viewMetrics'].includes(request.action), unavailable);
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   let record;
@@ -492,7 +492,26 @@ function minutesReadLink_(request) {
       record.delivery.entries[address] === 'sent' &&
       record.delivery.engagement?.[address]?.link === request.minutesToken);
     minutesRequire_(email, unavailable);
-    if (minutesEngagementEvent_(record, {email}, 'get', request.minutesToken)) {
+    if (request.action === 'viewMetrics') {
+      const row = record.delivery.engagement[email];
+      const session = String(request.session || '');
+      minutesRequire_(uuid.test(session), unavailable);
+      const seconds = Number(request.seconds), depth = Number(request.depth);
+      minutesRequire_(Number.isFinite(seconds) && seconds >= 0 && seconds <= 86400 && Number.isFinite(depth) && depth >= 0 && depth <= 100, unavailable);
+      row.views = row.views || {};
+      const prior = row.views[session];
+      minutesRequire_(prior || Object.keys(row.views).length < 500, 'Viewing history limit reached.');
+      row.views[session] = {seconds: Math.max(prior?.seconds || 0, Math.floor(seconds)), depth: Math.max(prior?.depth || 0, Math.floor(depth))};
+      row.lastViewedAt = new Date().toISOString();
+      stored.file.setContent(JSON.stringify(record));
+      return {tracked: true};
+    }
+    if (request.action === 'get' && minutesEngagementEvent_(record, {email}, 'get', request.minutesToken)) {
+      stored.file.setContent(JSON.stringify(record));
+    }
+    if (request.action === 'approvedPdf') {
+      const row = record.delivery.engagement[email];
+      row.pdfDownloads = (row.pdfDownloads || 0) + 1;
       stored.file.setContent(JSON.stringify(record));
     }
   } finally {
@@ -693,7 +712,8 @@ function minutesEngagementReport_(record) {
   return Object.entries(record.delivery?.entries || {}).map(([email, deliveryState]) => {
     const row = record.delivery?.engagement?.[email];
     return {email, deliveryState, name: row?.name, sentAt: row?.sentAt,
-      firstOpenedAt: row?.firstOpenedAt};
+      firstOpenedAt: row?.firstOpenedAt, lastViewedAt: row?.lastViewedAt,
+      ...(row?.views ? {visits: Object.keys(row.views).length, viewingSeconds: Object.values(row.views).reduce((n,v)=>n+v.seconds,0), scrollDepth: Math.max(0,...Object.values(row.views).map(v=>v.depth)), pdfDownloads: row.pdfDownloads || 0} : row?.pdfDownloads ? {pdfDownloads: row.pdfDownloads} : {})};
   });
 }
 
