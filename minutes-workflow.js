@@ -135,6 +135,7 @@
   function screen(title, subtitle) {
     const body = dialog.querySelector('[data-flow-body]');
     body.querySelector('[data-minutes-comment-panel]')?.dispose();
+    dialog.classList.remove('minutes-executive');
     body.replaceChildren(element('h2', title), element('p', subtitle, 'minutes-flow-subtitle'));
     body.firstElementChild.id = 'minutes-flow-title';
     return body;
@@ -852,7 +853,9 @@
   function openingTimeline(rows, includeMeeting) {
     const sort = select({name: 'Name A–Z', fastest: 'Fastest first', slowest: 'Slowest first', recent: 'Most recent open', unopened: 'No recorded open'});
     sort.value = 'fastest';
+    year.value = ''; month.value = ''; type.value = ''; member.value = '';
     const results = element('div');
+    let activeTab = 0;
     const render = () => {
       const entries = rows.map(row => ({row, delay: openingDelay(row)}));
       const visible = sort.value === 'unopened' ? entries.filter(item => item.delay == null && item.row.sentAt && item.row.deliveryState === 'sent') : entries;
@@ -945,7 +948,8 @@
   function metricPanel(title, definition) {
     const box = panel(title);
     const help = element('details', '', 'minutes-chart-help');
-    help.append(element('summary', 'How this is measured'), element('p', definition));
+    help.append(element('summary', 'ⓘ Metric definition'), element('p', definition));
+    help.title = definition;
     box.append(help);
     return box;
   }
@@ -1055,7 +1059,30 @@
 
   async function drawEngagementOverview() {
     const {meetings, roster = []} = await request('engagementOverview');
-    const body = screen('Minutes Engagement Dashboard', 'Published minutes · cumulative readership');
+    const body = screen('Minutes Engagement Dashboard', 'BSSC CLUB RECORDS  /  Readership & participation analytics');
+    dialog.classList.add('minutes-executive');
+    if (!document.getElementById('minutes-executive-style')) {
+      const css = element('style');
+      css.id = 'minutes-executive-style';
+      css.textContent = `
+      dialog.minutes-executive {width:calc(100vw - 24px)!important;max-width:none!important;height:calc(100dvh - 24px)!important;max-height:none!important;margin:auto!important;background:#f3f4f6;color:#17202c;border:0;border-radius:12px}
+      .minutes-executive [data-flow-body]{padding:clamp(16px,3vw,40px)!important;max-width:1600px;margin:auto}
+      .minutes-executive .minutes-kpi-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:16px}
+      .minutes-executive .minutes-kpi{display:grid;grid-template-rows: minmax(36px,auto) 1fr auto;min-height:140px;border:1px solid #dce1e7;border-top:3px solid #a6192e;padding:20px!important;box-shadow:0 3px 12px #00000008}
+      .minutes-executive .minutes-kpi h3{font-size:14px!important;color:#536174;margin:0}
+      .minutes-executive .minutes-kpi>strong{font-size:clamp(20px,2.5vw,36px)!important;align-self:center;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+      .minutes-executive .minutes-chart-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+      .minutes-executive .minutes-flow-card{background:white;border-radius:12px}
+      .minutes-executive .minutes-chart-help{font-size:12px;border:0!important;color:#536174}
+      .minutes-executive .minutes-chart-help summary{border:0!important;cursor:pointer}
+      .minutes-executive .exec-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:24px 0 16px;border-bottom:1px solid #dce1e7;padding-bottom:12px}
+      .minutes-executive .exec-tabs button[aria-selected=true]{background:#a6192e;color:white;border-color:#a6192e}
+      .minutes-executive .exec-pane{overflow-x:auto}
+      .minutes-executive .exec-pane[hidden]{display:none!important}
+      @media(max-width:760px){.minutes-executive .minutes-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.minutes-executive .minutes-chart-grid{grid-template-columns:1fr!important}.minutes-executive .minutes-kpi{padding:12px!important}}
+      `;
+      document.head.append(css);
+    }
     const years = [...new Set(meetings.map(meeting => meetingMonth(meeting).slice(0, 4)))].sort().reverse();
     const year = select({'': 'All years', ...Object.fromEntries(years.map(value => ['year-' + value, value]))});
     const month = select({'': 'All months', ...Object.fromEntries(Array.from({length: 12}, (_, index) => [
@@ -1095,10 +1122,27 @@
         }
       }
       for (const person of people.values()) person.category = engagementCategory(person.history);
-      results.replaceChildren(...dashboardCharts(tracked, people));
+      const [cards, charts] = dashboardCharts(tracked, people);
+      const tabs = element('div', '', 'exec-tabs');
+      const panes = ['Overview','Member Engagement','Historical Trends','Detailed Analytics'].map(() => element('section','','exec-pane'));
+      const controls = ['Overview','Member Engagement','Historical Trends','Detailed Analytics'].map((name,index)=>button(name,()=>{activeTab=index;activate();}));
+      function activate(){panes.forEach((pane,index)=>{pane.hidden=index!==activeTab;controls[index].setAttribute('aria-selected',String(index===activeTab));});}
+      tabs.append(...controls);
+      const overviewCharts = element('div','','minutes-chart-grid');
+      const historicalCharts = element('div','','minutes-chart-grid');
+      const detailedCharts = element('div','','minutes-chart-grid');
+      const chartNodes = [...charts.children];
+      overviewCharts.append(chartNodes[0],chartNodes[1]);
+      historicalCharts.append(chartNodes[0].cloneNode(true));
+      detailedCharts.append(...chartNodes.slice(2));
+      panes[0].append(cards,overviewCharts);
+      panes[2].append(historicalCharts);
+      panes[3].append(detailedCharts);
+      results.replaceChildren(tabs,...panes);
+      activate();
       const details = [...people.values()].sort((a, b) => (a.row.name || a.row.email).localeCompare(b.row.name || b.row.email));
       if (details.length) {
-        results.append(element('h3', 'By member'), engagementTable(
+        panes[1].append(element('h3', 'By member'), engagementTable(
           ['Name', 'Engagement', 'Tracked sends', 'Opened', 'Open rate', 'Median time to open', ...viewingHeaders],
           details.map(({row, category, history: sends}) => {
             const opened = sends.filter(send => send.firstOpenedAt).length;
@@ -1106,9 +1150,9 @@
               sends.length, opened, rate(opened, sends.length), durationLabel(openingSpread(sends).median), ...viewingValues(sends)];
           })));
       }
-      if (history.length) results.append(openingTimeline(history, true));
+      if (history.length) panes[3].append(openingTimeline(history, true));
       if (selected.length) {
-        results.append(element('h3', 'By meeting'), engagementTable(['Meeting', 'Tracked sends', 'Open rate'],
+        panes[2].append(element('h3', 'By meeting'), engagementTable(['Meeting', 'Tracked sends', 'Open rate'],
           selected.map(meeting => {
             const sends = sentWithTracking(meeting.recipients.filter(row => !member.value || row.email === member.value));
             return [meeting.title, sends.length, rate(sends.filter(row => row.firstOpenedAt).length, sends.length)];
