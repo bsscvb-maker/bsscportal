@@ -698,21 +698,38 @@
     const help = element('p', '', 'minutes-metric-help');
     help.hidden = true;
     help.setAttribute('role', 'status');
+    const tooltip = element('p', '', 'minutes-metric-tooltip');
+    tooltip.setAttribute('popover', 'manual');
+    tooltip.setAttribute('aria-hidden', 'true');
     let activeHelp;
+    const hideTooltip = () => {
+      if (tooltip.matches(':popover-open')) tooltip.hidePopover();
+    };
+    const showTooltip = (control, text, definition) => {
+      if (!tooltip.showPopover || activeHelp === control) return;
+      tooltip.textContent = text + ' — ' + definition;
+      tooltip.showPopover();
+      const anchor = control.getBoundingClientRect();
+      const width = tooltip.offsetWidth;
+      const height = tooltip.offsetHeight;
+      tooltip.style.left = Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8)) + 'px';
+      tooltip.style.top = (anchor.bottom + height + 14 < window.innerHeight
+        ? anchor.bottom + 7 : Math.max(8, anchor.top - height - 7)) + 'px';
+    };
     const definitions = {
-      'Tracked sends': 'Emails sent with an individual minutes link.',
-      'Sent with tracking': 'Emails sent with an individual minutes link.',
-      'Opened link': 'Tracked links used to open the minutes at least once.',
-      'Opened minutes link': 'Tracked links used to open the minutes at least once.',
-      'No recorded open': 'Tracked emails whose minutes link has no recorded open.',
-      'No minutes link opened': 'Tracked emails whose minutes link has no recorded open.',
-      'Open rate': 'Percentage of tracked emails whose minutes link was opened.',
-      'Link open rate': 'Percentage of tracked emails whose minutes link was opened.',
-      'Opened': 'Number of meeting links opened at least once by this recipient or through their link.',
-      'Name': 'Roster name associated with the recipient’s email address.',
-      'Median time to open': 'The middle time from send to first link open, counting only opened links.',
+      'Tracked sends': 'How many minutes emails were sent with a link that can record an open.',
+      'Sent with tracking': 'How many minutes emails were sent with a link that can record an open.',
+      'Opened link': 'How many emailed links opened the minutes page. Extra clicks on the same link count once.',
+      'Opened minutes link': 'How many emailed links opened the minutes page. Extra clicks on the same link count once.',
+      'No recorded open': 'Emails sent whose minutes link hasn’t been used. The recipient may still have opened the email.',
+      'No minutes link opened': 'Emails sent whose minutes link hasn’t been used. The recipient may still have opened the email.',
+      'Open rate': 'Of the emails sent with tracking, the share whose minutes link was used. For example, 4 of 54 is about 7%.',
+      'Link open rate': 'Of the emails sent with tracking, the share whose minutes link was used. For example, 4 of 54 is about 7%.',
+      'Opened': 'How many meeting links tied to this email address were used. A forwarded link still counts here.',
+      'Name': 'The member’s name from the roster. A shared email address can appear for more than one person.',
+      'Median time to open': 'The middle wait from email send to first link open. Half the recorded waits were shorter and half were longer.',
       'Meeting': 'The meeting whose minutes were sent.',
-      'Open status': 'Whether this delivery has a recorded minutes-link open.',
+      'Open status': 'Shows whether the minutes link was used or whether the email was sent. It doesn’t tell you if the email itself was opened.',
       'Email sent': 'Time the minutes email was sent, shown in Eastern Time.',
       'First link open (ET)': 'First recorded use of the minutes link, in Eastern Time.',
       'Time from send to open': 'Elapsed time from sending the email to the first use of its link.',
@@ -727,6 +744,7 @@
       const definition = definitions[text];
       if (definition) {
         const control = button(text, () => {
+          hideTooltip();
           const close = activeHelp === control;
           activeHelp?.setAttribute('aria-expanded', 'false');
           activeHelp = close ? null : control;
@@ -735,7 +753,21 @@
           if (!close) control.setAttribute('aria-expanded', 'true');
         });
         control.className = 'minutes-metric-label';
-        control.title = definition;
+        if (!tooltip.showPopover) control.title = definition;
+        control.addEventListener('pointerenter', event => {
+          if (event.pointerType === 'mouse') showTooltip(control, text, definition);
+        });
+        control.addEventListener('pointerleave', hideTooltip);
+        control.addEventListener('focus', () => {
+          if (control.matches(':focus-visible')) showTooltip(control, text, definition);
+        });
+        control.addEventListener('blur', hideTooltip);
+        control.addEventListener('keydown', event => {
+          if (event.key === 'Escape' && tooltip.matches(':popover-open')) {
+            event.stopPropagation();
+            hideTooltip();
+          }
+        });
         control.setAttribute('aria-label', text + '. ' + definition);
         control.setAttribute('aria-expanded', 'false');
         cell.replaceChildren(control);
@@ -759,7 +791,7 @@
       tbody.append(row);
     });
     table.append(thead, tbody);
-    wrapper.append(help, table);
+    wrapper.append(help, table, tooltip);
     return wrapper;
   }
 
