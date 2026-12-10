@@ -1169,7 +1169,7 @@
     request('get').then(({record}) => {
       document.title = record.title + ' | BoneShakers Social Club';
       status.textContent = '';
-      document.querySelector('main').append(publishedMinutesPage(record));
+      document.querySelector('main').append(publishedMinutesPage(record, false));
     }).catch(() => { status.textContent = 'This minutes link is unavailable. Open the link from your email.'; });
     return;
   }
