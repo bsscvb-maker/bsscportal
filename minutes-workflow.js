@@ -851,6 +851,7 @@
 
   function openingTimeline(rows, includeMeeting) {
     const sort = select({name: 'Name A–Z', fastest: 'Fastest first', slowest: 'Slowest first', recent: 'Most recent open', unopened: 'No recorded open'});
+    sort.value = 'fastest';
     const results = element('div');
     const render = () => {
       const entries = rows.map(row => ({row, delay: openingDelay(row)}));
