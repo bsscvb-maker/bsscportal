@@ -912,9 +912,21 @@
     body.append(actions(button('Back to minutes', () => drawRecord(record))), engagementSummary(recipients));
     if (!recipients.length) body.append(element('p', 'Distribute the minutes to start tracking readership.'));
     const rows = addRosterRows(roster, recipients);
-    if (rows.length) body.append(openingTimeline(rows, false));
+    if (rows.length) body.append(openingTimeline(rows, false), engagementTable(['Name', ...viewingHeaders], rows.map(r=>[r.name || r.email,...viewingValues([r])])));
   }
 
+  function viewingValues(rows) {
+    const known = rows.filter(r => Number.isFinite(r.visits));
+    const visits = known.reduce((n,r)=>n+r.visits,0);
+    const last = known.map(r=>r.lastViewedAt).filter(Boolean).sort().pop();
+    const pdf = rows.filter(r=>Number.isFinite(r.pdfDownloads));
+    return [visits ? durationLabel(1000*known.reduce((n,r)=>n+r.viewingSeconds,0)/visits) : 'Not tracked',
+      last ? new Date(last).toLocaleString() : 'Not tracked',
+      known.length ? known.reduce((n,r)=>n+Math.max(0,r.visits-1),0) : 'Not tracked',
+      known.length ? Math.round(known.reduce((n,r)=>n+r.scrollDepth,0)/known.length)+'%' : 'Not tracked',
+      pdf.length ? pdf.reduce((n,r)=>n+r.pdfDownloads,0) : 'Not tracked'];
+  }
+  const viewingHeaders = ['Average viewing time','Last viewed','Repeat visits','Scroll depth','PDF downloads'];
   function cumulativeEngagement(all, people, selected) {
     const box = panel('Cumulative membership engagement');
     const tracked = sentWithTracking(all);
@@ -938,7 +950,7 @@
       const key=date.toISOString().slice(0,7);const m=months.get(key)||[0,0];m[0]++;m[1]+=Number(Boolean(row.firstOpenedAt));months.set(key,m);
     }
     box.append(element('h3','Monthly readership trends'),engagementTable(['Month','Tracked sends','Opened minutes link','Link open rate'],[...months].sort().map(([month,m])=>[month,m[0],m[1],rate(m[1],m[0])])));
-    box.append(element('h3','Additional viewing metrics'),engagementTable(['Metric','Availability'],['Average viewing time','Last viewed','Repeat visits','Scroll depth','PDF downloads'].map(label=>[label,'Not yet tracked — requires backend update'])));
+    box.append(element('h3','Additional viewing metrics'),engagementTable(['Metric','Recorded value'],viewingHeaders.map((label,i)=>[label,viewingValues(all)[i]])));
     return box;
   }
 
@@ -966,11 +978,11 @@
       results.replaceChildren(engagementSummary(all), cumulativeEngagement(all, people, selected));
       if (!people.size) results.append(element('p', 'Club-wide metrics appear after a tracked distribution. Test emails and older untracked sends are excluded.'));
       if (personRows.length) {
-        results.append(element('h3', 'By roster member'), engagementTable(['Name', 'Tracked sends', 'Opened', 'Open rate', 'Median time to open'],
+        results.append(element('h3', 'By roster member'), engagementTable(['Name', 'Tracked sends', 'Opened', 'Open rate', 'Median time to open', ...viewingHeaders],
           personRows.map(row => {
             const person = people.get(row.email);
             return [(row.name || row.email) + (row.sharedMailbox ? ' (shared mailbox)' : ''), person?.sent || 0, person?.opened || 0,
-              rate(person?.opened || 0, person?.sent || 0), durationLabel(openingSpread(person?.history || []).median)];
+              rate(person?.opened || 0, person?.sent || 0), durationLabel(openingSpread(person?.history || []).median), ...viewingValues(person?.history || [])];
           })));
       }
       if (all.length) {
@@ -1326,7 +1338,26 @@
     request('get').then(({record}) => {
       document.title = record.title + ' | BoneShakers Social Club';
       status.textContent = '';
-      document.querySelector('main').append(publishedMinutesPage(record, false));
+      const page = publishedMinutesPage(record, true);
+      document.querySelector('main').append(element('p','This private link records visits, estimated active viewing time, scroll progress and PDF requests for club leadership.'), page);
+      const session = crypto.randomUUID();
+      let seconds = 0, depth = 0, last = performance.now(), activity = last;
+      const measure = () => {
+        const now = performance.now();
+        if (!document.hidden && now-activity < 120000) seconds = Math.min(86400,seconds+Math.min(5,(now-last)/1000));
+        last = now;
+        const rect = page.getBoundingClientRect();
+        if (!document.hidden && rect.top < innerHeight) depth = Math.max(depth,Math.min(100,Math.max(0,Math.round(100*(innerHeight-rect.top)/Math.max(1,rect.height)))));
+      };
+      const payload = () => ({action:'viewMetrics',id:readerLink[1],minutesToken:readerLink[2],session,seconds:Math.floor(seconds),depth});
+      const send = () => { measure(); request('viewMetrics',payload()).catch(()=>{}); };
+      for (const event of ['scroll','pointerdown','keydown','touchstart']) window.addEventListener(event,()=>{activity=performance.now();measure();},{passive:true});
+      setInterval(measure,1000);
+      setInterval(()=>{if(!document.hidden)send();},30000);
+      document.addEventListener('visibilitychange',()=>{last=performance.now();if(!document.hidden){activity=last;send();}else flush();});
+      function flush(){measure();navigator.sendBeacon?.(endpoint(),new Blob([JSON.stringify(payload())],{type:'text/plain;charset=UTF-8'}));}
+      window.addEventListener('pagehide',flush);
+      send();
     }).catch(() => { status.textContent = 'This minutes link is unavailable. Open the link from your email.'; });
     return;
   }
