@@ -793,10 +793,21 @@
   function engagementSummary(rows) {
     const tracked = sentWithTracking(rows);
     const opened = tracked.filter(row => row.firstOpenedAt);
-    const box = panel('Email-link opens');
-    box.append(engagementTable(['Tracked sends', 'Opened link', 'No recorded open', 'Open rate'],
+    const box = panel('Minutes link activity');
+    box.append(engagementTable(['Sent with tracking', 'Opened minutes link', 'No minutes link opened', 'Link open rate'],
       [[tracked.length, opened.length, tracked.length - opened.length, rate(opened.length, tracked.length)]]));
-    box.append(element('p', 'An open is recorded when the signed-in recipient opens the minutes link in the email.'));
+    if (tracked.length) {
+      const windows = [['20 minutes', 20 * 60 * 1000], ['1 day', 86400000], ['2 days', 2 * 86400000], ['2 weeks', 14 * 86400000]];
+      box.append(engagementTable(['Opened within', 'Recipients', 'Share of tracked sends'],
+        windows.map(([label, limit]) => {
+          const count = opened.filter(row => {
+            const delay = openingDelay(row);
+            return delay !== null && delay <= limit;
+          }).length;
+          return [label, count, rate(count, tracked.length)];
+        })));
+    }
+    box.append(element('p', 'The minutes page records the first successful use of each emailed link. A forwarded link still counts toward the original recipient. Opening the email itself and reading the document are not measured.'));
     return box;
   }
 
