@@ -1219,15 +1219,39 @@
     }
   }
 
+  let readershipPermission;
+
+  function prepareReadership() {
+    if (!accessToken || !endpoint()) return Promise.resolve(false);
+    if (readershipPermission?.token === accessToken) return readershipPermission.promise;
+    const check = {token: accessToken};
+    readershipPermission = check;
+    check.promise = request('senderStatus').then(() => {
+      check.allowed = true;
+      return true;
+    }).catch(error => {
+      if (readershipPermission === check &&
+          error.message !== 'Only the President can connect the distribution mailbox.') {
+        readershipPermission = undefined;
+      }
+      return false;
+    });
+    return check.promise;
+  }
+
   function attach(navigation) {
     if (!navigation || !endpoint() || navigation.querySelector('[data-flow-open]')) return;
     const openButton = button('Review & published minutes', () => open(), true);
     openButton.dataset.flowOpen = '';
     navigation.append(openButton);
-    request('list').then(result => {
-      if (!navigation.isConnected || !result.actor?.president || !result.engagement) return;
-      navigation.append(button('Minutes readership', () => open(undefined, undefined, true)));
-    }).catch(() => {});
+    const token = accessToken;
+    const addReadership = () => {
+      if (navigation.isConnected && accessToken === token) {
+        navigation.append(button('Minutes readership', () => open(undefined, undefined, true)));
+      }
+    };
+    if (readershipPermission?.token === token && readershipPermission.allowed) addReadership();
+    else prepareReadership().then(allowed => { if (allowed) addReadership(); });
   }
 
   if (reader) {
@@ -1242,7 +1266,16 @@
   if (guest) open(guestLink?.[1]);
 
   window.bsscMinutesWorkflow = {attach, restore};
-  document.getElementById('authGate') && new MutationObserver(() => {
-    if (!document.getElementById('authGate').classList.contains('hidden')) dialog?.close();
-  }).observe(document.getElementById('authGate'), {attributes:true, attributeFilter:['class']});
+  const authGate = document.getElementById('authGate');
+  if (authGate) {
+    const syncReadership = () => {
+      if (authGate.classList.contains('hidden')) prepareReadership();
+      else {
+        readershipPermission = undefined;
+        dialog?.close();
+      }
+    };
+    new MutationObserver(syncReadership).observe(authGate, {attributes:true, attributeFilter:['class']});
+    syncReadership();
+  }
 })();
