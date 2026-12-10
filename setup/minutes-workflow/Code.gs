@@ -7,7 +7,7 @@ const MINUTES = {
   gmailScope: 'https://www.googleapis.com/auth/gmail.send',
   testMode: true,
   testSecretary: 'purchasing@boneshakerssocialclub.com',
-  testDistribution: 'grants@boneshakersocialclub.com',
+  testDistribution: 'bsscgrants@boneshakersocialclub.com',
   sections: {general: 'General', board: 'Board', emergency: 'Emergency'},
   files: {'pdf':'application/pdf', 'docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'txt':'text/plain'}
 };
@@ -29,6 +29,7 @@ function doPost(event) {
     const body = event.postData.contents;
     if (body.length > 7150000) throw Error('Choose a document up to 5 MB.');
     const request = JSON.parse(body);
+    if (request.minutesToken) return minutesOutput_({ok: true, ...minutesReadLink_(request)});
     const roster = minutesRoster_();
     if (request.reviewToken) return minutesOutput_({ok: true, ...minutesGuestReview_(request, roster)});
     const email = minutesIdentity_(request.token);
@@ -471,6 +472,40 @@ function minutesLink_(id) {
   return MINUTES.portal + '?minutes=' + encodeURIComponent(id);
 }
 
+function minutesReaderLink_(id, token) {
+  return MINUTES.portal + 'minutes-read.html#' + id + '.' + token;
+}
+
+function minutesReadLink_(request) {
+  const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+  const unavailable = 'This minutes link is unavailable.';
+  minutesRequire_(uuid.test(request.id || '') && uuid.test(request.minutesToken || '') &&
+    ['get', 'approvedPdf'].includes(request.action), unavailable);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  let record;
+  try {
+    const stored = minutesRecord_(minutesStorage_(), request.id);
+    record = stored.record;
+    minutesRequire_(record.status === 'published', unavailable);
+    const email = Object.keys(record.delivery?.entries || {}).find(address =>
+      record.delivery.entries[address] === 'sent' &&
+      record.delivery.engagement?.[address]?.link === request.minutesToken);
+    minutesRequire_(email, unavailable);
+    if (minutesEngagementEvent_(record, {email}, 'get', request.minutesToken)) {
+      stored.file.setContent(JSON.stringify(record));
+    }
+  } finally {
+    lock.releaseLock();
+  }
+  if (request.action === 'approvedPdf') {
+    const pdf = minutesApprovedPdf_(record);
+    return {data: Utilities.base64Encode(pdf.getBytes()), filename: pdf.getName()};
+  }
+  return {record: {id: record.id, title: record.title, date: record.date, type: record.type,
+    testRun: record.testRun, publishedLayout: minutesPublishedLayout_(record.publishedText)}};
+}
+
 function minutesReviewDigest_(token) {
   return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token));
 }
@@ -742,7 +777,7 @@ function minutesNotify_(record, file, request, actor, roster) {
     engagement[member.email] = row;
     file.setContent(JSON.stringify(record));
     try {
-      const sent = minutesSendFromSecretary_(accessToken, minutesDistributionMessage_(record, member.email, minutesLink_(record.id) + '&via=' + encodeURIComponent(row.link)));
+      const sent = minutesSendFromSecretary_(accessToken, minutesDistributionMessage_(record, member.email, minutesReaderLink_(record.id, row.link)));
       if (!sent) {
         delete previous[member.email];
         delete engagement[member.email];
