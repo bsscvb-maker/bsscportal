@@ -120,3 +120,95 @@ body[data-minutes-guest]{background:#111113}
 .minutes-metric-tooltip,.minutes-metric-help{box-sizing:border-box;background:#fff6cf;color:#241b10;border:2px solid #3a2b17;border-radius:5px;box-shadow:3px 3px 0 #ba8230;padding:10px 13px;font:600 14px/1.45 system-ui,sans-serif;text-align:left}
 .minutes-metric-tooltip{position:fixed;inset:auto;margin:0;width:max-content;max-width:min(310px,calc(100vw - 24px));pointer-events:none}
 .minutes-metric-tooltip:not(:popover-open){display:none}
+
+.minutes-kpi-grid,
+.minutes-chart-grid {
+  display: grid;
+  gap: 1rem;
+  margin-block: 1rem;
+}
+.minutes-kpi-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+}
+.minutes-chart-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 365px), 1fr));
+}
+.minutes-kpi-grid > section,
+.minutes-chart-grid > section {
+  min-width: 0;
+  margin: 0;
+}
+.minutes-kpi > strong {
+  display: block;
+  font-size: 1.45rem;
+  line-height: 1.2;
+  margin-block: .65rem;
+}
+.minutes-chart-help summary {
+  width: fit-content;
+  cursor: pointer;
+  border: 1px solid #647994;
+  border-radius: .4rem;
+  padding: .35rem .55rem;
+}
+.minutes-chart-help p {
+  background: #eaf2ff;
+  color: #152944;
+  border-left: 4px solid #367bfb;
+  padding: .6rem .75rem;
+}
+.minutes-chart-bars,
+.minutes-chart-legend {
+  margin-top: 1rem;
+  display: grid;
+  gap: .65rem;
+}
+.minutes-chart-row {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, auto) minmax(1.5rem, 1fr) minmax(4rem, auto);
+  gap: .6rem;
+  align-items: center;
+}
+.minutes-chart-track,
+.minutes-chart-track > span {
+  display: block;
+  height: .7rem;
+  border-radius: .5rem;
+}
+.minutes-chart-track { background: #8498b244; }
+.minutes-chart-track > span { background: #367bfb; }
+.minutes-doughnut-layout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+.minutes-engagement-doughnut {
+  flex: 0 0 auto;
+  width: 8.5rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #8593aa;
+  margin-top: .75rem;
+}
+.minutes-engagement-doughnut strong {
+  width: 70%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #152944;
+  color: white;
+  font-size: 1.5rem;
+}
+.minutes-chart-legend { flex: 1 1 10rem; }
+.minutes-chart-legend summary { cursor: pointer; }
+.minutes-chart-key {
+  display: inline-block;
+  width: .7rem;
+  height: .7rem;
+  border-radius: 50%;
+  margin-inline: .35rem;
+}

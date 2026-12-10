@@ -90,7 +90,7 @@ vm.runInNewContext(code + `
   assert.equal(guestRecord.publishedText, 'President revised');
   assert.equal(guestRecord.history[1].presidentEditedText, true);
 
-  const reading = {status: 'published', audience: 'members', delivery: {
+  const reading = {type: 'general', status: 'published', audience: 'members', delivery: {
     entries: {'shared@example.com': 'sent', 'steve@example.com': 'sent'},
     engagement: {'shared@example.com': {link: 'private-marker', sentAt: '2026-12-01T12:00:00Z'}}
   }};
@@ -114,7 +114,7 @@ vm.runInNewContext(code + `
   assert.equal(minutesReviewRecipient_(testRecord, roster), 'purchasing@boneshakerssocialclub.com');
   testRecord.status = 'published';
   assert.equal(minutesCanRead_(testRecord, memberOnly), false);
-  assert.equal(minutesRecipients_(testRecord, roster).map(recipient => recipient.email).join(','), 'grants@boneshakersocialclub.com');
+  assert.equal(minutesRecipients_(testRecord, roster).map(recipient => recipient.email).join(','), MINUTES.testDistribution);
 
 `, {assert, LockService: {getScriptLock: () => ({waitLock() {}, releaseLock() {}})}});
 console.log('Minutes review, publication, and roster access tests passed.');
