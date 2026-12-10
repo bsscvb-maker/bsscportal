@@ -692,7 +692,13 @@
   function engagementTable(headings, rows) {
     const wrapper = element('div', '', 'minutes-engagement-table');
     const table = element('table');
+    table.setAttribute('role', 'table');
     const header = element('tr');
+    header.setAttribute('role', 'row');
+    const help = element('p', '', 'minutes-metric-help');
+    help.hidden = true;
+    help.setAttribute('role', 'status');
+    let activeHelp;
     const definitions = {
       'Tracked sends': 'Emails sent with an individual minutes link.',
       'Sent with tracking': 'Emails sent with an individual minutes link.',
@@ -717,27 +723,43 @@
     headings.forEach(text => {
       const cell = element('th', text);
       cell.scope = 'col';
+      cell.setAttribute('role', 'columnheader');
       const definition = definitions[text];
       if (definition) {
-        cell.title = definition;
-        cell.tabIndex = 0;
-        cell.setAttribute('aria-label', text + '. ' + definition);
-        cell.style.cursor = 'help';
-        cell.style.textDecoration = 'underline dotted';
-        cell.style.textUnderlineOffset = '3px';
+        const control = button(text, () => {
+          const close = activeHelp === control;
+          activeHelp?.setAttribute('aria-expanded', 'false');
+          activeHelp = close ? null : control;
+          help.hidden = close;
+          help.textContent = close ? '' : text + ' — ' + definition;
+          if (!close) control.setAttribute('aria-expanded', 'true');
+        });
+        control.className = 'minutes-metric-label';
+        control.title = definition;
+        control.setAttribute('aria-label', text + '. ' + definition);
+        control.setAttribute('aria-expanded', 'false');
+        cell.replaceChildren(control);
       }
       header.append(cell);
     });
     const thead = element('thead');
+    thead.setAttribute('role', 'rowgroup');
     thead.append(header);
     const tbody = element('tbody');
+    tbody.setAttribute('role', 'rowgroup');
     rows.forEach(values => {
       const row = element('tr');
-      values.forEach(value => row.append(element('td', String(value))));
+      row.setAttribute('role', 'row');
+      values.forEach((value, index) => {
+        const cell = element('td', String(value));
+        cell.setAttribute('role', 'cell');
+        cell.dataset.metricLabel = headings[index] || '';
+        row.append(cell);
+      });
       tbody.append(row);
     });
     table.append(thead, tbody);
-    wrapper.append(table);
+    wrapper.append(help, table);
     return wrapper;
   }
 
