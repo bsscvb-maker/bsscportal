@@ -48,6 +48,7 @@ try{const saved=JSON.parse(localStorage.getItem('bssc-google-session-edit-v2')||
     .sidebar { position: sticky; top: 0; height: 100vh; background: #050506; color: white; padding: 24px 18px; display: flex; flex-direction: column; border-right: 3px solid var(--gold); }
     .brand { display: flex; align-items: center; gap: 12px; padding: 2px 8px 24px; border-bottom: 1px solid rgba(255,255,255,.14); }
     .brand-mark { width: 42px; height: 42px; border: 2px solid var(--gold); border-radius: 50%; display: grid; place-items: center; font-weight: 900; color: white; background: var(--gold); letter-spacing: -.04em; }
+    .brand .brand-wordmark { text-align: center; }
     .brand strong { display: block; font-size: 1.05rem; }
     .brand span { display: block; color: #b9c9d8; font-size: .8rem; }
     .nav-label { margin: 24px 10px 8px; color: #91a9bd; font-size: .75rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
@@ -2155,7 +2156,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
   </div>
   <div class="app">
     <aside class="sidebar" id="sidebar">
-      <button type="button" class="brand portal-home-link" data-portal-home aria-label="BoneShakers Management Portal home"><div class="brand-mark portal-skull-mark"><img src="assets/club-skull.webp" alt=""></div><div><strong>BoneShakers</strong><span>Management Portal</span></div></button>
+      <button type="button" class="brand portal-home-link" data-portal-home aria-label="Bone Shakers SC Management Portal home"><div class="brand-mark portal-skull-mark"><img src="assets/club-skull.webp" alt=""></div><div class="brand-wordmark"><strong>Bone Shakers SC</strong><span>Management Portal</span></div></button>
       <div class="nav-label">Modules</div>
       <nav class="nav" aria-label="Portal modules">
         <button data-module="bikenights"><span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="m9 16 2 2 4-4"/></svg></span>Bike Nights</button>
@@ -10511,7 +10512,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
 <script src="historical-bylaws-reader.js?v=20261019-1"></script>
 <script src="governance-export.js?v=20261019-3"></script>
 <script src="governance-certification.js?v=20261019-1"></script>
-<script src="minutes-workflow.js?v=20261209-readership"></script>
+<script src="minutes-workflow.js?v=20261209-readership-tooltips"></script>
 <script src="operations-records.js?v=20261122-shared-membership"></script>
 <script src="governance-conduct.js?v=20261024-navigation"></script>
 <script src="funding-dashboard.js?v=20261112-eastern-dates"></script>
