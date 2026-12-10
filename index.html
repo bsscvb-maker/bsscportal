@@ -2133,7 +2133,28 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
 #dashboard .command-goal.goal-met .command-goal-track>span{background:linear-gradient(180deg,#30c775,#158343);box-shadow:inset 0 2px 3px #a0f8bd50}
 </style><style id="command-profit-stats">#dashboard .operations-fund-breakdown b.command-positive{color:#70e59c}</style><link rel="stylesheet" href="bssc-lms.css?v=20261125-toolbar">
 <link rel="stylesheet" href="membership-navigation.css?v=20261122-shared-membership">
-<link rel="stylesheet" href="minutes-workflow.css?v=20261207-minutes-spacing">
+<link rel="stylesheet" href="minutes-workflow.css?v=20261209-mobile-metrics">
+<style>
+#recordsWorkspace .summary-landscape-stage .strategy-reference.summary-paper {
+  width:100%;height:auto;min-height:0;max-height:none;overflow:visible;
+  padding:clamp(14px,3vw,24px)
+}
+#recordsWorkspace .summary-landscape-stage .strategy-sheet-content{width:100%;min-width:0}
+#recordsWorkspace .summary-landscape-stage .strategy-reference .strategy-fixed-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+#recordsWorkspace .summary-landscape-stage .strategy-governance{grid-column:span 1}
+#recordsWorkspace .summary-landscape-stage .strategy-sheet-content>h3{font-size:clamp(22px,3vw,30px)}
+#recordsWorkspace .summary-landscape-stage .strategy-cash>strong{font-size:clamp(23px,4vw,34px)}
+#recordsWorkspace .summary-landscape-stage .strategy-funds{grid-template-columns:repeat(2,minmax(0,1fr))}
+#recordsWorkspace .summary-landscape-stage .strategy-funds b{font-size:clamp(16px,2.5vw,22px);overflow-wrap:anywhere}
+@media(max-width:720px){
+  #recordsWorkspace .summary-landscape-stage .strategy-reference .strategy-fixed-grid,
+  #recordsWorkspace .summary-landscape-stage .strategy-decision-grid{grid-template-columns:minmax(0,1fr)!important}
+  #recordsWorkspace .summary-landscape-stage .strategy-kickers,
+  #recordsWorkspace .summary-landscape-stage .strategy-panel-head{flex-wrap:wrap}
+  #recordsWorkspace .summary-landscape-stage .strategy-mini p{font-size:15px;line-height:1.4}
+  #recordsWorkspace .meeting-detail{grid-template-columns:minmax(0,1fr)}
+}
+</style>
 <meta name="bssc-minutes-service" content="https://script.google.com/macros/s/AKfycbzAkoUyAVCPnJFgezze-XyYfSdm1OZpJXOCSuryp1-_h1wZVXA9w_dWZJvPJG6h6go1Aw/exec">
 </head>
 <body>
@@ -9656,6 +9677,10 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
     function fitSummaryThumbnails(){
       document.querySelectorAll('.strategy-reference .strategy-sheet-content').forEach(content=>{
         const sheet=content.parentElement;
+        if(sheet.parentElement.classList.contains('summary-landscape-stage')){
+          for(const name of ['width','minHeight','left','transform'])content.style[name]='';
+          return;
+        }
         if(!sheet.offsetWidth)return;
         const availableHeight=sheet.clientHeight-48,availableWidth=sheet.clientWidth-48;
         content.style.minHeight='0';content.style.left='0';
@@ -9670,6 +9695,11 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       });
       document.querySelectorAll('.summary-thumbnail .summary-paper,.summary-landscape-stage .summary-paper').forEach(p=>{
         const box=p.parentElement,detail=box.classList.contains('summary-landscape-stage');
+        if(detail){
+          for(const name of ['transform','position','left','top'])p.style[name]='';
+          box.style.height='';
+          return;
+        }
         if(box.clientWidth<24||p.offsetWidth===0||p.offsetHeight===0)return;
         const scale=detail?Math.min(1,box.clientWidth/p.offsetWidth):box.clientWidth/p.offsetWidth;
         p.style.transform='scale('+scale+')';p.style.position='absolute';p.style.left=((box.clientWidth-p.offsetWidth*scale)/2)+'px';p.style.top='0';
@@ -10512,7 +10542,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
 <script src="historical-bylaws-reader.js?v=20261019-1"></script>
 <script src="governance-export.js?v=20261019-3"></script>
 <script src="governance-certification.js?v=20261019-1"></script>
-<script src="minutes-workflow.js?v=20261209-readership-tooltips"></script>
+<script src="minutes-workflow.js?v=20261209-mobile-metrics"></script>
 <script src="operations-records.js?v=20261122-shared-membership"></script>
 <script src="governance-conduct.js?v=20261024-navigation"></script>
 <script src="funding-dashboard.js?v=20261112-eastern-dates"></script>
