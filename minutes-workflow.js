@@ -717,25 +717,25 @@
         ? anchor.bottom + 7 : Math.max(8, anchor.top - height - 7)) + 'px';
     };
     const definitions = {
-      'Tracked sends': 'How many minutes emails were sent with a link that can record an open.',
-      'Sent with tracking': 'How many minutes emails were sent with a link that can record an open.',
-      'Opened link': 'How many emailed links opened the minutes page. Extra clicks on the same link count once.',
-      'Opened minutes link': 'How many emailed links opened the minutes page. Extra clicks on the same link count once.',
-      'No recorded open': 'Emails sent whose minutes link hasn’t been used. The recipient may still have opened the email.',
-      'No minutes link opened': 'Emails sent whose minutes link hasn’t been used. The recipient may still have opened the email.',
-      'Open rate': 'Of the emails sent with tracking, the share whose minutes link was used. For example, 4 of 54 is about 7%.',
-      'Link open rate': 'Of the emails sent with tracking, the share whose minutes link was used. For example, 4 of 54 is about 7%.',
-      'Opened': 'How many meeting links tied to this email address were used. A forwarded link still counts here.',
-      'Name': 'The member’s name from the roster. A shared email address can appear for more than one person.',
-      'Median time to open': 'The middle wait from email send to first link open. Half the recorded waits were shorter and half were longer.',
-      'Meeting': 'The meeting whose minutes were sent.',
-      'Open status': 'Shows whether the minutes link was used or whether the email was sent. It doesn’t tell you if the email itself was opened.',
-      'Email sent': 'Time the minutes email was sent, shown in Eastern Time.',
-      'First link open (ET)': 'First recorded use of the minutes link, in Eastern Time.',
-      'Time from send to open': 'Elapsed time from sending the email to the first use of its link.',
-      'Opened within': 'Time window starting when the email was sent.',
-      'Recipients': 'Tracked minutes links first opened within this time window.',
-      'Share of tracked sends': 'Percentage of tracked emails whose link was opened within this window.'
+      'Tracked sends': "Number of emails sent with a trackable link to the meeting minutes.",
+      'Sent with tracking': "Number of emails sent with a trackable link to the meeting minutes. This does not mean anyone opened the email.",
+      'Opened link': "Number of emailed minutes links used to open the minutes page. Opening the email alone does not count. Repeat clicks on the same link count once.",
+      'Opened minutes link': "Number of emailed minutes links used to open the minutes page. Opening the email alone does not count. Repeat clicks on the same link count once.",
+      'No recorded open': "Number of tracked emails whose minutes link has not been used. We do not know whether the email itself was opened.",
+      'No minutes link opened': "Number of tracked emails whose minutes link has not been used. We do not know whether the email itself was opened.",
+      'Open rate': "Percentage of tracked emails whose minutes link was used, not the percentage of emails opened.",
+      'Link open rate': "Percentage of tracked emails whose minutes link was used. For example, 10 out of 54 is about 19%. Opening the email alone does not count.",
+      'Opened': "Number of minutes links sent to this email address that were used to view the minutes. A forwarded link can also count.",
+      'Name': "Name listed on the club roster. Members sharing an email address may appear separately.",
+      'Median time to open': "The typical middle waiting time between sending the email and the first use of its minutes link. Half of recorded waits were shorter and half were longer.",
+      'Meeting': "The meeting that the emailed minutes belong to.",
+      'Open status': "Shows whether the minutes link was used. It does not tell us whether someone opened the email itself.",
+      'Email sent': "Date and time the minutes email was sent, in Eastern Time.",
+      'First link open (ET)': "Date and time the emailed minutes link was first used, in Eastern Time.",
+      'Time from send to open': "How long it took from sending the email until its minutes link was first used.",
+      'Opened within': "How soon after the email was sent its minutes link was first used. Each longer time period includes the shorter periods.",
+      'Recipients': "Number of tracked emailed minutes links first used within the stated time period. This is not a count of email opens.",
+      'Share of tracked sends': "Percentage of all tracked emails whose minutes link was used within the stated time period."
     };
     headings.forEach(text => {
       const cell = element('th', text);
