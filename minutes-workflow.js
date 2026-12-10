@@ -802,7 +802,7 @@
   const sentWithTracking = rows => rows.filter(row => row.deliveryState === 'sent' && row.sentAt);
   const rate = (part, total) => total ? Math.round(100 * part / total) + '%' : '—';
   const openDate = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'long'
+    timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short'
   });
   const shownTime = value => value ? openDate.format(new Date(value)) : '—';
 
@@ -834,15 +834,11 @@
 
   function durationLabel(milliseconds) {
     if (milliseconds == null) return '—';
-    let seconds = Math.floor(milliseconds / 1000);
-    const units = [['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]];
-    const parts = [];
-    for (const [unit, size] of units) {
-      const whole = Math.floor(seconds / size);
-      if (whole) parts.push(whole + ' ' + unit + (whole === 1 ? '' : 's'));
-      seconds %= size;
-    }
-    return parts.join(', ') || 'Less than 1 second';
+    const seconds = Math.floor(milliseconds / 1000);
+    const hours = Math.floor(seconds / 3600);
+    const minutes = String(Math.floor(seconds / 60) % 60).padStart(2, '0');
+    const remainder = String(seconds % 60).padStart(2, '0');
+    return hours + ':' + minutes + ':' + remainder;
   }
 
   function openingSpread(rows) {
@@ -947,10 +943,16 @@
 
   function metricPanel(title, definition) {
     const box = panel(title);
-    const help = element('details', '', 'minutes-chart-help');
-    help.append(element('summary', 'ⓘ Metric definition'), element('p', definition));
-    help.title = definition;
-    box.append(help);
+    const description = element('p', definition, 'minutes-chart-definition');
+    description.hidden = true;
+    const control = button(title, () => {
+      description.hidden = !description.hidden;
+      control.setAttribute('aria-expanded', String(!description.hidden));
+    });
+    control.className = 'minutes-chart-label';
+    control.setAttribute('aria-expanded', 'false');
+    box.firstElementChild.replaceChildren(control);
+    box.append(description);
     return box;
   }
 
@@ -1023,7 +1025,7 @@
     for (const [label, value, definition] of metrics) {
       const card = metricPanel(label, definition);
       card.classList.add('minutes-kpi');
-      card.insertBefore(element('strong', String(value)), card.lastChild);
+      card.insertBefore(element('strong', String(value === 'Not tracked' ? '—' : value), 'minutes-kpi-value'), card.lastChild);
       cards.append(card);
     }
     const months = new Map();
@@ -1206,16 +1208,20 @@
       const chartNodes = [...charts.children];
       overviewCharts.append(chartNodes[0],chartNodes[1]);
       const [, yearCharts] = dashboardCharts(yearly, people);
-      historicalCharts.append(...[0, 3, 4].map(index => yearCharts.children[index].cloneNode(true)));
+      historicalCharts.append(...[0, 3, 4].map(index => yearCharts.children[index]));
       detailedCharts.append(...chartNodes.slice(2));
       const drilldowns = new Map([[8, 4], [6, 5], [5, 6]]);
       for (const [cardIndex, tabIndex] of drilldowns) {
         const card = cards.children[cardIndex];
         const value = card.querySelector('strong');
-        value.replaceWith(button(value.textContent + ' · View members', () => {
+        const link = button(value.textContent, () => {
           activate(tabIndex);
           controls[tabIndex].focus();
-        }));
+        });
+        link.className = 'minutes-kpi-value minutes-kpi-link';
+        link.setAttribute('aria-label', tabNames[tabIndex] + ', ' + value.textContent + '. View members');
+        link.title = 'View members';
+        value.replaceWith(link);
       }
       if (!tracked.length) panes[0].append(element('p', 'No tracked email distributions for this selection.', 'minutes-engagement-note'));
       panes[0].append(cards, overviewCharts);
