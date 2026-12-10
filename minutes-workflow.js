@@ -4,6 +4,14 @@
   let dialog;
   let state;
   let openRequest = 0;
+  const legacy = new URLSearchParams(location.search);
+  const legacyId = legacy.get('minutes');
+  const legacyToken = legacy.get('via');
+  const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+  if (uuid.test(legacyId || '') && uuid.test(legacyToken || '')) {
+    location.replace('minutes-read.html#' + legacyId + '.' + legacyToken);
+    return;
+  }
   const reader = document.body.hasAttribute('data-minutes-reader');
   const readerLink = reader && /^#([a-f0-9-]{36})\.([a-f0-9-]{36})$/.exec(location.hash);
   const guest = document.body.hasAttribute('data-minutes-guest');
