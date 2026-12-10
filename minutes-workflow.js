@@ -727,7 +727,7 @@
       'Link open rate': "Percentage of tracked emails whose minutes link was used. For example, 10 out of 54 is about 19%. Opening the email alone does not count.",
       'Opened': "Number of minutes links sent to this email address that were used to view the minutes. A forwarded link can also count.",
       'Name': "Name listed on the club roster. Members sharing an email address may appear separately.",
-      'Scroll depth': 'Furthest part of the document visible on screen. 100% means the bottom came into view. A short document can reach 100% without scrolling.',
+      'How far down people got': 'How far down the minutes page the screen reached, on average. Near 100% means the screen got to the end or close to it.',
       'PDF downloads': 'PDF requests made with this tracked email link.',
       'Repeat visits': 'Recorded sessions after the first recorded session for a tracked minutes link.',
       'Median time to open': "The typical middle waiting time between sending the email and the first use of its minutes link. Half of recorded waits were shorter and half were longer.",
@@ -925,7 +925,7 @@
       known.length ? Math.round(known.reduce((n,r)=>n+r.scrollDepth,0)/known.length)+'%' : 'Not tracked',
       pdf.length ? pdf.reduce((n,r)=>n+r.pdfDownloads,0) : 'Not tracked'];
   }
-  const viewingHeaders = ['Average viewing time','Last viewed','Repeat visits','Scroll depth','PDF downloads'];
+  const viewingHeaders = ['Average viewing time','Last viewed','Repeat visits','How far down people got','PDF downloads'];
   const engagementGroups = ['Consistently', 'Frequently', 'Occasionally', 'Rarely', 'Never', 'Insufficient history'];
   const engagementColors = ['#367bfb', '#12a490', '#a070ee', '#e88c34', '#e45968', '#8593aa'];
   const mean = values => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
@@ -1011,20 +1011,24 @@
     const cards = element('div', '', 'minutes-kpi-grid');
     const values = viewingValues(rows);
     const metrics = [
-      ['Tracked sends', rows.length, 'Emails sent with an individual minutes link.'],
-      ['Opened minutes link', opened.length, 'Tracked links with a recorded first visit.'],
-      ['Link open rate', rate(opened.length, rows.length), 'Recorded first visits divided by tracked sends.'],
-      ['Median time to open', durationLabel(openingSpread(rows).median), 'Middle elapsed time from email send to first link visit.'],
-      [viewingHeaders[0], values[0], 'Estimated time per recorded visit while the page is visible and recently active.'],
-      [viewingHeaders[1], values[1], 'Latest recorded viewing activity in Eastern Time.'],
-      [viewingHeaders[2], values[2], 'Recorded sessions beyond the first recorded session for each link.'],
-      [viewingHeaders[3], values[3], 'The furthest part of the document visible on screen, averaged across measured links. 100% means the bottom came into view. A short document can reach 100% without scrolling.'],
-      [viewingHeaders[4], values[4], 'Recorded PDF requests made through the tracked link.']
+      ['Emails sent', rows.length, 'Emails we sent with a tracked link to the minutes.'],
+      ['Links opened', opened.length, 'How many of those links were opened at least once.'],
+      ['Link open rate', rate(opened.length, rows.length), 'The percent of sent links that were opened.'],
+      ['Typical wait to open', durationLabel(openingSpread(rows).median), 'Time from sending to opening. Half the waits were shorter and half were longer.'],
+      ['Average time on page', values[0], 'About how long the minutes page was open and in use per visit.'],
+      ['Last viewed', values[1], 'The most recent visit we recorded, in Eastern Time.'],
+      ['Repeat visits', values[2], 'How many visits came after the first visit to each link.'],
+      [viewingHeaders[3], values[3], 'How far down the minutes page the screen reached, on average.'],
+      ['PDF downloads', values[4], 'How many times people clicked to download the PDF.'],
+      ['Links still unopened', rows.length - opened.length, 'How many sent links have no recorded visit yet.']
     ];
     for (const [label, value, definition] of metrics) {
-      const card = metricPanel(label, definition);
+      const card = panel(label);
       card.classList.add('minutes-kpi');
-      card.insertBefore(element('strong', String(value === 'Not tracked' ? '—' : value), 'minutes-kpi-value'), card.lastChild);
+      card.append(
+        element('strong', String(value === 'Not tracked' ? '—' : value), 'minutes-kpi-value'),
+        element('p', definition, 'minutes-kpi-definition')
+      );
       cards.append(card);
     }
     return cards;
@@ -1154,7 +1158,7 @@
           const measured = monthRows.filter(row => row.visits > 0 && Number.isFinite(row.viewingSeconds));
           return {value: measured.length ? measured.reduce((sum, row) => sum + row.viewingSeconds, 0) / measured.reduce((sum, row) => sum + row.visits, 0) : null};
         }), value => durationLabel(value * 1000), undefined, timeChange),
-      monthlyLine('Average scroll depth', 'Average of the furthest part of the document visible on tracked links. 100% means the bottom came into view.',
+      monthlyLine('How far down people got', 'How far down the minutes page the screen reached, on average. Near 100% means the screen got to the end or close to it.',
         points(monthRows => ({value: mean(monthRows.map(row => row.scrollDepth).filter(Number.isFinite))})), percent, 100, shareChange)
     ];
   }
