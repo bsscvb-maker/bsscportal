@@ -1202,7 +1202,6 @@
         return;
       }
       if (readership) {
-        state = await request('list');
         await drawEngagementOverview();
         return;
       }
