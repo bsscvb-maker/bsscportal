@@ -158,7 +158,7 @@
     const body = screen('Meeting minutes', 'Review drafts and read published minutes.');
     if (actor.president) {
       const listActions = actions(button('Upload draft', run(drawCreate), true));
-      if (state.engagement) listActions.append(button('Minutes readership', run(drawEngagementOverview)));
+      if (state.engagement) listActions.append(button('Minutes Engagement Dashboard', run(drawEngagementOverview)));
       if (state.secretarySender) listActions.append(button('Secretary mailbox', run(() => drawSecretaryMailbox(showList))));
       body.append(listActions);
       if (state.testMode) body.append(element('p', 'Test mode · secretary email goes to Purchasing and distribution goes to Grants.'));
@@ -915,9 +915,36 @@
     if (rows.length) body.append(openingTimeline(rows, false));
   }
 
+  function cumulativeEngagement(all, people, selected) {
+    const box = panel('Cumulative membership engagement');
+    const tracked = sentWithTracking(all);
+    const delays = tracked.map(openingDelay).filter(v => v != null);
+    const fastest = tracked.filter(r => openingDelay(r) != null).sort((a,b)=>openingDelay(a)-openingDelay(b))[0];
+    box.append(engagementTable(['Average response time','Fastest response','Fastest recipient'], [[durationLabel(delays.length ? delays.reduce((a,b)=>a+b,0)/delays.length : null),durationLabel(fastest ? openingDelay(fastest) : null),fastest ? (fastest.name || fastest.email) : '—']]));
+    const groups = {'Insufficient history':[], 'Always opens':[], 'Frequently opens':[], 'Sometimes opens':[], 'Rarely opens':[], 'Never opened':[]};
+    for (const p of people.values()) {
+      const completed = p.history.filter(r => Date.now()-Date.parse(r.sentAt)>=14*86400000);
+      const ratio = completed.length ? completed.filter(r=>openingDelay(r)!=null && openingDelay(r)<=14*86400000).length/completed.length : 0;
+      const key = completed.length<2?'Insufficient history':ratio===1?'Always opens':ratio>=.75?'Frequently opens':ratio>=.25?'Sometimes opens':ratio>0?'Rarely opens':'Never opened';
+      groups[key].push(p.row.name || p.row.email);
+    }
+    box.append(element('p','Categories use completed two-week reporting periods only, with at least two tracked distributions. Link visits do not prove reading.'));
+    for (const [label,names] of Object.entries(groups)) {
+      const detail=element('details');detail.append(element('summary',label+' · '+names.length),element('p',names.sort().join(', ') || 'None'));box.append(detail);
+    }
+    const months = new Map();
+    for (const row of tracked) {
+      const date = new Date(row.sentAt);if(!Number.isFinite(date.getTime()))continue;
+      const key=date.toISOString().slice(0,7);const m=months.get(key)||[0,0];m[0]++;m[1]+=Number(Boolean(row.firstOpenedAt));months.set(key,m);
+    }
+    box.append(element('h3','Monthly readership trends'),engagementTable(['Month','Tracked sends','Opened minutes link','Link open rate'],[...months].sort().map(([month,m])=>[month,m[0],m[1],rate(m[1],m[0])])));
+    box.append(element('h3','Additional viewing metrics'),engagementTable(['Metric','Availability'],['Average viewing time','Last viewed','Repeat visits','Scroll depth','PDF downloads'].map(label=>[label,'Not yet tracked — requires backend update'])));
+    return box;
+  }
+
   async function drawEngagementOverview() {
     const {meetings, roster = []} = await request('engagementOverview');
-    const body = screen('Minutes readership', 'Across published meeting minutes');
+    const body = screen('Minutes Engagement Dashboard', 'Across published meeting minutes · cumulative history');
     const type = select({'': 'All meeting types', ...types});
     const filter = input('search', 100);
     const results = element('div');
@@ -936,7 +963,7 @@
       const rosterRows = addRosterRows(roster, [...people.values()].map(person => person.row));
       const personRows = rosterRows.filter(row => ((row.name || '') + ' ' + row.email).toLowerCase().includes(search))
         .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
-      results.replaceChildren(engagementSummary(all));
+      results.replaceChildren(engagementSummary(all), cumulativeEngagement(all, people, selected));
       if (!people.size) results.append(element('p', 'Club-wide metrics appear after a tracked distribution. Test emails and older untracked sends are excluded.'));
       if (personRows.length) {
         results.append(element('h3', 'By roster member'), engagementTable(['Name', 'Tracked sends', 'Opened', 'Open rate', 'Median time to open'],
@@ -1287,7 +1314,7 @@
     const token = accessToken;
     const addReadership = () => {
       if (navigation.isConnected && accessToken === token) {
-        navigation.append(button('Minutes readership', () => open(undefined, undefined, true)));
+        navigation.append(button('Minutes Engagement Dashboard', () => open(undefined, undefined, true)));
       }
     };
     if (readershipPermission?.token === token && readershipPermission.allowed) addReadership();
