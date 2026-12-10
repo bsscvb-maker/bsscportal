@@ -158,7 +158,7 @@
     const body = screen('Meeting minutes', 'Review drafts and read published minutes.');
     if (actor.president) {
       const listActions = actions(button('Upload draft', run(drawCreate), true));
-      if (state.engagement) listActions.append(button('Minutes Readership', goToEngagement));
+      if (state.engagement) listActions.append(button('Stats', goToEngagement));
       if (state.secretarySender) listActions.append(button('Secretary mailbox', run(() => drawSecretaryMailbox(showList))));
       body.append(listActions);
       if (state.testMode) body.append(element('p', 'Test mode · secretary email goes to Purchasing and distribution goes to Grants.'));
@@ -1090,7 +1090,7 @@
     nav.setAttribute('aria-label', 'Minutes navigation');
     nav.append(back);
     const hero = element('section', '', 'records-hero');
-    const heading = element('h2', 'Minutes Readership');
+    const heading = element('h2', 'Minutes Stats');
     heading.tabIndex = -1;
     hero.append(heading);
     const page = element('section', '', 'minutes-executive');
@@ -1594,7 +1594,7 @@
     const token = accessToken;
     const addReadership = () => {
       if (navigation.isConnected && accessToken === token) {
-        const dashboard = button('Minutes Readership', goToEngagement);
+        const dashboard = button('Stats', goToEngagement);
         navigation.append(dashboard);
       }
     };
