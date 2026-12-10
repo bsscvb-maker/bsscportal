@@ -57,6 +57,17 @@ vm.runInNewContext(code + `
     const recipients = minutesRecipients_(record, roster).map(person => person.email);
     assert.equal(recipients.includes('shared@example.com'), type === 'general');
     assert.equal(recipients.includes('jeff@example.com'), false);
+    const domain = '@boneshakerssocialclub.com';
+    for (const mailbox of ['president', 'vicepresident', 'secretary', 'treasurer', 'bsscvb']) {
+      assert(recipients.includes(mailbox + domain));
+    }
+    for (const mailbox of ['purchasing', 'tailgunner', 'director-ben', 'roadcaptain', 'sgtatarms']) {
+      assert.equal(recipients.includes(mailbox + domain), type === 'general');
+      assert.equal(minutesRecipients_({...record, audience:'board'}, roster).some(person => person.email === mailbox + domain), false);
+    }
+    const duplicate = {name:'Existing office', email:'president' + domain};
+    const withDuplicate = {...roster, members:[...roster.members, duplicate], board:[...roster.board, duplicate]};
+    assert.equal(minutesRecipients_(record, withDuplicate).filter(person => person.email === duplicate.email).length, 1);
     assert.equal(recipients.filter(email => email === 'shared@example.com').length, type === 'general' ? 1 : 0);
   }
 

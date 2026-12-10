@@ -1006,9 +1006,8 @@
     return box;
   }
 
-  function dashboardCharts(rows, people) {
+  function dashboardCards(rows) {
     const opened = rows.filter(row => row.firstOpenedAt);
-    const delays = rows.map(openingDelay).filter(value => value !== null);
     const cards = element('div', '', 'minutes-kpi-grid');
     const values = viewingValues(rows);
     const metrics = [
@@ -1028,35 +1027,136 @@
       card.insertBefore(element('strong', String(value === 'Not tracked' ? '—' : value), 'minutes-kpi-value'), card.lastChild);
       cards.append(card);
     }
+    return cards;
+  }
+
+  const trendMonth = new Intl.DateTimeFormat('en-US', {month: 'short', year: 'numeric', timeZone: 'UTC'});
+  const percent = value => Math.round(value) + '%';
+
+  function chartShape(tag, attributes, label) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    if (label) node.textContent = label;
+    return node;
+  }
+
+  function monthlyLine(title, definition, series, format, scale, formatChange) {
+    const box = metricPanel(title, definition);
+    box.classList.add('minutes-trend-chart');
+    const points = series.filter(point => Number.isFinite(point.value));
+    if (!points.length) {
+      box.append(element('p', 'No measurements match these filters.'));
+      return box;
+    }
+    const latest = points.at(-1);
+    const previous = points.at(-2);
+    const caption = element('div', '', 'minutes-trend-caption');
+    const headline = element('strong', format(latest.value));
+    const context = element('span', latest.label + (previous ? ' · latest tracked month' : ' · baseline'));
+    caption.append(headline, context);
+    if (previous) {
+      const change = formatChange(latest.value - previous.value);
+      const direction = change === '0' ? 'Steady' : change.startsWith('+') ? '↑ Up ' + change.slice(1) : '↓ Down ' + change.slice(1);
+      const badge = element('span', direction + ' vs ' + previous.label, 'minutes-trend-change');
+      badge.dataset.direction = change === '0' ? 'steady' : change.startsWith('+') ? 'up' : 'down';
+      caption.append(badge);
+    }
+    box.append(caption);
+
+    const width = 544, left = 68, right = 515, top = 12, bottom = 140;
+    const max = scale ?? Math.max(60, Math.ceil(Math.max(...points.map(point => point.value)) / 60) * 60);
+    const firstMonth = series[0].month, lastMonth = series.at(-1).month;
+    const x = month => lastMonth === firstMonth ? (left + right) / 2 : left + (right - left) * (month - firstMonth) / (lastMonth - firstMonth);
+    const y = value => bottom - (bottom - top) * value / max;
+    const svg = chartShape('svg', {viewBox: '0 0 ' + width + ' 174', role: 'img', 'aria-label':
+      title + '. ' + points.map(point => point.label + ' ' + format(point.value)).join(', ')});
+    for (let index = 0; index <= 4; index++) {
+      const value = max * index / 4;
+      const axisY = y(value);
+      svg.append(chartShape('line', {x1: left, x2: right, y1: axisY, y2: axisY, class: 'minutes-trend-gridline'}),
+        chartShape('text', {x: left - 8, y: axisY + 4, 'text-anchor': 'end'}, format(value)));
+    }
+    const step = Math.max(1, Math.ceil(series.length / 6));
+    series.forEach((point, index) => {
+      if (index === series.length - 1 || (index % step === 0 && series.length - 1 - index >= step)) {
+        svg.append(chartShape('text', {x: x(point.month), y: 161, 'text-anchor': 'middle'}, point.label));
+      }
+    });
+    const coordinates = points.map(point => [x(point.month), y(point.value)]);
+    if (coordinates.length > 1) {
+      const line = coordinates.map(pair => pair.join(',')).join(' ');
+      svg.append(chartShape('polygon', {points: x(points[0].month) + ',' + bottom + ' ' + line + ' ' + x(latest.month) + ',' + bottom, class: 'minutes-trend-area'}),
+        chartShape('polyline', {points: line, class: 'minutes-trend-line'}));
+    }
+    for (const [index, point] of points.entries()) {
+      const [cx, cy] = coordinates[index];
+      const mark = chartShape('circle', {cx, cy, r: point === latest ? 5.5 : 4, class: 'minutes-trend-point'});
+      mark.append(chartShape('title', {}, point.label + ' · ' + format(point.value) + (point.detail ? ' · ' + point.detail : '')));
+      svg.append(mark);
+    }
+    box.append(svg);
+    return box;
+  }
+
+  function openBreakdown(rows) {
+    const box = metricPanel('Minutes link opens', 'The open rate is the share of tracked links opened at least once. It measures recorded link opens.');
+    box.classList.add('minutes-open-breakdown');
+    const opened = rows.filter(row => row.firstOpenedAt).length;
+    const layout = element('div', '', 'minutes-open-layout');
+    const pie = element('div', '', 'minutes-open-pie');
+    pie.setAttribute('aria-hidden', 'true');
+    pie.style.setProperty('--minutes-open-share', (rows.length ? 100 * opened / rows.length : 0) + '%');
+    pie.append(element('strong', rate(opened, rows.length)));
+    const totals = element('dl', '', 'minutes-open-key');
+    for (const [label, value] of [['Opened link', opened], ['No recorded open', rows.length - opened], ['Tracked sends', rows.length]]) {
+      totals.append(element('dt', label), element('dd', String(value)));
+    }
+    layout.append(pie, totals);
+    box.append(layout);
+    return box;
+  }
+
+  function responseChart(rows) {
+    const delays = rows.map(openingDelay).filter(value => value !== null);
+    const limits = [20 * 60000, 86400000, 2 * 86400000, 14 * 86400000, Infinity];
+    const labels = ['20 min or less', '20 min to 1 day', '1–2 days', '2–14 days', 'Over 14 days'];
+    return barChart('Response times', 'Elapsed time from sending the email to the first recorded visit.',
+      delays.length ? limits.map((limit, index) => ({
+        label: labels[index], value: delays.filter(value => value <= limit && (index === 0 || value > limits[index - 1])).length
+      })) : [], String);
+  }
+
+  function monthlyCharts(rows) {
     const months = new Map();
     for (const row of rows) {
       if (!months.has(row.month)) months.set(row.month, []);
       months.get(row.month).push(row);
     }
     const monthly = [...months].sort(([a], [b]) => a.localeCompare(b));
-    const points = getValue => monthly.map(([label, monthRows]) => ({label, ...getValue(monthRows)}));
-    const charts = element('div', '', 'minutes-chart-grid');
-    const percent = value => Math.round(value) + '%';
-    const limits = [20 * 60000, 86400000, 2 * 86400000, 14 * 86400000, Infinity];
-    const response = ['20 min or less', '20 min to 1 day', '1–2 days', '2–14 days', 'Over 14 days'];
-    charts.append(
-      barChart('Monthly readership trends', 'First link opens divided by tracked sends, grouped by meeting month.',
+    const points = getValue => monthly.map(([key, monthRows]) => {
+      const [year, month] = key.split('-').map(Number);
+      return {month: year * 12 + month, label: trendMonth.format(new Date(Date.UTC(year, month - 1))), ...getValue(monthRows)};
+    });
+    const sign = value => value > 0 ? '+' : value < 0 ? '−' : '';
+    const shareChange = value => {
+      const rounded = Math.round(Math.abs(value) * 10) / 10;
+      return rounded ? sign(value) + rounded + ' pp' : '0';
+    };
+    const timeChange = value => Math.round(Math.abs(value)) ? sign(value) + durationLabel(Math.round(Math.abs(value)) * 1000) : '0';
+    return [
+      monthlyLine('Monthly link open rate', 'Recorded first opens divided by tracked sends, grouped by meeting month. Changes are compared with the previous tracked month.',
         points(monthRows => {
           const count = monthRows.filter(row => row.firstOpenedAt).length;
-          return {value: 100 * count / monthRows.length, detail: count + '/' + monthRows.length + ' · ' + rate(count, monthRows.length)};
-        }), percent, 100),
-      engagementDoughnut(people),
-      barChart('Response times', 'Elapsed time between sending the email and the first recorded visit. Each open appears in one range.',
-        delays.length ? limits.map((limit, index) => ({label: response[index], value: delays.filter(value => value <= limit && (index === 0 || value > limits[index - 1])).length})) : [], String),
-      barChart('Average viewing duration', 'Estimated active viewing time per recorded session, grouped by meeting month.',
+          return {value: 100 * count / monthRows.length, detail: count + ' of ' + monthRows.length + ' tracked links'};
+        }), percent, 100, shareChange),
+      monthlyLine('Average viewing duration', 'Estimated active viewing time per measured visit, grouped by meeting month.',
         points(monthRows => {
-          const known = monthRows.filter(row => row.visits > 0);
-          return {value: known.length ? known.reduce((sum, row) => sum + row.viewingSeconds, 0) / known.reduce((sum, row) => sum + row.visits, 0) : null};
-        }), value => durationLabel(value * 1000)),
-      barChart('Average scroll depth', 'How far down the document came into view, averaged across measured links by meeting month. 100% means the bottom was visible, including documents that fit on screen.',
-        points(monthRows => ({value: mean(monthRows.map(row => row.scrollDepth).filter(Number.isFinite))})), percent, 100)
-    );
-    return [cards, charts];
+          const measured = monthRows.filter(row => row.visits > 0 && Number.isFinite(row.viewingSeconds));
+          return {value: measured.length ? measured.reduce((sum, row) => sum + row.viewingSeconds, 0) / measured.reduce((sum, row) => sum + row.visits, 0) : null};
+        }), value => durationLabel(value * 1000), undefined, timeChange),
+      monthlyLine('Average scroll depth', 'Average of the furthest part of the document visible on tracked links. 100% means the bottom came into view.',
+        points(monthRows => ({value: mean(monthRows.map(row => row.scrollDepth).filter(Number.isFinite))})), percent, 100, shareChange)
+    ];
   }
 
   function goToEngagement() {
@@ -1098,6 +1198,7 @@
     const type = select({'': 'All meeting types', ...Object.fromEntries(Object.entries(meetingCollections).map(
       ([key, collection]) => [key, collection.label]
     ))});
+    type.classList.add('minutes-meeting-type-filter');
     type.value = 'general';
     const applyTheme = () => {
       const theme = meetingCollections[type.value];
@@ -1188,11 +1289,14 @@
         }
       }
       for (const person of people.values()) person.category = engagementCategory(person.history);
-      const [cards, charts] = dashboardCharts(tracked, people);
+      const cards = dashboardCards(tracked);
+      const [openTrend, durationTrend, scrollTrend] = monthlyCharts(yearly);
       const overview = element('section', '', 'minutes-stats-section');
       overview.append(element('h3', 'Overview'));
       if (!tracked.length) overview.append(element('p', 'No tracked email distributions for this selection.', 'minutes-engagement-note'));
-      overview.append(cards);
+      const leadCharts = element('div', '', 'minutes-chart-grid minutes-lead-charts');
+      leadCharts.append(openBreakdown(tracked), openTrend);
+      overview.append(leadCharts, cards);
 
       const activity = element('section', '', 'minutes-stats-section');
       activity.append(element('h3', 'Member activity'));
@@ -1219,7 +1323,6 @@
 
       const byMember = element('section', '', 'minutes-stats-section');
       byMember.append(element('h3', 'Stats by member'));
-      const [, yearCharts] = dashboardCharts(yearly, people);
       const historical = element('section', '', 'minutes-stats-section');
       const trackedMonths = new Set(yearly.map(row => row.month)).size;
       historical.append(element('h3', 'Historical trends'));
@@ -1228,13 +1331,12 @@
         'Includes all tracked months for the selected year, meeting type, and member.';
       historical.append(element('p', trendNote, 'minutes-engagement-note'));
       const historicalCharts = element('div', '', 'minutes-chart-grid');
-      historicalCharts.append(...[0, 3, 4].map(index => yearCharts.children[index]));
+      historicalCharts.append(durationTrend, scrollTrend);
       historical.append(historicalCharts);
       const readership = element('section', '', 'minutes-stats-section');
       readership.append(element('h3', 'Readership and response times'));
       const readershipCharts = element('div', '', 'minutes-chart-grid');
-      const chartNodes = [...charts.children];
-      readershipCharts.append(chartNodes[1], chartNodes[2]);
+      readershipCharts.append(responseChart(tracked), engagementDoughnut(people));
       readership.append(readershipCharts);
       const details = [...people.values()].sort((a, b) => (a.row.name || a.row.email).localeCompare(b.row.name || b.row.email));
       if (details.length) {
@@ -1254,7 +1356,7 @@
             return [meeting.title, sends.length, rate(sends.filter(row => row.firstOpenedAt).length, sends.length)];
           })));
       }
-      results.replaceChildren(overview, activity, byMember, readership, historical);
+      results.replaceChildren(overview, historical, readership, activity, byMember);
       for (const table of results.querySelectorAll('.minutes-engagement-table')) {
         table.tabIndex = 0;
         table.setAttribute('role', 'region');

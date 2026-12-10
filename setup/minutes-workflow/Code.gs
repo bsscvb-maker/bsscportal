@@ -9,6 +9,20 @@ const MINUTES = {
   testSecretary: 'purchasing@boneshakerssocialclub.com',
   testDistribution: 'bsscgrants@boneshakersocialclub.com',
   sections: {general: 'General', board: 'Board', emergency: 'Emergency'},
+  boardDistribution: {
+    president: 'President',
+    vicepresident: 'Vice President',
+    secretary: 'Secretary',
+    treasurer: 'Treasurer',
+    bsscvb: 'Web Administrator (BSSCVB)'
+  },
+  generalDistribution: {
+    purchasing: 'Purchasing',
+    tailgunner: 'Tail Gunner',
+    'director-ben': 'Director Ben',
+    roadcaptain: 'Road Captain',
+    sgtatarms: 'Sergeant at Arms'
+  },
   files: {'pdf':'application/pdf', 'docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'txt':'text/plain'}
 };
 
@@ -21,7 +35,7 @@ function setupMinutesWorkflow() {
 }
 
 function doGet() {
-  return minutesOutput_({service: 'bssc-minutes', version: 11});
+  return minutesOutput_({service: 'bssc-minutes', version: 12});
 }
 
 function doPost(event) {
@@ -683,8 +697,13 @@ function minutesRetry_(record, file, actor, roster) {
 function minutesRecipients_(record, roster) {
   if (record.testRun) return [{name: 'Roster distribution test inbox', email: MINUTES.testDistribution}];
   if (MINUTES.testMode) return [];
-  const directory = (record.type === 'general' && record.audience === 'members' ? roster.members : minutesBoardDirectory_(roster)).filter(member => member.email);
-  return [...new Map(directory.map(member => [member.email, member])).values()]
+  const general = record.type === 'general' && record.audience === 'members';
+  const directory = general ? roster.members : minutesBoardDirectory_(roster);
+  const offices = general ? {...MINUTES.boardDistribution, ...MINUTES.generalDistribution} : MINUTES.boardDistribution;
+  const roleRecipients = Object.entries(offices).map(([mailbox, name]) => ({
+    name, email: mailbox + '@boneshakerssocialclub.com'
+  }));
+  return [...new Map([...roleRecipients, ...directory.filter(member => member.email)].map(member => [member.email, member])).values()]
     .sort((a,b) => a.email.localeCompare(b.email));
 }
 
