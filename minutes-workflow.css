@@ -116,7 +116,7 @@ body[data-minutes-guest]{background:#111113}
   .minutes-engagement-table td:last-child{border-bottom:0}
 }
 
-.minutes-metric-label::after{content:'?';display:inline-grid;place-items:center;margin-left:6px;width:17px;height:17px;border:1px solid #e5ad39;border-radius:3px;background:#fff1b8;color:#29200f;font:800 12px/1 Arial,sans-serif;text-decoration:none;vertical-align:middle}
+
 .minutes-metric-tooltip,.minutes-metric-help{box-sizing:border-box;background:#fff6cf;color:#241b10;border:2px solid #3a2b17;border-radius:5px;box-shadow:3px 3px 0 #ba8230;padding:10px 13px;font:600 14px/1.45 system-ui,sans-serif;text-align:left}
 .minutes-metric-tooltip{position:fixed;inset:auto;margin:0;width:max-content;max-width:min(310px,calc(100vw - 24px));pointer-events:none}
 .minutes-metric-tooltip:not(:popover-open){display:none}
