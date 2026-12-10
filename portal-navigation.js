@@ -150,7 +150,7 @@
     const control=event.target.closest('button,a,summary,[role=button],[data-open],[data-module]');
     if(!control||!control.closest('#detail,#dashboard,#sidebar,.mobile-app-nav,.mobile-more-sheet,#portalSearchResults'))return;
     // Old in-page back controls use the same single-step history as the header.
-    if(isLocalBack(control)&&!control.closest('dialog')){event.preventDefault();event.stopImmediatePropagation();move(-1);return;}
+    if(past.length&&isLocalBack(control)&&!control.closest('dialog')){event.preventDefault();event.stopImmediatePropagation();move(-1);return;}
     if(candidate(control))beforeNavigation();else{commit();pending=null;}
     clearTimeout(timer);timer=setTimeout(commit,50);
   },true);
@@ -171,3 +171,276 @@
 })();
 
 ;
+
+
+/* Bookmarkable portal views. Restore only navigation, using the signed-in loaders. */
+(() => {
+  const names = {
+    home:'home', bikenights:'bike-nights', bft:'bikes-for-tykes', records:'club-records',
+    volunteers:'events-and-volunteers', finance:'finance', marketplace:'marketplace',
+    membership:'membership', shipments:'shipments', sponsorsnew:'sponsorships',
+    storage:'storage-inventory', tracker:'task-tracker', websiteAnalytics:'website-analytics',
+    admin:'administration'
+  };
+  const tabs = {finance:'finance', bft:'bft', bikenights:'bike', marketplace:'market'};
+  const tabNames = {
+    transactions2026:'transactions-2026', transactions2025:'transactions-2025',
+    transactionlist:'transaction-list', budget2027:'budget-2027', eventbudgets:'event-budgets',
+    lineitem:'line-item-budget', bft:'bikes-for-tykes', raw:'raw-data'
+  };
+  const slug = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  const find = (values, segment, format = slug) => values.find(value => format(value) === segment);
+  const keyFor = name => Object.keys(names).find(key => names[key] === name);
+  const trackerFrame = document.getElementById('taskTrackerFrame');
+  const sponsorViews = {dashboard:'dashboard',donors:'all-donors',ask:'ask-again'};
+  const aliases = key => key === 'sponsors' ? 'sponsorsnew' : key;
+  const gate = document.getElementById('authGate');
+  const active = () => gate.classList.contains('hidden') && Boolean(accessToken);
+  const show = () => document.getElementById('dashboard').classList.contains('hidden') ? aliases(moduleLoadingKey) : 'home';
+  const workspace = key => document.getElementById(key+'Workspace');
+  const tabSlug = value => tabNames[value] || slug(value);
+  const minutesName = type => ({board:'board-meetings',general:'general-meetings',bft:'bikes-for-tykes-meetings',jr:'honoring-jr-meetings'})[type];
+  const recordCollections = {
+    'archive':'Archive', 'bylaws':'Bylaws', 'forms-and-tools':'Forms and Tools',
+    'code-of-conduct':'Code of conduct', 'operating-policies':'Policies & appendices'
+  };
+  let applying = false, timer, lastRoute = null, recordsPage = '', recordsChild = '';
+
+  function parts() {
+    const key = show(), path = [names[key] || names.home];
+    if (tabs[key]) {
+      const selected = document.querySelector('[data-'+tabs[key]+'-tab].active');
+      const tab = selected?.getAttribute('data-'+tabs[key]+'-tab');
+      if (tab) path.push(tabSlug(tab));
+    } else if (key === 'membership') {
+      if (currentMembershipSheet) path.push(slug(currentMembershipSheet));
+      if (/^(19|20)\d{2}$/.test(membershipYear)) path.push(membershipYear);
+      if (currentMembershipSheet === 'Membership Attendance' && membershipAttendanceView) path.push(membershipAttendanceView);
+    } else if (key === 'records') {
+      if (clubFramework.records.active === 'Meeting Minutes') {
+        path.push('meeting-minutes');
+        if (minutesName(minutesView.type)) path.push(minutesName(minutesView.type));
+        if (minutesView.year && minutesView.type) path.push(minutesView.year);
+        if (minutesView.selected && minutesView.type) path.push(encodeURIComponent(minutesView.selected));
+      } else if (recordsCategory) {
+        path.push(Object.keys(recordCollections).find(key => recordCollections[key] === recordsCategory) || slug(recordsCategory));
+      } else if (!recordsDashboard) {
+        path.push(clubFramework.records.active === 'Club Records' ? 'document-library' : slug(clubFramework.records.active));
+      } else if (recordsPage && !workspace('records')?.querySelector('[data-record-collection]')) {
+        path.push(recordsPage);
+        if (recordsPage === 'forms-and-tools' && recordsChild && workspace('records').querySelector('[data-ft-back]')) path.push(recordsChild);
+        if (recordsPage === 'archive' && recordsChild && !workspace('records').querySelector('[data-archive-bylaws]')) path.push(recordsChild);
+      }
+    } else if (key === 'volunteers') {
+      const hub = window.portalViewAdapters?.eventCenter?.capture();
+      if (hub?.hubPage === 'events' && hub.hubYear) {
+        path.push(hub.hubYear);
+        if (hub.hubCurrent?.name) path.push(slug(hub.hubCurrent.name));
+        const concertTab = workspace(key)?.querySelector('[data-hq-tab].active')?.dataset.hqTab;
+        if (concertTab) path.push(slug(concertTab));
+      }
+    } else if (key === 'sponsorsnew') {
+      const view = window.portalViewAdapters?.sponsorships?.capture().view;
+      if (sponsorViews[view]) path.push(sponsorViews[view]);
+    } else if (key === 'tracker') {
+      const state = trackerFrame.contentWindow?.portalTaskNavigation?.capture();
+      if (state?.view) path.push(state.view);
+      if (state?.scope && state.scope !== 'all') path.push(state.scope);
+    } else if (key === 'storage') {
+      if (storageState.category) path.push(slug(storageState.category));
+      else if (storageBrowseAll) path.push('all-supplies');
+    }
+    return path;
+  }
+
+  function sync(replace = false) {
+    if (applying || !active()) return;
+    if (lastRoute === null && location.hash && !keyFor(location.hash.slice(1).split('/')[0])) return;
+    const path = parts();
+    const hash = path[0] === 'home' ? '' : '#'+path.join('/');
+    if (lastRoute === hash && location.hash === hash) return;
+    const url = new URL(location.href);
+    url.searchParams.delete('portalModule');
+    url.hash = hash;
+    if (url.href !== location.href) history[replace || lastRoute === null ? 'replaceState' : 'pushState'](history.state,'',url);
+    lastRoute = hash;
+  }
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(() => sync(), 60);
+  }
+
+  function selectTab(key, segment) {
+    const prefix = tabs[key];
+    const controls = [...document.querySelectorAll('[data-'+prefix+'-tab]')];
+    const getId = node => node.getAttribute('data-'+prefix+'-tab');
+    const selected = controls.find(node => tabSlug(getId(node)) === segment && !node.disabled && !node.classList.contains('finance-user-hidden'));
+    if (!selected) return;
+    controls.forEach(node => node.classList.toggle('active',node === selected));
+    const panelAttr = 'data-'+prefix+'-panel';
+    document.querySelectorAll('['+panelAttr+']').forEach(panel => panel.classList.toggle('active',panel.getAttribute(panelAttr) === getId(selected)));
+  }
+
+  let clubLoad;
+  const loadClub = loadClubFramework;
+  loadClubFramework = function(key) {
+    const result = loadClub(key);
+    if (key === 'records' || key === 'volunteers') clubLoad = result;
+    return result;
+  };
+
+  async function openRoute(path) {
+    const [module, page, detail, year, item] = path;
+    const key = keyFor(module);
+    if (!key || (key !== 'home' && !Object.hasOwn(modules,key))) return false;
+    applying = true;
+    clearTimeout(timer);
+    try {
+      if (tabs[key] && page) selectTab(key,page);
+      if (key === 'membership' && page) {
+        const sheet = find(Object.keys(membershipSheetConfig),page);
+        if (sheet && !window.BSSCMembershipNavigation?.raw.includes(sheet)) currentMembershipSheet = sheet;
+        if (/^(19|20)\d{2}$/.test(detail || '')) membershipYear = detail;
+        if (['dashboard','summary','records'].includes(year)) membershipAttendanceView = year;
+      }
+      if (key === 'records') {
+        recordsPage = '';
+        recordsChild = '';
+        recordsCategory = '';
+        recordsDashboard = true;
+        clubFramework.records.active = 'Club Records';
+        Object.assign(minutesView,{type:'',year:'',selected:'',query:''});
+        if (page === 'meeting-minutes') {
+          clubFramework.records.active = 'Meeting Minutes';
+          minutesView.type = Object.keys(meetingCollections).find(type => minutesName(type) === detail) || '';
+          if (minutesView.type && /^\d{4}$/.test(year || '')) minutesView.year = year;
+          const selected = item || (year && !minutesView.year ? year : '');
+          try { minutesView.selected = minutesView.type ? decodeURIComponent(selected) : ''; } catch {}
+        } else if (['document-library','club-decisions','club-actions'].includes(page)) {
+          recordsDashboard = false;
+          clubFramework.records.active = page === 'document-library' ? 'Club Records' : find(clubFramework.records.tabs,page);
+        }
+      }
+      if (key === 'storage') {
+        for (const field of Object.keys(storageState)) storageState[field] = '';
+        storageBrowseAll = page === 'all-supplies';
+        if (page && !storageBrowseAll) {
+          const category = find(storageCategoryNames(),page);
+          if (category) storageState.category = category;
+        }
+      }
+      if (key === 'sponsorsnew') {
+        const adapter = window.portalViewAdapters?.sponsorships;
+        const view = Object.keys(sponsorViews).find(key => sponsorViews[key] === page);
+        if (adapter && view) adapter.restore({...adapter.capture(),view,selected:'',q:'',followFilter:view === 'ask' ? 'due' : 'all'});
+      }
+      showModule(key);
+      if (key === 'sponsorsnew' && page) {
+        const host = document.getElementById('sponsorshipsNewWorkspace');
+        const view = Object.keys(sponsorViews).find(key => sponsorViews[key] === page);
+        [...host.querySelectorAll('[data-sn-view]')].find(node => node.dataset.snView === view)?.click();
+      }
+      if (key === 'tracker' && page) {
+        const selectTrackerView = () => {
+          if (show() !== key) return;
+          const root = trackerFrame.contentDocument;
+          [...root.querySelectorAll('[data-view]')].find(node => node.dataset.view === page)?.click();
+          if (detail) [...root.querySelectorAll('[data-scope]')].find(node => node.dataset.scope === detail)?.click();
+          sync(true);
+        };
+        if (trackerFrame.contentWindow?.portalTaskNavigation) selectTrackerView();
+        else trackerFrame.addEventListener('load',selectTrackerView,{once:true});
+      }
+      if (key === 'records' || key === 'volunteers') {
+        await clubLoad;
+        if (show() !== key) return true;
+        if (key === 'records' && recordsDashboard && page && page !== 'meeting-minutes') {
+          const card = [...workspace(key).querySelectorAll('[data-record-collection]')].find(node => {
+            const collection = node.dataset.recordCollection;
+            return recordCollections[page] === collection || slug(collection) === page;
+          });
+          if (card && card.dataset.recordCollection !== 'minutes') {
+            recordsPage = page;
+            card.click();
+            const host = workspace(key);
+            if (page === 'forms-and-tools' && detail) {
+              [...host.querySelectorAll('[data-ft-open]')].find(node => formSlug(node) === detail)?.click();
+            }
+            if (page === 'archive' && detail === 'historical-bylaws') host.querySelector('[data-archive-bylaws]')?.click();
+            if (page === 'archive' && detail === 'historical-appendices') host.querySelector('[data-archive-appendices]')?.click();
+          }
+        } else if (key === 'volunteers' && /^\d{4}$/.test(page || '')) {
+          const host = workspace(key);
+          [...host.querySelectorAll('[data-event-year]')].find(node => node.dataset.eventYear === page)?.click();
+          if (detail) [...host.querySelectorAll('[data-hub-event]')].find(node => slug(node.querySelector('.hq-picture-name')?.textContent) === detail)?.click();
+          if (year) {
+            const selectConcertTab = () => {
+              if (show() !== key) return false;
+              const tab = [...host.querySelectorAll('[data-hq-tab]')].find(node => slug(node.dataset.hqTab) === year);
+              if (tab) { tab.click(); return true; }
+              return false;
+            };
+            if (!selectConcertTab()) {
+              const observer = new MutationObserver(() => { if (selectConcertTab()) observer.disconnect(); });
+              observer.observe(host,{childList:true,subtree:true});
+              setTimeout(() => observer.disconnect(),10000);
+            }
+          }
+        }
+      }
+      if (key === 'storage' && page && !storageState.category && !storageBrowseAll) {
+        // Custom categories come from the shared inventory and may arrive after the module opens.
+        const applyCategory = () => {
+          const card = [...workspace(key).querySelectorAll('[data-storage-section]')].find(node => slug(node.dataset.storageSection) === page);
+          if (card && show() === key) { card.click(); return true; }
+          return false;
+        };
+        if (!applyCategory()) {
+          const observer = new MutationObserver(() => { if (applyCategory()) observer.disconnect(); });
+          observer.observe(workspace(key),{childList:true,subtree:true});
+          setTimeout(() => observer.disconnect(),10000);
+        }
+      }
+      return true;
+    } finally {
+      applying = false;
+      if (active()) sync(true);
+    }
+  }
+
+  const restoreSession = restorePortalView;
+  restorePortalView = function() {
+    const path = location.hash.slice(1).split('/');
+    if (keyFor(path[0])) {
+      window.bsscMinutesWorkflow?.restore();
+      return openRoute(path);
+    }
+    return restoreSession();
+  };
+  window.addEventListener('popstate', () => {
+    if (!active()) return;
+    const path = location.hash.slice(1).split('/');
+    if (!path[0]) path[0] = 'home';
+    if (keyFor(path[0])) void openRoute(path);
+  });
+  const formSlug = node => slug(node.querySelector('h3,strong')?.textContent || 'form-'+node.dataset.ftOpen);
+  document.addEventListener('click', event => {
+    const collection = event.target.closest('[data-record-collection]')?.dataset.recordCollection;
+    if (collection) {
+      recordsPage = Object.keys(recordCollections).find(key => recordCollections[key] === collection) || slug(collection);
+      recordsChild = '';
+    }
+    const form = event.target.closest('[data-ft-open]');
+    if (form) recordsChild = formSlug(form);
+    if (event.target.closest('[data-archive-bylaws]')) recordsChild = 'historical-bylaws';
+    if (event.target.closest('[data-archive-appendices]')) recordsChild = 'historical-appendices';
+    if (event.target.closest('#detail,#sidebar,#dashboard,.mobile-app-nav,.mobile-more-sheet,.portal-browser-controls')) schedule();
+  });
+  document.addEventListener('change',schedule);
+  window.addEventListener('portalviewrestored',schedule);
+  const commitNavigation = window.portalNavigation.after;
+  window.portalNavigation.after = () => { commitNavigation(); schedule(); };
+  const observer = new MutationObserver(schedule);
+  observer.observe(gate,{attributes:true,attributeFilter:['class']});
+  observer.observe(document.getElementById('detail'),{subtree:true,childList:true,attributes:true,attributeFilter:['class','aria-selected']});
+})();
