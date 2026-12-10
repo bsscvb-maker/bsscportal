@@ -855,9 +855,7 @@
   function openingTimeline(rows, includeMeeting) {
     const sort = select({name: 'Name A–Z', fastest: 'Fastest first', slowest: 'Slowest first', recent: 'Most recent open', unopened: 'No recorded open'});
     sort.value = 'fastest';
-    year.value = ''; month.value = ''; type.value = ''; member.value = '';
     const results = element('div');
-    let activeTab = 0;
     const render = () => {
       const entries = rows.map(row => ({row, delay: openingDelay(row)}));
       const visible = sort.value === 'unopened' ? entries.filter(item => item.delay == null && item.row.sentAt && item.row.deliveryState === 'sent') : entries;
