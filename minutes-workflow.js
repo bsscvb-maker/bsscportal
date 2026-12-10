@@ -589,6 +589,7 @@
     const note = textarea(3, 2000);
     const audience = select({members: 'Active membership', board: 'Board only'});
     audience.value = record.type === 'general' ? 'members' : 'board';
+    audience.disabled = record.type !== 'general';
     const editor = textarea(12, 60000);
     const editField = field('Final minutes text', editor);
     editField.hidden = true;
@@ -973,7 +974,7 @@
     const box = panel(result.recipients.length + ' eligible · ' + pending + ' ready to email');
     box.append(element('p', record.testRun ? 'Test distribution goes only to Grants.' :
       state.testMode ? 'Roster distribution is paused during testing.' :
-        'Each recipient receives a sign-in link. ' + (record.audience === 'members' ? 'Audience: active members.' : 'Audience: current Board members.')));
+        'Each recipient receives a link to these minutes. ' + (record.type === 'general' && record.audience === 'members' ? 'Audience: active members.' : 'Audience: current Board members.')));
     if (result.mailbox) {
       box.append(element('p', 'Sender: ' + result.mailbox.address +
         (result.mailbox.connected ? ' · Connected' : ' · Connect this mailbox before sending')));
