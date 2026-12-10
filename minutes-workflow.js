@@ -135,7 +135,6 @@
   function screen(title, subtitle) {
     const body = dialog.querySelector('[data-flow-body]');
     body.querySelector('[data-minutes-comment-panel]')?.dispose();
-    dialog.classList.remove('minutes-executive');
     body.replaceChildren(element('h2', title), element('p', subtitle, 'minutes-flow-subtitle'));
     body.firstElementChild.id = 'minutes-flow-title';
     return body;
@@ -159,7 +158,7 @@
     const body = screen('Meeting minutes', 'Review drafts and read published minutes.');
     if (actor.president) {
       const listActions = actions(button('Upload draft', run(drawCreate), true));
-      if (state.engagement) listActions.append(button('Minutes Engagement Dashboard', run(drawEngagementOverview)));
+      if (state.engagement) listActions.append(button('Minutes Engagement Dashboard', goToEngagement));
       if (state.secretarySender) listActions.append(button('Secretary mailbox', run(() => drawSecretaryMailbox(showList))));
       body.append(listActions);
       if (state.testMode) body.append(element('p', 'Test mode · secretary email goes to Purchasing and distribution goes to Grants.'));
@@ -728,6 +727,9 @@
       'Link open rate': "Percentage of tracked emails whose minutes link was used. For example, 10 out of 54 is about 19%. Opening the email alone does not count.",
       'Opened': "Number of minutes links sent to this email address that were used to view the minutes. A forwarded link can also count.",
       'Name': "Name listed on the club roster. Members sharing an email address may appear separately.",
+      'Scroll depth': 'Furthest part of the document visible on screen. 100% means the bottom came into view. A short document can reach 100% without scrolling.',
+      'PDF downloads': 'PDF requests made with this tracked email link.',
+      'Repeat visits': 'Recorded sessions after the first recorded session for a tracked minutes link.',
       'Median time to open': "The typical middle waiting time between sending the email and the first use of its minutes link. Half of recorded waits were shorter and half were longer.",
       'Meeting': "The meeting that the emailed minutes belong to.",
       'Open status': "Shows whether the minutes link was used. It does not tell us whether someone opened the email itself.",
@@ -919,7 +921,7 @@
   }
 
   function viewingValues(rows) {
-    const known = rows.filter(r => Number.isFinite(r.visits));
+    const known = rows.filter(r => r.visits > 0);
     const visits = known.reduce((n,r)=>n+r.visits,0);
     const last = known.map(r=>r.lastViewedAt).filter(Boolean).sort().pop();
     const pdf = rows.filter(r=>Number.isFinite(r.pdfDownloads));
@@ -1017,7 +1019,7 @@
       [viewingHeaders[0], values[0], 'Estimated time per recorded visit while the page is visible and recently active.'],
       [viewingHeaders[1], values[1], 'Latest recorded viewing activity in Eastern Time.'],
       [viewingHeaders[2], values[2], 'Recorded sessions beyond the first recorded session for each link.'],
-      [viewingHeaders[3], values[3], 'Average of the furthest point reached on each tracked link.'],
+      [viewingHeaders[3], values[3], 'The furthest part of the document visible on screen, averaged across measured links. 100% means the bottom came into view. A short document can reach 100% without scrolling.'],
       [viewingHeaders[4], values[4], 'Recorded PDF requests made through the tracked link.']
     ];
     for (const [label, value, definition] of metrics) {
@@ -1051,66 +1053,131 @@
           const known = monthRows.filter(row => row.visits > 0);
           return {value: known.length ? known.reduce((sum, row) => sum + row.viewingSeconds, 0) / known.reduce((sum, row) => sum + row.visits, 0) : null};
         }), value => durationLabel(value * 1000)),
-      barChart('Average scroll depth', 'Average of the furthest point reached on each tracked link, grouped by meeting month.',
+      barChart('Average scroll depth', 'How far down the document came into view, averaged across measured links by meeting month. 100% means the bottom was visible, including documents that fit on screen.',
         points(monthRows => ({value: mean(monthRows.map(row => row.scrollDepth).filter(Number.isFinite))})), percent, 100)
     );
     return [cards, charts];
   }
 
-  async function drawEngagementOverview() {
-    const {meetings, roster = []} = await request('engagementOverview');
-    const body = screen('Minutes Engagement Dashboard', 'BSSC CLUB RECORDS  /  Readership & participation analytics');
-    dialog.classList.add('minutes-executive');
-    if (!document.getElementById('minutes-executive-style')) {
-      const css = element('style');
-      css.id = 'minutes-executive-style';
-      css.textContent = `
-      dialog.minutes-executive {width:calc(100vw - 24px)!important;max-width:none!important;height:calc(100dvh - 24px)!important;max-height:none!important;margin:auto!important;background:#f3f4f6;color:#17202c;border:0;border-radius:12px}
-      .minutes-executive [data-flow-body]{padding:clamp(16px,3vw,40px)!important;max-width:1600px;margin:auto}
-      .minutes-executive .minutes-kpi-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:16px}
-      .minutes-executive .minutes-kpi{display:grid;grid-template-rows: minmax(36px,auto) 1fr auto;min-height:140px;border:1px solid #dce1e7;border-top:3px solid #a6192e;padding:20px!important;box-shadow:0 3px 12px #00000008}
-      .minutes-executive .minutes-kpi h3{font-size:14px!important;color:#536174;margin:0}
-      .minutes-executive .minutes-kpi>strong{font-size:clamp(20px,2.5vw,36px)!important;align-self:center;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-      .minutes-executive .minutes-chart-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-      .minutes-executive .minutes-flow-card{background:white;border-radius:12px}
-      .minutes-executive .minutes-chart-help{font-size:12px;border:0!important;color:#536174}
-      .minutes-executive .minutes-chart-help summary{border:0!important;cursor:pointer}
-      .minutes-executive .exec-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:24px 0 16px;border-bottom:1px solid #dce1e7;padding-bottom:12px}
-      .minutes-executive .exec-tabs button[aria-selected=true]{background:#a6192e;color:white;border-color:#a6192e}
-      .minutes-executive .exec-pane{overflow-x:auto}
-      .minutes-executive .exec-pane[hidden]{display:none!important}
-      @media(max-width:760px){.minutes-executive .minutes-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.minutes-executive .minutes-chart-grid{grid-template-columns:1fr!important}.minutes-executive .minutes-kpi{padding:12px!important}}
-      `;
-      document.head.append(css);
+  function goToEngagement() {
+    if (dialog?.dataset.busy) return;
+    dialog?.close();
+    openMinutesEngagement();
+  }
+
+  function engagementMeetingType(meeting) {
+    if (meetingCollections[meeting.type] && meeting.type !== 'general' && meeting.type !== 'board') return meeting.type;
+    if (/\bbikes? for tykes\b|\bbft\b/i.test(meeting.title)) return 'bft';
+    if (/\bhonoring\s+j\.?\s*r\b|\bj\.?\s*r\.?\s+(?:committee|meeting)/i.test(meeting.title)) return 'jr';
+    return meeting.type === 'emergency' ? 'board' : meeting.type;
+  }
+
+  let overviewRequest;
+
+  function loadOverview() {
+    if (overviewRequest?.token === accessToken) return overviewRequest.promise;
+    const pending = {token: accessToken};
+    overviewRequest = pending;
+    pending.promise = request('engagementOverview').finally(() => {
+      if (overviewRequest === pending) overviewRequest = undefined;
+    });
+    return pending.promise;
+  }
+
+  function renderEngagement(host, initialType) {
+    const back = button('Meeting Minutes', () => openMinutes(initialType, minutesView.selected));
+    const nav = element('nav', '', 'minutes-breadcrumb');
+    nav.setAttribute('aria-label', 'Minutes navigation');
+    nav.append(back);
+    const hero = element('section', '', 'records-hero');
+    const heading = element('h2', 'Minutes Engagement Dashboard');
+    heading.tabIndex = -1;
+    hero.append(heading);
+    const page = element('section', '', 'minutes-executive');
+    const filters = actions();
+    const type = select({'': 'All meeting types', ...Object.fromEntries(Object.entries(meetingCollections).map(
+      ([key, collection]) => [key, collection.label]
+    ))});
+    type.value = meetingCollections[initialType] ? initialType : '';
+    const applyTheme = () => {
+      const theme = meetingCollections[type.value];
+      host.dataset.meetingTheme = type.value || 'collections';
+      host.style.setProperty('--meeting-color', theme?.color || '#a6192e');
+      host.style.setProperty('--meeting-tint', theme?.tint || '#f6f4f4');
+    };
+    const today = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', year: 'numeric', month: '2-digit'}).formatToParts();
+    const currentYear = today.find(part => part.type === 'year').value;
+    const year = select({'': 'All years', [currentYear]: currentYear});
+    year.value = currentYear;
+    const month = select({'': 'All months'});
+    for (let index = 0; index < 12; index++) {
+      const label = new Intl.DateTimeFormat('en-US', {month: 'long', timeZone: 'UTC'}).format(new Date(Date.UTC(2020, index)));
+      month.add(new Option(label, String(index + 1).padStart(2, '0')));
     }
-    const years = [...new Set(meetings.map(meeting => meetingMonth(meeting).slice(0, 4)))].sort().reverse();
-    const year = select({'': 'All years', ...Object.fromEntries(years.map(value => ['year-' + value, value]))});
-    const month = select({'': 'All months', ...Object.fromEntries(Array.from({length: 12}, (_, index) => [
-      String(index + 1).padStart(2, '0'), new Intl.DateTimeFormat('en-US', {month: 'long', timeZone: 'UTC'}).format(new Date(Date.UTC(2020, index)))
-    ]))});
-    const type = select({'': 'All meeting types', ...types});
+    month.value = today.find(part => part.type === 'month').value;
+    const member = select({'': 'All members'});
+    const results = element('div');
+    const status = element('p');
+    status.setAttribute('role', 'status');
+    const refresh = button('Refresh metrics', fetchMetrics);
+    filters.append(field('Year', year), field('Month', month), field('Meeting type', type), field('Member', member), refresh);
+    page.append(filters, status, results);
+    host.replaceChildren(nav, hero, page);
+    applyTheme();
+    heading.focus({preventScroll: true});
+    type.onchange = applyTheme;
+    fetchMetrics();
+
+    async function fetchMetrics() {
+      const token = accessToken;
+      refresh.disabled = true;
+      status.textContent = 'Loading readership metrics…';
+      try {
+        const {meetings, roster = []} = await loadOverview();
+        if (!page.isConnected || token !== accessToken) return;
+        const selectedYear = year.value;
+        const years = [...new Set([currentYear, ...meetings.map(meeting => meetingMonth(meeting).slice(0, 4))])].sort().reverse();
+        year.length = 1;
+        for (const value of years) year.add(new Option(value, value));
+        year.value = years.includes(selectedYear) ? selectedYear : selectedYear ? currentYear : '';
+        populateEngagement({meetings, roster, year, month, type, member, results, applyTheme});
+        status.textContent = '';
+      } catch (error) {
+        if (page.isConnected && token === accessToken) status.textContent = error.message;
+      } finally {
+        refresh.disabled = false;
+      }
+    }
+  }
+
+  function populateEngagement({meetings, roster, year, month, type, member, results, applyTheme}) {
     const recipients = [...new Map(meetings.flatMap(meeting => meeting.recipients).map(row => [row.email, row])).values()];
     const memberRows = addRosterRows(roster, recipients).filter(row => row.email)
       .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
     const members = new Map();
-    const member = select({'': 'All members'});
+    const selectedMember = member.value;
+    member.length = 1;
     for (const row of memberRows) {
       if (members.has(row.email)) continue;
       members.set(row.email, row);
       member.add(new Option((row.name || row.email) + (row.sharedMailbox ? ' (shared mailbox)' : ''), row.email));
     }
-    const results = element('div');
+    member.value = members.has(selectedMember) ? selectedMember : '';
+    const tabNames = ['Overview', 'Member Engagement', 'Historical Trends', 'Detailed Analytics', 'PDF Downloads', 'Repeat Visits', 'Last Visit'];
+    let activeTab = Math.max(0, tabNames.indexOf(results.dataset.activeTab));
     const render = () => {
-      const selected = meetings.filter(meeting => {
-        const [meetingYear, meetingMonthNumber] = meetingMonth(meeting).split('-');
-        return (!year.value || year.value === 'year-' + meetingYear) &&
-          (!month.value || month.value === meetingMonthNumber) &&
-          (!type.value || type.value === meeting.type);
+      applyTheme();
+      const yearMeetings = meetings.filter(meeting => {
+        return (!year.value || meetingMonth(meeting).startsWith(year.value)) &&
+          (!type.value || type.value === engagementMeetingType(meeting));
       });
-      const history = selected.flatMap(meeting => meeting.recipients
+      const selected = yearMeetings.filter(meeting => !month.value || meetingMonth(meeting).endsWith('-' + month.value));
+      const rowsFor = selection => selection.flatMap(meeting => meeting.recipients
         .filter(row => !member.value || row.email === member.value)
         .map(row => ({...row, meeting: meeting.title, month: meetingMonth(meeting)})));
+      const history = rowsFor(selected);
       const tracked = sentWithTracking(history);
+      const yearly = sentWithTracking(rowsFor(yearMeetings));
       const people = new Map();
       for (const row of tracked) {
         if (!people.has(row.email)) people.set(row.email, {row: members.get(row.email) || row, history: []});
@@ -1124,22 +1191,41 @@
       for (const person of people.values()) person.category = engagementCategory(person.history);
       const [cards, charts] = dashboardCharts(tracked, people);
       const tabs = element('div', '', 'exec-tabs');
-      const panes = ['Overview','Member Engagement','Historical Trends','Detailed Analytics'].map(() => element('section','','exec-pane'));
-      const controls = ['Overview','Member Engagement','Historical Trends','Detailed Analytics'].map((name,index)=>button(name,()=>{activeTab=index;activate();}));
-      function activate(){panes.forEach((pane,index)=>{pane.hidden=index!==activeTab;controls[index].setAttribute('aria-selected',String(index===activeTab));});}
+      const panes = tabNames.map(() => element('section', '', 'exec-pane'));
+      const controls = tabNames.map((name, index) => button(name, () => activate(index)));
+      function activate(index) {
+        activeTab = index;
+        results.dataset.activeTab = tabNames[index];
+        panes.forEach((pane, position) => {
+          pane.hidden = position !== index;
+          controls[position].setAttribute('aria-pressed', String(position === index));
+        });
+      }
       tabs.append(...controls);
       const overviewCharts = element('div','','minutes-chart-grid');
       const historicalCharts = element('div','','minutes-chart-grid');
       const detailedCharts = element('div','','minutes-chart-grid');
       const chartNodes = [...charts.children];
       overviewCharts.append(chartNodes[0],chartNodes[1]);
-      historicalCharts.append(chartNodes[0].cloneNode(true));
+      const [, yearCharts] = dashboardCharts(yearly, people);
+      historicalCharts.append(...[0, 3, 4].map(index => yearCharts.children[index].cloneNode(true)));
       detailedCharts.append(...chartNodes.slice(2));
-      panes[0].append(cards,overviewCharts);
-      panes[2].append(historicalCharts);
+      const drilldowns = new Map([[8, 4], [6, 5], [5, 6]]);
+      for (const [cardIndex, tabIndex] of drilldowns) {
+        const card = cards.children[cardIndex];
+        const value = card.querySelector('strong');
+        value.replaceWith(button(value.textContent + ' · View members', () => {
+          activate(tabIndex);
+          controls[tabIndex].focus();
+        }));
+      }
+      if (!tracked.length) panes[0].append(element('p', 'No tracked email distributions for this selection.', 'minutes-engagement-note'));
+      panes[0].append(cards, overviewCharts);
+      panes[2].append(element('p', 'Historical trends span all months in the selected year.', 'minutes-engagement-note'), historicalCharts);
       panes[3].append(detailedCharts);
-      results.replaceChildren(tabs,...panes);
-      activate();
+      appendActivityDetails(panes.slice(4), tracked);
+      results.replaceChildren(tabs, ...panes);
+      activate(activeTab);
       const details = [...people.values()].sort((a, b) => (a.row.name || a.row.email).localeCompare(b.row.name || b.row.email));
       if (details.length) {
         panes[1].append(element('h3', 'By member'), engagementTable(
@@ -1151,18 +1237,37 @@
           })));
       }
       if (history.length) panes[3].append(openingTimeline(history, true));
-      if (selected.length) {
+      if (yearMeetings.length) {
         panes[2].append(element('h3', 'By meeting'), engagementTable(['Meeting', 'Tracked sends', 'Open rate'],
-          selected.map(meeting => {
+          yearMeetings.map(meeting => {
             const sends = sentWithTracking(meeting.recipients.filter(row => !member.value || row.email === member.value));
             return [meeting.title, sends.length, rate(sends.filter(row => row.firstOpenedAt).length, sends.length)];
           })));
       }
     };
     for (const control of [year, month, type, member]) control.onchange = render;
-    body.append(actions(button('All minutes', run(showList)), field('Year', year), field('Month', month),
-      field('Meeting type', type), field('Member', member)), results);
     render();
+  }
+
+  function appendActivityDetails([downloads, repeats, lastVisit], tracked) {
+    const identify = row => [row.name || row.email, row.meeting, row.month];
+    const base = ['Name', 'Meeting', 'Meeting month'];
+    const pdfRows = tracked.filter(row => row.pdfDownloads > 0).sort((a, b) => b.pdfDownloads - a.pdfDownloads);
+    const repeatRows = tracked.filter(row => row.visits > 1).sort((a, b) => b.visits - a.visits);
+    const visits = tracked.map(row => ({...row, latest: row.lastViewedAt || row.firstOpenedAt}))
+      .filter(row => row.latest).sort((a, b) => Date.parse(b.latest) - Date.parse(a.latest));
+    const activity = [
+      [downloads, 'PDF Downloads', 'Each count represents a PDF request through a tracked email link.', [...base, 'PDF downloads'],
+        pdfRows.map(row => [...identify(row), row.pdfDownloads]), 'No PDF requests recorded for this selection.'],
+      [repeats, 'Repeat Visits', 'A repeat visit is any recorded session after the first session for that member and meeting.', [...base, 'Total visits', 'Repeat visits', 'Last viewed'],
+        repeatRows.map(row => [...identify(row), row.visits, row.visits - 1, shownTime(row.lastViewedAt)]), 'No repeat sessions recorded for this selection.'],
+      [lastVisit, 'Last Visit', visits.length ? 'Most recent · ' + (visits[0].name || visits[0].email) + ' · ' + shownTime(visits[0].latest) : 'Latest recorded activity by member and meeting, in Eastern Time.', [...base, 'Last activity', 'Activity recorded'],
+        visits.map(row => [...identify(row), shownTime(row.latest), row.lastViewedAt ? 'Viewing activity' : 'First link open']), 'No visits recorded for this selection.']
+    ];
+    for (const [pane, title, description, headers, rows, empty] of activity) {
+      pane.append(element('h3', title), element('p', description, 'minutes-engagement-note'),
+        rows.length ? engagementTable(headers, rows) : element('p', empty));
+    }
   }
 
   async function drawSecretaryMailbox(back) {
@@ -1405,7 +1510,7 @@
     drawRecord(result.record);
   }
 
-  function open(id, emailLink, readership = false) {
+  function open(id, emailLink) {
     if (dialog?.dataset.busy) return;
     const opening = ++openRequest;
     if (dialog?.open) dialog.close();
@@ -1441,10 +1546,6 @@
         if (!guestLink) throw Error('Open the private review link from your email.');
         state = {actor: {secretary: true}};
         await openRecord(id);
-        return;
-      }
-      if (readership) {
-        await drawEngagementOverview();
         return;
       }
       await showList();
@@ -1489,7 +1590,8 @@
     const token = accessToken;
     const addReadership = () => {
       if (navigation.isConnected && accessToken === token) {
-        navigation.append(button('Minutes Engagement Dashboard', () => open(undefined, undefined, true)));
+        const dashboard = button('Minutes Engagement Dashboard', goToEngagement);
+        navigation.append(dashboard);
       }
     };
     if (readershipPermission?.token === token && readershipPermission.allowed) addReadership();
@@ -1526,13 +1628,15 @@
   }
   if (guest) open(guestLink?.[1]);
 
-  window.bsscMinutesWorkflow = {attach, restore};
+  window.bsscMinutesWorkflow = {attach, restore, renderEngagement};
   const authGate = document.getElementById('authGate');
   if (authGate) {
     const syncReadership = () => {
       if (authGate.classList.contains('hidden')) prepareReadership();
       else {
         readershipPermission = undefined;
+        overviewRequest = undefined;
+        document.querySelector('#recordsWorkspace .minutes-executive')?.remove();
         dialog?.close();
       }
     };

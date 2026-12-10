@@ -219,9 +219,12 @@
     } else if (key === 'records') {
       if (clubFramework.records.active === 'Meeting Minutes') {
         path.push('meeting-minutes');
-        if (minutesName(minutesView.type)) path.push(minutesName(minutesView.type));
-        if (minutesView.year && minutesView.type) path.push(minutesView.year);
-        if (minutesView.selected && minutesView.type) path.push(encodeURIComponent(minutesView.selected));
+        if (minutesView.engagement) path.push('engagement-dashboard');
+        else {
+          if (minutesName(minutesView.type)) path.push(minutesName(minutesView.type));
+          if (minutesView.year && minutesView.type) path.push(minutesView.year);
+          if (minutesView.selected && minutesView.type) path.push(encodeURIComponent(minutesView.selected));
+        }
       } else if (recordsCategory) {
         path.push(Object.keys(recordCollections).find(key => recordCollections[key] === recordsCategory) || slug(recordsCategory));
       } else if (!recordsDashboard) {
@@ -309,9 +312,10 @@
         recordsCategory = '';
         recordsDashboard = true;
         clubFramework.records.active = 'Club Records';
-        Object.assign(minutesView,{type:'',year:'',selected:'',query:''});
+        Object.assign(minutesView,{type:'',year:'',selected:'',query:'',engagement:false});
         if (page === 'meeting-minutes') {
           clubFramework.records.active = 'Meeting Minutes';
+          minutesView.engagement = detail === 'engagement-dashboard';
           minutesView.type = Object.keys(meetingCollections).find(type => minutesName(type) === detail) || '';
           if (minutesView.type && /^\d{4}$/.test(year || '')) minutesView.year = year;
           const selected = item || (year && !minutesView.year ? year : '');
