@@ -1121,7 +1121,8 @@
     status.setAttribute('role', 'status');
     const refresh = button('Refresh metrics', fetchMetrics);
     filters.append(field('Year', year), field('Month', month), field('Meeting type', type), field('Member', member), refresh);
-    page.append(filters, status, results);
+    const coverage = element('p', 'Tracking began with the December 2026 General Meeting Minutes. Earlier meetings have no tracking data.', 'minutes-engagement-note');
+    page.append(filters, coverage, status, results);
     host.replaceChildren(nav, hero, page);
     applyTheme();
     heading.focus({preventScroll: true});
@@ -1220,8 +1221,12 @@
       byMember.append(element('h3', 'Stats by member'));
       const [, yearCharts] = dashboardCharts(yearly, people);
       const historical = element('section', '', 'minutes-stats-section');
-      historical.append(element('h3', 'Historical trends'),
-        element('p', 'Historical trends span all months in the selected year.', 'minutes-engagement-note'));
+      const trackedMonths = new Set(yearly.map(row => row.month)).size;
+      historical.append(element('h3', 'Historical trends'));
+      const trendNote = trackedMonths === 0 ? 'No tracked months match these filters.' :
+        trackedMonths === 1 ? 'One tracked month is available for these filters. It serves as the baseline for future comparisons.' :
+        'Includes all tracked months for the selected year, meeting type, and member.';
+      historical.append(element('p', trendNote, 'minutes-engagement-note'));
       const historicalCharts = element('div', '', 'minutes-chart-grid');
       historicalCharts.append(...[0, 3, 4].map(index => yearCharts.children[index]));
       historical.append(historicalCharts);
