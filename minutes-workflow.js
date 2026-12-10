@@ -717,28 +717,19 @@
         ? anchor.bottom + 7 : Math.max(8, anchor.top - height - 7)) + 'px';
     };
     const definitions = {
-      'Tracked sends': "Number of emails sent with a trackable link to the meeting minutes.",
-      'Sent with tracking': "Number of emails sent with a trackable link to the meeting minutes. This does not mean anyone opened the email.",
-      'Opened link': "Number of emailed minutes links used to open the minutes page. Opening the email alone does not count. Repeat clicks on the same link count once.",
-      'Opened minutes link': "Number of emailed minutes links used to open the minutes page. Opening the email alone does not count. Repeat clicks on the same link count once.",
-      'No recorded open': "Number of tracked emails whose minutes link has not been used. We do not know whether the email itself was opened.",
-      'No minutes link opened': "Number of tracked emails whose minutes link has not been used. We do not know whether the email itself was opened.",
-      'Open rate': "Percentage of tracked emails whose minutes link was used, not the percentage of emails opened.",
-      'Link open rate': "Percentage of tracked emails whose minutes link was used. For example, 10 out of 54 is about 19%. Opening the email alone does not count.",
-      'Opened': "Number of minutes links sent to this email address that were used to view the minutes. A forwarded link can also count.",
-      'Name': "Name listed on the club roster. Members sharing an email address may appear separately.",
-      'How far down people got': 'How far down the minutes page the screen reached, on average. Near 100% means the screen got to the end or close to it.',
-      'PDF downloads': 'PDF requests made with this tracked email link.',
-      'Repeat visits': 'Recorded sessions after the first recorded session for a tracked minutes link.',
-      'Median time to open': "The typical middle waiting time between sending the email and the first use of its minutes link. Half of recorded waits were shorter and half were longer.",
-      'Meeting': "The meeting that the emailed minutes belong to.",
-      'Open status': "Shows whether the minutes link was used. It does not tell us whether someone opened the email itself.",
-      'Email sent': "Date and time the minutes email was sent, in Eastern Time.",
-      'First link open (ET)': "Date and time the emailed minutes link was first used, in Eastern Time.",
-      'Time from send to open': "How long it took from sending the email until its minutes link was first used.",
-      'Opened within': "How many links were used within each time period after sending. Results stay pending until every tracked email in this view has reached that time period. Longer periods include shorter periods.",
-      'Recipients': "Number of tracked emailed minutes links first used within the stated time period. This is not a count of email opens.",
-      'Share of tracked sends': "Percentage of all tracked emails whose minutes link was used within the stated time period."
+      'Emails sent': 'Emails we sent with a tracked link to the minutes.',
+      'Links opened': 'How many links were opened at least once.',
+      'Links still unopened': 'How many links have no recorded visit yet.',
+      'Open rate': 'The percent of sent links that were opened.',
+      'Link open rate': 'The percent of sent links that were opened.',
+      'Opened': 'How many links sent to this address were opened.',
+      'How far down people got': 'How far down the minutes page the screen reached, on average.',
+      'PDF downloads': 'How many times people clicked to download the PDF.',
+      'Repeat visits': 'Visits after the first visit to each link.',
+      'Typical wait to open': 'Half the waits were shorter and half were longer.',
+      'Time to open': 'Time between sending the email and the first link visit.',
+      'Opened within': 'The count includes opens from the earlier time groups. It shows Pending until every link has had that much time.',
+      'Percent of links sent': 'The percent of sent links opened within that time.'
     };
     headings.forEach(text => {
       const cell = element('th', text);
@@ -786,7 +777,9 @@
       const row = element('tr');
       row.setAttribute('role', 'row');
       values.forEach((value, index) => {
-        const cell = element('td', String(value));
+        const cell = element('td');
+        if (value instanceof Node) cell.append(value);
+        else cell.textContent = String(value);
         cell.setAttribute('role', 'cell');
         cell.dataset.metricLabel = headings[index] || '';
         row.append(cell);
@@ -848,46 +841,44 @@
     return {fastest: delays[0], median: (delays[middle] + delays[Math.floor((delays.length - 1) / 2)]) / 2, slowest: delays.at(-1)};
   }
 
-  function openingTimeline(rows, includeMeeting) {
-    const sort = select({name: 'Name A–Z', fastest: 'Fastest first', slowest: 'Slowest first', recent: 'Most recent open', unopened: 'No recorded open'});
+  function openingTimeline(rows, includeMeeting, memberName) {
+    const sort = select({name: 'Name A–Z', fastest: 'Fastest first', slowest: 'Slowest first', recent: 'Most recent first'});
     sort.value = 'fastest';
     const results = element('div');
+    const entries = rows.filter(row => row.firstOpenedAt).map(row => ({row, delay: openingDelay(row)}));
     const render = () => {
-      const entries = rows.map(row => ({row, delay: openingDelay(row)}));
-      const visible = sort.value === 'unopened' ? entries.filter(item => item.delay == null && item.row.sentAt && item.row.deliveryState === 'sent') : entries;
-      visible.sort((a, b) => {
+      const visible = [...entries].sort((a, b) => {
         if (sort.value === 'name') return (a.row.name || a.row.email).localeCompare(b.row.name || b.row.email);
-        if (a.delay == null || b.delay == null) return Number(a.delay == null) - Number(b.delay == null) || (b.row.sentAt || '').localeCompare(a.row.sentAt || '');
-        if (sort.value === 'recent') return b.row.firstOpenedAt.localeCompare(a.row.firstOpenedAt);
+        if (sort.value === 'recent') return Date.parse(b.row.firstOpenedAt) - Date.parse(a.row.firstOpenedAt);
+        if (a.delay == null || b.delay == null) return Number(a.delay == null) - Number(b.delay == null);
         return sort.value === 'slowest' ? b.delay - a.delay : a.delay - b.delay;
       });
       if (!visible.length) {
-        results.replaceChildren(element('p', 'No matching recipient records.'));
+        results.replaceChildren(element('p', 'No one has opened a tracked link yet.'));
         return;
       }
       results.replaceChildren(engagementTable(
-        [...(includeMeeting ? ['Meeting'] : []), 'Name', 'Open status', 'Email sent', 'First link open (ET)', 'Time from send to open'],
-        visible.map(({row, delay}) => [...(includeMeeting ? [row.meeting] : []), (row.name || row.email) + (row.sharedMailbox ? ' (shared mailbox)' : ''),
-          delay != null ? 'Opened' : row.deliveryState === 'notSent' ? (row.email ? 'Not sent' : 'No email on roster') :
-            row.deliveryState !== 'sent' ? 'Send unconfirmed' : row.sentAt ? 'No recorded open' : 'Sent before tracking',
-          shownTime(row.sentAt), shownTime(row.firstOpenedAt), durationLabel(delay)])));
+        ['Name', ...(includeMeeting ? ['Meeting'] : []), 'First opened (ET)', 'Time to open'],
+        visible.map(({row, delay}) => [memberName ? memberName(row) : row.name || row.email,
+          ...(includeMeeting ? [row.meeting] : []), shownTime(row.firstOpenedAt), durationLabel(delay)])));
     };
     sort.onchange = render;
     render();
-    const box = panel('First opens by recipient');
-    box.append(actions(field('Sort by', sort)), results);
+    const box = panel('Who opened the link');
+    if (entries.length) box.append(actions(field('Sort by', sort)));
+    box.append(results);
     return box;
   }
 
   function engagementSummary(rows) {
     const tracked = sentWithTracking(rows);
     const opened = tracked.filter(row => row.firstOpenedAt);
-    const box = panel('Minutes link activity');
-    box.append(engagementTable(['Sent with tracking', 'Opened minutes link', 'No minutes link opened', 'Link open rate'],
+    const box = panel('Link opens');
+    box.append(engagementTable(['Emails sent', 'Links opened', 'Links still unopened', 'Link open rate'],
       [[tracked.length, opened.length, tracked.length - opened.length, rate(opened.length, tracked.length)]]));
     if (tracked.length) {
       const windows = [['20 minutes', 20 * 60 * 1000], ['1 day', 86400000], ['2 days', 2 * 86400000], ['2 weeks', 14 * 86400000]];
-      box.append(engagementTable(['Opened within', 'Recipients', 'Share of tracked sends'],
+      box.append(engagementTable(['Opened within', 'Recipients', 'Percent of links sent'],
         windows.map(([label, limit]) => {
           const now = Date.now();
           const complete = tracked.every(row => {
@@ -907,7 +898,7 @@
 
   async function drawEngagement(record) {
     const {recipients, roster = []} = await request('engagement', {id: record.id});
-    const body = screen('Minutes readership', record.title + (record.testRun ? ' · TEST' : ''));
+    const body = screen('Minutes stats', record.title + (record.testRun ? ' · TEST' : ''));
     body.append(actions(button('Back to minutes', () => drawRecord(record))), engagementSummary(recipients));
     if (!recipients.length) body.append(element('p', 'Distribute the minutes to start tracking readership.'));
     const rows = addRosterRows(roster, recipients);
@@ -925,7 +916,7 @@
       known.length ? Math.round(known.reduce((n,r)=>n+r.scrollDepth,0)/known.length)+'%' : 'Not tracked',
       pdf.length ? pdf.reduce((n,r)=>n+r.pdfDownloads,0) : 'Not tracked'];
   }
-  const viewingHeaders = ['Average viewing time','Last viewed','Repeat visits','How far down people got','PDF downloads'];
+  const viewingHeaders = ['Average time on page','Last viewed','Repeat visits','How far down people got','PDF downloads'];
   const engagementGroups = ['Consistently', 'Frequently', 'Occasionally', 'Rarely', 'Never', 'Insufficient history'];
   const engagementColors = ['#367bfb', '#12a490', '#a070ee', '#e88c34', '#e45968', '#8593aa'];
   const mean = values => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
@@ -978,7 +969,7 @@
   }
 
   function engagementDoughnut(people) {
-    const box = metricPanel('Membership engagement',
+    const box = metricPanel('Who opens regularly',
       'Categories count recorded opens per tracked distribution at least 14 days old. At least two are required. Consistently is 100%, frequently is 75–99%, occasionally is 25–74%, rarely is below 25% with an open, and never is 0%. Shared mailboxes count once.');
     const total = people.size;
     const chart = element('div', '', 'minutes-engagement-doughnut');
@@ -1103,7 +1094,7 @@
   }
 
   function openBreakdown(rows) {
-    const box = metricPanel('Minutes link opens', 'The open rate is the share of tracked links opened at least once. It measures recorded link opens.');
+    const box = metricPanel('Minutes link opens', 'The chart counts visits to the minutes page from the emailed links.');
     box.classList.add('minutes-open-breakdown');
     const opened = rows.filter(row => row.firstOpenedAt).length;
     const layout = element('div', '', 'minutes-open-layout');
@@ -1112,7 +1103,7 @@
     pie.style.setProperty('--minutes-open-share', (rows.length ? 100 * opened / rows.length : 0) + '%');
     pie.append(element('strong', rate(opened, rows.length)));
     const totals = element('dl', '', 'minutes-open-key');
-    for (const [label, value] of [['Opened link', opened], ['No recorded open', rows.length - opened], ['Tracked sends', rows.length]]) {
+    for (const [label, value] of [['Opened link', opened], ['Links still unopened', rows.length - opened], ['Emails sent', rows.length]]) {
       totals.append(element('dt', label), element('dd', String(value)));
     }
     layout.append(pie, totals);
@@ -1124,7 +1115,7 @@
     const delays = rows.map(openingDelay).filter(value => value !== null);
     const limits = [20 * 60000, 86400000, 2 * 86400000, 14 * 86400000, Infinity];
     const labels = ['20 min or less', '20 min to 1 day', '1–2 days', '2–14 days', 'Over 14 days'];
-    return barChart('Response times', 'Elapsed time from sending the email to the first recorded visit.',
+    return barChart('How soon people opened', 'How long people waited before opening the link.',
       delays.length ? limits.map((limit, index) => ({
         label: labels[index], value: delays.filter(value => value <= limit && (index === 0 || value > limits[index - 1])).length
       })) : [], String);
@@ -1148,12 +1139,12 @@
     };
     const timeChange = value => Math.round(Math.abs(value)) ? sign(value) + durationLabel(Math.round(Math.abs(value)) * 1000) : '0';
     return [
-      monthlyLine('Monthly link open rate', 'Recorded first opens divided by tracked sends, grouped by meeting month. Changes are compared with the previous tracked month.',
+      monthlyLine('Link opens by month', 'The percent of links opened each month.',
         points(monthRows => {
           const count = monthRows.filter(row => row.firstOpenedAt).length;
           return {value: 100 * count / monthRows.length, detail: count + ' of ' + monthRows.length + ' tracked links'};
         }), percent, 100, shareChange),
-      monthlyLine('Average viewing duration', 'Estimated active viewing time per measured visit, grouped by meeting month.',
+      monthlyLine('Time on page by month', 'About how long people spent on the minutes page each month.',
         points(monthRows => {
           const measured = monthRows.filter(row => row.visits > 0 && Number.isFinite(row.viewingSeconds));
           return {value: measured.length ? measured.reduce((sum, row) => sum + row.viewingSeconds, 0) / measured.reduce((sum, row) => sum + row.visits, 0) : null};
@@ -1224,7 +1215,7 @@
     const results = element('div');
     const status = element('p');
     status.setAttribute('role', 'status');
-    const refresh = button('Refresh metrics', fetchMetrics);
+    const refresh = button('Refresh', fetchMetrics);
     filters.append(field('Year', year), field('Month', month), field('Meeting type', type), field('Member', member), refresh);
     const coverage = element('p', 'Tracking began with the December 2026 General Meeting Minutes. Earlier meetings have no tracking data.', 'minutes-engagement-note');
     page.append(filters, coverage, status, results);
@@ -1269,6 +1260,23 @@
       member.add(new Option((row.name || row.email) + (row.sharedMailbox ? ' (shared mailbox)' : ''), row.email));
     }
     member.value = members.has(selectedMember) ? selectedMember : '';
+    const focusOverview = () => {
+      const heading = results.querySelector('.minutes-overview-heading');
+      heading.focus({preventScroll: true});
+      heading.scrollIntoView({block: 'start'});
+    };
+    const memberName = row => {
+      const name = (row.name || row.email) + (row.sharedMailbox ? ' (shared mailbox)' : '');
+      if (!members.has(row.email)) return name;
+      const link = button(name, () => {
+        member.value = row.email;
+        render();
+        focusOverview();
+      });
+      link.className = 'minutes-member-link';
+      link.setAttribute('aria-label', 'View minutes stats for ' + name);
+      return link;
+    };
     const render = () => {
       applyTheme();
       const yearMeetings = meetings.filter(meeting => {
@@ -1296,22 +1304,32 @@
       const cards = dashboardCards(tracked);
       const [openTrend, durationTrend, scrollTrend] = monthlyCharts(yearly);
       const overview = element('section', '', 'minutes-stats-section');
-      overview.append(element('h3', 'Overview'));
+      const currentMember = members.get(member.value);
+      const overviewHeading = element('h3', currentMember ? currentMember.name || currentMember.email : 'At a glance', 'minutes-overview-heading');
+      overviewHeading.tabIndex = -1;
+      overview.append(overviewHeading);
+      if (currentMember) {
+        overview.append(actions(button('Show everyone', () => {
+          member.value = '';
+          render();
+          focusOverview();
+        })));
+      }
       if (!tracked.length) overview.append(element('p', 'No tracked email distributions for this selection.', 'minutes-engagement-note'));
       const leadCharts = element('div', '', 'minutes-chart-grid minutes-lead-charts');
       leadCharts.append(openBreakdown(tracked), openTrend);
       overview.append(leadCharts, cards);
 
-      const activity = element('section', '', 'minutes-stats-section');
-      activity.append(element('h3', 'Member activity'));
-      const [downloads, repeats, lastVisit] = ['PDF Downloads', 'Repeat Visits', 'Last Visit'].map(title => {
+      const activity = element('section', '', 'minutes-stats-section minutes-member-activity');
+      activity.append(element('h3', 'Who viewed, returned, or downloaded'));
+      const [downloads, repeats, lastVisit] = ['Who downloaded the PDF', 'Who came back', 'Latest visits'].map(title => {
         const card = element('section', '', 'minutes-flow-card minutes-activity-card');
         const heading = element('h4', title);
         heading.tabIndex = -1;
         card.append(heading);
         return card;
       });
-      appendActivityDetails([downloads, repeats, lastVisit], tracked);
+      appendActivityDetails([downloads, repeats, lastVisit], tracked, memberName);
       activity.append(lastVisit, repeats, downloads);
       for (const [cardIndex, target] of [[5, lastVisit], [6, repeats], [8, downloads]]) {
         const value = cards.children[cardIndex].querySelector('strong');
@@ -1326,41 +1344,53 @@
       }
 
       const byMember = element('section', '', 'minutes-stats-section');
-      byMember.append(element('h3', 'Stats by member'));
+      byMember.append(element('h3', 'Members'));
       const historical = element('section', '', 'minutes-stats-section');
       const trackedMonths = new Set(yearly.map(row => row.month)).size;
-      historical.append(element('h3', 'Historical trends'));
+      historical.append(element('h3', 'Trends over time'));
       const trendNote = trackedMonths === 0 ? 'No tracked months match these filters.' :
-        trackedMonths === 1 ? 'One tracked month is available for these filters. It serves as the baseline for future comparisons.' :
+        trackedMonths === 1 ? 'One month of data so far.' :
         'Includes all tracked months for the selected year, meeting type, and member.';
       historical.append(element('p', trendNote, 'minutes-engagement-note'));
       const historicalCharts = element('div', '', 'minutes-chart-grid');
       historicalCharts.append(durationTrend, scrollTrend);
       historical.append(historicalCharts);
       const readership = element('section', '', 'minutes-stats-section');
-      readership.append(element('h3', 'Readership and response times'));
+      readership.append(element('h3', 'Who opened and when'));
       const readershipCharts = element('div', '', 'minutes-chart-grid');
       readershipCharts.append(responseChart(tracked), engagementDoughnut(people));
       readership.append(readershipCharts);
       const details = [...people.values()].sort((a, b) => (a.row.name || a.row.email).localeCompare(b.row.name || b.row.email));
       if (details.length) {
         byMember.append(engagementTable(
-          ['Name', 'Engagement', 'Tracked sends', 'Opened', 'Open rate', 'Median time to open', ...viewingHeaders],
+          ['Name', 'How often they open', 'Emails sent', 'Opened', 'Open rate', 'Typical wait to open', ...viewingHeaders],
           details.map(({row, category, history: sends}) => {
             const opened = sends.filter(send => send.firstOpenedAt).length;
-            return [(row.name || row.email) + (row.sharedMailbox ? ' (shared mailbox)' : ''), category,
+            return [memberName(row), category,
               sends.length, opened, rate(opened, sends.length), durationLabel(openingSpread(sends).median), ...viewingValues(sends)];
           })));
       }
-      if (history.length) readership.append(openingTimeline(history, true));
+      if (history.length) readership.append(openingTimeline(tracked, true, memberName));
       if (yearMeetings.length) {
-        historical.append(element('h4', 'By meeting'), engagementTable(['Meeting', 'Tracked sends', 'Open rate'],
+        historical.append(element('h4', 'Link opens by meeting'), engagementTable(['Meeting', 'Emails sent', 'Open rate'],
           yearMeetings.map(meeting => {
             const sends = sentWithTracking(meeting.recipients.filter(row => !member.value || row.email === member.value));
             return [meeting.title, sends.length, rate(sends.filter(row => row.firstOpenedAt).length, sends.length)];
           })));
       }
-      results.replaceChildren(overview, historical, readership, activity, byMember);
+      const sections = [overview];
+      if (currentMember) {
+        const memberHistory = element('section', '', 'minutes-stats-section');
+        memberHistory.append(element('h3', 'All meetings for ' + (currentMember.name || currentMember.email)));
+        const sends = sentWithTracking(rowsFor(meetings)).sort((a, b) => Date.parse(b.sentAt) - Date.parse(a.sentAt));
+        memberHistory.append(sends.length ? engagementTable(
+          ['Meeting', 'Email sent', 'First opened (ET)', 'Time to open', ...viewingHeaders],
+          sends.map(row => [row.meeting, shownTime(row.sentAt), shownTime(row.firstOpenedAt),
+            durationLabel(openingDelay(row)), ...viewingValues([row])]))
+          : element('p', 'No tracked links were sent to this member.'));
+        sections.push(memberHistory);
+      }
+      results.replaceChildren(...sections, activity, readership, byMember, historical);
       for (const table of results.querySelectorAll('.minutes-engagement-table')) {
         table.tabIndex = 0;
         table.setAttribute('role', 'region');
@@ -1371,24 +1401,25 @@
     render();
   }
 
-  function appendActivityDetails([downloads, repeats, lastVisit], tracked) {
-    const identify = row => [row.name || row.email, row.meeting, row.month];
-    const base = ['Name', 'Meeting', 'Meeting month'];
+  function appendActivityDetails([downloads, repeats, lastVisit], tracked, memberName) {
+    const identify = row => [memberName(row), row.meeting];
+    const base = ['Name', 'Meeting'];
     const pdfRows = tracked.filter(row => row.pdfDownloads > 0).sort((a, b) => b.pdfDownloads - a.pdfDownloads);
     const repeatRows = tracked.filter(row => row.visits > 1).sort((a, b) => b.visits - a.visits);
     const visits = tracked.map(row => ({...row, latest: row.lastViewedAt || row.firstOpenedAt}))
       .filter(row => row.latest).sort((a, b) => Date.parse(b.latest) - Date.parse(a.latest));
+    if (visits.length) {
+      const latest = element('p', '', 'minutes-latest-visit');
+      latest.append(memberName(visits[0]), ' · ' + shownTime(visits[0].latest) + ' ET');
+      lastVisit.append(latest);
+    }
     const activity = [
-      [downloads, 'Each count represents a PDF request through a tracked email link.', [...base, 'PDF downloads'],
-        pdfRows.map(row => [...identify(row), row.pdfDownloads]), 'No PDF requests recorded for this selection.'],
-      [repeats, 'A repeat visit is any recorded session after the first session for that member and meeting.', [...base, 'Total visits', 'Repeat visits', 'Last viewed'],
-        repeatRows.map(row => [...identify(row), row.visits, row.visits - 1, shownTime(row.lastViewedAt)]), 'No repeat sessions recorded for this selection.'],
-      [lastVisit, visits.length ? 'Most recent · ' + (visits[0].name || visits[0].email) + ' · ' + shownTime(visits[0].latest) : 'Latest recorded activity by member and meeting, in Eastern Time.', [...base, 'Last activity', 'Activity recorded'],
-        visits.map(row => [...identify(row), shownTime(row.latest), row.lastViewedAt ? 'Viewing activity' : 'First link open']), 'No visits recorded for this selection.']
+      [downloads, [...base, 'Downloads'], pdfRows.map(row => [...identify(row), row.pdfDownloads]), 'No PDF downloads yet.'],
+      [repeats, [...base, 'Return visits', 'Total visits'], repeatRows.map(row => [...identify(row), row.visits - 1, row.visits]), 'No return visits yet.'],
+      [lastVisit, [...base, 'Last seen (ET)'], visits.map(row => [...identify(row), shownTime(row.latest)]), 'No visits yet.']
     ];
-    for (const [card, description, headers, rows, empty] of activity) {
-      card.append(element('p', description, 'minutes-engagement-note'),
-        rows.length ? engagementTable(headers, rows) : element('p', empty));
+    for (const [card, headers, rows, empty] of activity) {
+      card.append(rows.length ? engagementTable(headers, rows) : element('p', empty));
     }
   }
 
@@ -1567,7 +1598,7 @@
     }
     if (record.status === 'published' && actor.president) {
       menu.append(button('Preview and notify recipients', run(() => drawRecipients(record)), true));
-      if (state.engagement) menu.append(button('Minutes readership', run(() => drawEngagement(record))));
+      if (state.engagement) menu.append(button('Minutes stats', run(() => drawEngagement(record))));
     }
     if (record.status === 'published' && state.publishedDesign) {
       body.firstElementChild.classList.add('sr-only');
