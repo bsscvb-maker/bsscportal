@@ -703,7 +703,7 @@
     tooltip.setAttribute('aria-hidden', 'true');
     let activeHelp;
     const hideTooltip = () => {
-      if (tooltip.matches(':popover-open')) tooltip.hidePopover();
+      if (tooltip.hidePopover && tooltip.matches(':popover-open')) tooltip.hidePopover();
     };
     const showTooltip = (control, text, definition) => {
       if (!tooltip.showPopover || activeHelp === control) return;
@@ -763,7 +763,7 @@
         });
         control.addEventListener('blur', hideTooltip);
         control.addEventListener('keydown', event => {
-          if (event.key === 'Escape' && tooltip.matches(':popover-open')) {
+          if (event.key === 'Escape' && tooltip.hidePopover && tooltip.matches(':popover-open')) {
             event.stopPropagation();
             hideTooltip();
           }
@@ -791,7 +791,8 @@
       tbody.append(row);
     });
     table.append(thead, tbody);
-    wrapper.append(help, table, tooltip);
+    wrapper.append(help, table);
+    if (tooltip.showPopover) wrapper.append(tooltip);
     return wrapper;
   }
 
