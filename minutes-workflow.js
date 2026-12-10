@@ -693,7 +693,41 @@
     const wrapper = element('div', '', 'minutes-engagement-table');
     const table = element('table');
     const header = element('tr');
-    headings.forEach(text => header.append(element('th', text)));
+    const definitions = {
+      'Tracked sends': 'Emails sent with an individual minutes link.',
+      'Sent with tracking': 'Emails sent with an individual minutes link.',
+      'Opened link': 'Tracked links used to open the minutes at least once.',
+      'Opened minutes link': 'Tracked links used to open the minutes at least once.',
+      'No recorded open': 'Tracked emails whose minutes link has no recorded open.',
+      'No minutes link opened': 'Tracked emails whose minutes link has no recorded open.',
+      'Open rate': 'Percentage of tracked emails whose minutes link was opened.',
+      'Link open rate': 'Percentage of tracked emails whose minutes link was opened.',
+      'Opened': 'Number of meeting links opened at least once by this recipient or through their link.',
+      'Name': 'Roster name associated with the recipient’s email address.',
+      'Median time to open': 'The middle time from send to first link open, counting only opened links.',
+      'Meeting': 'The meeting whose minutes were sent.',
+      'Open status': 'Whether this delivery has a recorded minutes-link open.',
+      'Email sent': 'Time the minutes email was sent, shown in Eastern Time.',
+      'First link open (ET)': 'First recorded use of the minutes link, in Eastern Time.',
+      'Time from send to open': 'Elapsed time from sending the email to the first use of its link.',
+      'Opened within': 'Time window starting when the email was sent.',
+      'Recipients': 'Tracked minutes links first opened within this time window.',
+      'Share of tracked sends': 'Percentage of tracked emails whose link was opened within this window.'
+    };
+    headings.forEach(text => {
+      const cell = element('th', text);
+      cell.scope = 'col';
+      const definition = definitions[text];
+      if (definition) {
+        cell.title = definition;
+        cell.tabIndex = 0;
+        cell.setAttribute('aria-label', text + '. ' + definition);
+        cell.style.cursor = 'help';
+        cell.style.textDecoration = 'underline dotted';
+        cell.style.textUnderlineOffset = '3px';
+      }
+      header.append(cell);
+    });
     const thead = element('thead');
     thead.append(header);
     const tbody = element('tbody');
@@ -807,7 +841,6 @@
           return [label, count, rate(count, tracked.length)];
         })));
     }
-    box.append(element('p', 'The minutes page records the first successful use of each emailed link. A forwarded link still counts toward the original recipient. Opening the email itself and reading the document are not measured.'));
     return box;
   }
 
