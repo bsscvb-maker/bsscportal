@@ -5,7 +5,7 @@ const MINUTES = {
   president: 'president@boneshakerssocialclub.com',
   distributionSender: 'secretary@boneshakerssocialclub.com',
   gmailScope: 'https://www.googleapis.com/auth/gmail.send',
-  testMode: true,
+  testMode: false,
   testSecretary: 'purchasing@boneshakerssocialclub.com',
   testDistribution: 'bsscgrants@boneshakersocialclub.com',
   sections: {general: 'General', board: 'Board', emergency: 'Emergency'},
@@ -156,7 +156,7 @@ function minutesRecord_(folder, id) {
 function minutesCanRead_(record, actor) {
   if (record.testRun) return actor.president || (actor.testReader && record.status === 'published');
   if (actor.president || actor.secretary) return true;
-  return record.status === 'published' && (record.audience === 'members' ? actor.member : actor.board);
+  return record.status === 'published' && (record.type === 'general' && record.audience === 'members' ? actor.member : actor.board);
 }
 
 function minutesSummary_(record) {
@@ -267,7 +267,7 @@ function minutesRequest_(request, actor, roster) {
     if (action === 'recipients') {
       minutesRequire_(actor.president && record.status === 'published', 'Only the President can distribute published minutes.');
       const recipients = minutesRecipients_(record, roster);
-      const missing = !record.testRun && !MINUTES.testMode && record.audience === 'board' ? minutesBoardDirectory_(roster).filter(member => !member.email).map(member => member.name) : [];
+      const missing = !record.testRun && !MINUTES.testMode && (record.type !== 'general' || record.audience === 'board') ? minutesBoardDirectory_(roster).filter(member => !member.email).map(member => member.name) : [];
       return {recipients, missing, mailbox: minutesSenderStatus_(), version: record.version, fingerprint: minutesFingerprint_(recipients), delivery: record.delivery ? {entries: record.delivery.entries} : null};
     }
     minutesRequire_(request.version === record.version, 'This record changed. Reopen it to load the latest version.');
@@ -448,7 +448,7 @@ function minutesTransition_(record, request, actor, roster) {
     if (text !== acceptedText) event.presidentEditedText = true;
     if (action === 'publish') {
       minutesRequire_(['members', 'board'].includes(request.audience), 'Choose who can read the published minutes.');
-      record.audience = request.audience;
+      record.audience = record.type === 'general' ? request.audience : 'board';
       record.publishedText = text;
       record.publishedAt = date;
       record.status = 'published';
@@ -585,30 +585,11 @@ function minutesApprovedPdf_(record) {
 function minutesDistributionMessage_(record, email, url) {
   const meeting = MINUTES.sections[record.type];
   const date = Utilities.formatDate(new Date(record.date + 'T12:00:00Z'), 'America/New_York', 'MMMM d, yyyy');
-  const subject = 'BoneShakers ' + meeting + ' meeting minutes are available';
-  const description = 'The approved minutes from the ' + date + ' ' + meeting.toLowerCase() +
-    ' meeting are ready. Use the link below to open the minutes directly. No sign-in is required.';
-  const notice = [
-    'This email, including any attachments, is intended only for the designated recipient(s) and may contain confidential, privileged, or legally protected information. If you are not the intended recipient, any review, use, disclosure, or distribution is prohibited.',
-    'Emails or their attachments containing personally identifiable information (PII) may include content subject to the Privacy Act of 1974 and are designated “Confidential – Privacy Sensitive.” Unauthorized use or disclosure may result in civil and criminal penalties.',
-    'If you received this message in error, please notify the sender immediately by replying to this email and delete all copies.'
-  ];
-  const signature = '<div style="margin:28px 0 0;border-top:1px solid #e5e5e5;padding-top:22px">' +
-    '<table role="presentation" cellpadding="0" cellspacing="0" style="background:#111;color:#fff;border-radius:8px;width:100%;max-width:420px">' +
-    '<tr><td style="padding:12px;width:76px;vertical-align:middle"><img src="' + MINUTES.portal +
-    'assets/club-skull.webp" width="74" height="74" alt="BoneShakers Social Club" style="display:block"></td>' +
-    '<td style="padding:12px 14px 12px 0;line-height:1.45;overflow-wrap:anywhere">' +
-    '<strong style="color:#ff777f;font-size:18px">Amy Melfy</strong><br><strong>Secretary · BSSC</strong><br>' +
-    'BoneShakers Social Club<br><span style="font-size:12px;color:#ddd">501(c)(3) nonprofit organization</span><br>' +
-    '<a style="font-size:12px;color:#d5deff" href="mailto:' + MINUTES.distributionSender + '">' +
-    MINUTES.distributionSender + '</a><br>' +
-    '<a style="font-size:12px;color:#d5deff" href="https://www.boneshakerssocialclub.com/">www.boneshakerssocialclub.com</a>' +
-    ' · <a style="font-size:12px;color:#d5deff" href="https://www.facebook.com/boneshakers.sc">Facebook</a></td></tr></table>' +
-    '<div style="margin-top:18px;font-size:11px;line-height:1.55;color:#555"><strong>Confidentiality Notice</strong>' +
-    notice.map(paragraph => '<p style="margin:6px 0">' + minutesHtml_(paragraph) + '</p>').join('') + '</div></div>';
-  const footer = {html: signature, text: 'Amy Melfy\nSecretary · BSSC\nBoneShakers Social Club\n' +
-    MINUTES.distributionSender + '\nwww.boneshakerssocialclub.com\nhttps://www.facebook.com/boneshakers.sc\n\nConfidentiality Notice\n' + notice.join('\n\n')};
-  return minutesMessage_(record, email, subject, description, 'Read the ' + date + ' minutes', url, footer);
+  const subject = (record.testRun ? '[BSSC TEST] ' : '') + 'BSSC ' + meeting + ' Meeting Minutes | ' + date;
+  const testLabel = record.testRun ? '<p style="margin:0 0 8px;font-size:12px;color:#a51d35">TEST WORKFLOW</p>' : '';
+  const htmlBody = `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f5f4f2;color:#211e1e;font-family:Arial,sans-serif"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;background:#fff;border:1px solid #e8e4df;border-top:4px solid #a51d35;border-radius:8px;text-align:left"><tr><td style="padding:25px 28px 12px"><table role="presentation" cellspacing="0" cellpadding="0"><tr><td style="padding-right:10px"><img width="38" height="38" alt="" src="https://bsscvb-maker.github.io/bsscportal/bssc-favicon.png" style="display:block"></td><td style="font-size:12px;font-weight:bold;letter-spacing:1px;color:#625754">BONESHAKERS SOCIAL CLUB</td></tr></table></td></tr><tr><td style="padding:8px 28px 24px">${testLabel}<p style="margin:0 0 8px;color:#a51d35;font-size:12px;font-weight:bold">${minutesHtml_(date.toUpperCase())}</p><h1 style="font-size:28px;line-height:1.2;margin:0 0 12px">${minutesHtml_(meeting)} Meeting Minutes</h1><p style="font-size:15px;line-height:1.6;margin:0 0 20px">The approved minutes from our ${minutesHtml_(date)} meeting are ready to read.</p><a href="${minutesHtml_(url)}" style="background:#a51d35;color:#fff;border-radius:6px;padding:13px 20px;display:inline-block;text-decoration:none;font-weight:bold;font-size:14px">Read the minutes</a><p style="font-size:12px;color:#665d58;margin:10px 0 0">No sign-in required.</p></td></tr><tr><td style="border-top:1px solid #eee8e3;padding:18px 28px;font-size:13px;line-height:1.5"><strong style="font-size:15px;color:#a51d35">Amy Melfy</strong><br>Secretary · BoneShakers Social Club<br><a href="mailto:secretary@boneshakerssocialclub.com" style="color:#514542">secretary@boneshakerssocialclub.com</a></td></tr><tr><td style="background:#faf8f6;padding:14px 28px 20px;color:#625754;font-size:11px;line-height:1.5"><strong>Confidentiality Notice</strong><p style="margin:6px 0 0">This email, including any attachments, is intended only for the designated recipient(s) and may contain confidential, privileged, or legally protected information. If you are not the intended recipient, any review, use, disclosure, or distribution is prohibited.</p><p style="margin:6px 0 0">Emails or their attachments containing personally identifiable information (PII) may include content subject to the Privacy Act of 1974 and are designated “Confidential – Privacy Sensitive.” Unauthorized use or disclosure may result in civil and criminal penalties.</p><p style="margin:6px 0 0">If you received this message in error, please notify the sender immediately by replying to this email and delete all copies.</p></td></tr></table></td></tr></table>`;
+  const body = `The approved minutes from our ${date} meeting are ready to read.\n\n${url}\n\nAmy Melfy\nSecretary · BoneShakers Social Club\n\nConfidentiality Notice\nThis email, including any attachments, is intended only for the designated recipient(s) and may contain confidential, privileged, or legally protected information. If you are not the intended recipient, any review, use, disclosure, or distribution is prohibited.\n\nEmails or their attachments containing personally identifiable information (PII) may include content subject to the Privacy Act of 1974 and are designated “Confidential – Privacy Sensitive.” Unauthorized use or disclosure may result in civil and criminal penalties.\n\nIf you received this message in error, please notify the sender immediately by replying to this email and delete all copies.`;
+  return {to: email, subject, body, htmlBody, name: 'BoneShakers Social Club'};
 }
 
 function minutesMessage_(record, email, title, description, action, url, footer) {
@@ -683,7 +664,7 @@ function minutesRetry_(record, file, actor, roster) {
 function minutesRecipients_(record, roster) {
   if (record.testRun) return [{name: 'Roster distribution test inbox', email: MINUTES.testDistribution}];
   if (MINUTES.testMode) return [];
-  const directory = (record.audience === 'members' ? roster.members : minutesBoardDirectory_(roster)).filter(member => member.email);
+  const directory = (record.type === 'general' && record.audience === 'members' ? roster.members : minutesBoardDirectory_(roster)).filter(member => member.email);
   return [...new Map(directory.map(member => [member.email, member])).values()]
     .sort((a,b) => a.email.localeCompare(b.email));
 }
