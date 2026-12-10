@@ -733,7 +733,7 @@
       'Email sent': "Date and time the minutes email was sent, in Eastern Time.",
       'First link open (ET)': "Date and time the emailed minutes link was first used, in Eastern Time.",
       'Time from send to open': "How long it took from sending the email until its minutes link was first used.",
-      'Opened within': "How soon after the email was sent its minutes link was first used. Each longer time period includes the shorter periods.",
+      'Opened within': "How many links were used within each time period after sending. Results stay pending until every tracked email in this view has reached that time period. Longer periods include shorter periods.",
       'Recipients': "Number of tracked emailed minutes links first used within the stated time period. This is not a count of email opens.",
       'Share of tracked sends': "Percentage of all tracked emails whose minutes link was used within the stated time period."
     };
@@ -889,6 +889,12 @@
       const windows = [['20 minutes', 20 * 60 * 1000], ['1 day', 86400000], ['2 days', 2 * 86400000], ['2 weeks', 14 * 86400000]];
       box.append(engagementTable(['Opened within', 'Recipients', 'Share of tracked sends'],
         windows.map(([label, limit]) => {
+          const now = Date.now();
+          const complete = tracked.every(row => {
+            const sent = Date.parse(row.sentAt);
+            return Number.isFinite(sent) && now - sent >= limit;
+          });
+          if (!complete) return [label, 'Pending', '—'];
           const count = opened.filter(row => {
             const delay = openingDelay(row);
             return delay !== null && delay <= limit;
