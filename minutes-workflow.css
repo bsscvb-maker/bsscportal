@@ -100,3 +100,18 @@ body[data-minutes-guest]{background:#111113}
 .minutes-member-content h3{color:#a61029;border-bottom:1px solid #ead7db;font-size:1.08rem;margin:14px 0 5px;padding-bottom:4px}
 .minutes-notification-preview{display:block;border:0;width:100%;height:430px;background:#111113;border-radius:8px}
 @media(max-width:540px){.minutes-member-masthead{gap:14px}.minutes-member-actions{justify-content:flex-start}}
+
+.minutes-metric-label{appearance:none;border:0;background:transparent;color:inherit;font:inherit;font-weight:inherit;text-align:left;padding:0;cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
+.minutes-metric-label:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.minutes-metric-help{margin:0 0 8px;padding:10px 12px;background:#f2f3f4;border-radius:7px;color:#212228;line-height:1.4}
+@media(max-width:640px){
+  .minutes-engagement-table{overflow:visible}
+  .minutes-engagement-table table,.minutes-engagement-table thead,.minutes-engagement-table tbody{display:block}
+  .minutes-engagement-table thead tr{display:flex;flex-wrap:wrap;gap:4px;background:#252527;padding:5px;border-radius:7px}
+  .minutes-engagement-table thead th{padding:0;border:0;background:none}
+  .minutes-metric-label{min-height:44px;padding:6px 8px;font-size:13px}
+  .minutes-engagement-table tbody tr{display:grid;gap:0;margin:8px 0;border:1px solid #d8d8da;border-radius:8px}
+  .minutes-engagement-table td{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:8px 10px;overflow-wrap:anywhere}
+  .minutes-engagement-table td::before{content:attr(data-metric-label);font-weight:600}
+  .minutes-engagement-table td:last-child{border-bottom:0}
+}
