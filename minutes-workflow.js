@@ -4,6 +4,8 @@
   let dialog;
   let state;
   let openRequest = 0;
+  const reader = document.body.hasAttribute('data-minutes-reader');
+  const readerLink = reader && /^#([a-f0-9-]{36})\.([a-f0-9-]{36})$/.exec(location.hash);
   const guest = document.body.hasAttribute('data-minutes-guest');
   const guestLink = guest && /^#([a-f0-9-]{36})\.([a-f0-9]{64})$/.exec(location.hash);
 
@@ -76,11 +78,12 @@
   async function request(action, data = {}) {
     const url = endpoint();
     if (!url) throw Error('The minutes service is awaiting activation.');
-    if (!guest && !accessToken) throw Error('Sign in to the portal to view meeting minutes.');
+    if (reader && !readerLink) throw Error('Open the private minutes link from your email.');
+    if (!reader && !guest && !accessToken) throw Error('Sign in to the portal to view meeting minutes.');
     const response = await fetch(url, {
       method: 'POST',
       headers: {'Content-Type': 'text/plain;charset=UTF-8'},
-      body: JSON.stringify({action, ...data, ...(guest ? {id: guestLink[1], reviewToken: guestLink[2]} : {token: accessToken})}),
+      body: JSON.stringify({action, ...data, ...(reader ? {id: readerLink[1], minutesToken: readerLink[2]} : guest ? {id: guestLink[1], reviewToken: guestLink[2]} : {token: accessToken})}),
       signal: AbortSignal.timeout(45000)
     });
     if (!response.ok) throw Error('The minutes service is temporarily unavailable.');
@@ -887,7 +890,7 @@
     link.download = result.filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
-    message('PDF ready.', false, true);
+    if (!reader) message('PDF ready.', false, true);
   }
 
   function publishedMinutesPage(record, allowDownload = true) {
@@ -917,7 +920,16 @@
     lines.forEach(line => paper.append(element(line.heading ? 'h3' : 'p', line.text || ' ')));
     page.append(masthead);
     if (allowDownload) {
-      const bar = actions(button('Download PDF', run(() => downloadApprovedPdf(record)), true));
+      const bar = actions(button('Download PDF', reader ? async () => {
+        const status = document.getElementById('minutes-reader-status');
+        try {
+          status.textContent = 'Preparing the PDF…';
+          await downloadApprovedPdf(record);
+          status.textContent = 'PDF ready.';
+        } catch (error) {
+          status.textContent = error.message;
+        }
+      } : run(() => downloadApprovedPdf(record)), true));
       bar.classList.add('minutes-member-actions');
       page.append(bar);
     }
@@ -1144,6 +1156,15 @@
     }).catch(() => {});
   }
 
+  if (reader) {
+    const status = document.getElementById('minutes-reader-status');
+    request('get').then(({record}) => {
+      document.title = record.title + ' | BoneShakers Social Club';
+      status.textContent = '';
+      document.querySelector('main').append(publishedMinutesPage(record));
+    }).catch(() => { status.textContent = 'This minutes link is unavailable. Open the link from your email.'; });
+    return;
+  }
   if (guest) open(guestLink?.[1]);
 
   window.bsscMinutesWorkflow = {attach, restore};
