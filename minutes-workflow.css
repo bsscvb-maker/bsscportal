@@ -223,20 +223,27 @@ body[data-minutes-guest]{background:#111113}
   color: #19191b;
   font: inherit;
 }
-.minutes-executive .exec-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 18px 0 14px;
-  padding-bottom: 10px;
+.minutes-stats-section {
+  margin-block: 20px;
+}
+.minutes-stats-section > h3 {
+  padding-bottom: 7px;
   border-bottom: 1px solid #aaa;
 }
-.minutes-executive .exec-tabs button[aria-pressed="true"] {
-  background: #a6192e;
-  border-color: #a6192e;
-  color: #fff;
+.minutes-activity-card {
+  scroll-margin-top: 90px;
 }
-.minutes-executive .exec-pane[hidden] { display: none; }
+.minutes-executive .minutes-engagement-table {
+  max-height: 26rem;
+  overflow: auto;
+}
+.minutes-executive .minutes-engagement-table th {
+  position: sticky;
+  top: 0;
+}
+@media (max-width: 650px) {
+  .minutes-executive .minutes-engagement-table th { position: static; }
+}
 .minutes-executive .minutes-kpi-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   max-width: 780px;

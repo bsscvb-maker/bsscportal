@@ -1163,8 +1163,6 @@
       member.add(new Option((row.name || row.email) + (row.sharedMailbox ? ' (shared mailbox)' : ''), row.email));
     }
     member.value = members.has(selectedMember) ? selectedMember : '';
-    const tabNames = ['Overview', 'Member Engagement', 'Historical Trends', 'Detailed Analytics', 'PDF Downloads', 'Repeat Visits', 'Last Visit'];
-    let activeTab = Math.max(0, tabNames.indexOf(results.dataset.activeTab));
     const render = () => {
       applyTheme();
       const yearMeetings = meetings.filter(meeting => {
@@ -1190,49 +1188,52 @@
       }
       for (const person of people.values()) person.category = engagementCategory(person.history);
       const [cards, charts] = dashboardCharts(tracked, people);
-      const tabs = element('div', '', 'exec-tabs');
-      const panes = tabNames.map(() => element('section', '', 'exec-pane'));
-      const controls = tabNames.map((name, index) => button(name, () => activate(index)));
-      function activate(index) {
-        activeTab = index;
-        results.dataset.activeTab = tabNames[index];
-        panes.forEach((pane, position) => {
-          pane.hidden = position !== index;
-          controls[position].setAttribute('aria-pressed', String(position === index));
-        });
-      }
-      tabs.append(...controls);
-      const overviewCharts = element('div','','minutes-chart-grid');
-      const historicalCharts = element('div','','minutes-chart-grid');
-      const detailedCharts = element('div','','minutes-chart-grid');
-      const chartNodes = [...charts.children];
-      overviewCharts.append(chartNodes[0],chartNodes[1]);
-      const [, yearCharts] = dashboardCharts(yearly, people);
-      historicalCharts.append(...[0, 3, 4].map(index => yearCharts.children[index]));
-      detailedCharts.append(...chartNodes.slice(2));
-      const drilldowns = new Map([[8, 4], [6, 5], [5, 6]]);
-      for (const [cardIndex, tabIndex] of drilldowns) {
-        const card = cards.children[cardIndex];
-        const value = card.querySelector('strong');
+      const overview = element('section', '', 'minutes-stats-section');
+      overview.append(element('h3', 'Overview'));
+      if (!tracked.length) overview.append(element('p', 'No tracked email distributions for this selection.', 'minutes-engagement-note'));
+      overview.append(cards);
+
+      const activity = element('section', '', 'minutes-stats-section');
+      activity.append(element('h3', 'Member activity'));
+      const [downloads, repeats, lastVisit] = ['PDF Downloads', 'Repeat Visits', 'Last Visit'].map(title => {
+        const card = element('section', '', 'minutes-flow-card minutes-activity-card');
+        const heading = element('h4', title);
+        heading.tabIndex = -1;
+        card.append(heading);
+        return card;
+      });
+      appendActivityDetails([downloads, repeats, lastVisit], tracked);
+      activity.append(lastVisit, repeats, downloads);
+      for (const [cardIndex, target] of [[5, lastVisit], [6, repeats], [8, downloads]]) {
+        const value = cards.children[cardIndex].querySelector('strong');
         const link = button(value.textContent, () => {
-          activate(tabIndex);
-          controls[tabIndex].focus();
+          target.firstElementChild.focus({preventScroll: true});
+          target.scrollIntoView({block: 'start'});
         });
         link.className = 'minutes-kpi-value minutes-kpi-link';
-        link.setAttribute('aria-label', tabNames[tabIndex] + ', ' + value.textContent + '. View members');
+        link.setAttribute('aria-label', target.firstElementChild.textContent + ', ' + value.textContent + '. View members');
         link.title = 'View members';
         value.replaceWith(link);
       }
-      if (!tracked.length) panes[0].append(element('p', 'No tracked email distributions for this selection.', 'minutes-engagement-note'));
-      panes[0].append(cards, overviewCharts);
-      panes[2].append(element('p', 'Historical trends span all months in the selected year.', 'minutes-engagement-note'), historicalCharts);
-      panes[3].append(detailedCharts);
-      appendActivityDetails(panes.slice(4), tracked);
-      results.replaceChildren(tabs, ...panes);
-      activate(activeTab);
+
+      const byMember = element('section', '', 'minutes-stats-section');
+      byMember.append(element('h3', 'Stats by member'));
+      const [, yearCharts] = dashboardCharts(yearly, people);
+      const historical = element('section', '', 'minutes-stats-section');
+      historical.append(element('h3', 'Historical trends'),
+        element('p', 'Historical trends span all months in the selected year.', 'minutes-engagement-note'));
+      const historicalCharts = element('div', '', 'minutes-chart-grid');
+      historicalCharts.append(...[0, 3, 4].map(index => yearCharts.children[index]));
+      historical.append(historicalCharts);
+      const readership = element('section', '', 'minutes-stats-section');
+      readership.append(element('h3', 'Readership and response times'));
+      const readershipCharts = element('div', '', 'minutes-chart-grid');
+      const chartNodes = [...charts.children];
+      readershipCharts.append(chartNodes[1], chartNodes[2]);
+      readership.append(readershipCharts);
       const details = [...people.values()].sort((a, b) => (a.row.name || a.row.email).localeCompare(b.row.name || b.row.email));
       if (details.length) {
-        panes[1].append(element('h3', 'By member'), engagementTable(
+        byMember.append(engagementTable(
           ['Name', 'Engagement', 'Tracked sends', 'Opened', 'Open rate', 'Median time to open', ...viewingHeaders],
           details.map(({row, category, history: sends}) => {
             const opened = sends.filter(send => send.firstOpenedAt).length;
@@ -1240,13 +1241,19 @@
               sends.length, opened, rate(opened, sends.length), durationLabel(openingSpread(sends).median), ...viewingValues(sends)];
           })));
       }
-      if (history.length) panes[3].append(openingTimeline(history, true));
+      if (history.length) readership.append(openingTimeline(history, true));
       if (yearMeetings.length) {
-        panes[2].append(element('h3', 'By meeting'), engagementTable(['Meeting', 'Tracked sends', 'Open rate'],
+        historical.append(element('h4', 'By meeting'), engagementTable(['Meeting', 'Tracked sends', 'Open rate'],
           yearMeetings.map(meeting => {
             const sends = sentWithTracking(meeting.recipients.filter(row => !member.value || row.email === member.value));
             return [meeting.title, sends.length, rate(sends.filter(row => row.firstOpenedAt).length, sends.length)];
           })));
+      }
+      results.replaceChildren(overview, activity, byMember, readership, historical);
+      for (const table of results.querySelectorAll('.minutes-engagement-table')) {
+        table.tabIndex = 0;
+        table.setAttribute('role', 'region');
+        table.setAttribute('aria-label', table.closest('section').querySelector('h3, h4').textContent);
       }
     };
     for (const control of [year, month, type, member]) control.onchange = render;
@@ -1261,15 +1268,15 @@
     const visits = tracked.map(row => ({...row, latest: row.lastViewedAt || row.firstOpenedAt}))
       .filter(row => row.latest).sort((a, b) => Date.parse(b.latest) - Date.parse(a.latest));
     const activity = [
-      [downloads, 'PDF Downloads', 'Each count represents a PDF request through a tracked email link.', [...base, 'PDF downloads'],
+      [downloads, 'Each count represents a PDF request through a tracked email link.', [...base, 'PDF downloads'],
         pdfRows.map(row => [...identify(row), row.pdfDownloads]), 'No PDF requests recorded for this selection.'],
-      [repeats, 'Repeat Visits', 'A repeat visit is any recorded session after the first session for that member and meeting.', [...base, 'Total visits', 'Repeat visits', 'Last viewed'],
+      [repeats, 'A repeat visit is any recorded session after the first session for that member and meeting.', [...base, 'Total visits', 'Repeat visits', 'Last viewed'],
         repeatRows.map(row => [...identify(row), row.visits, row.visits - 1, shownTime(row.lastViewedAt)]), 'No repeat sessions recorded for this selection.'],
-      [lastVisit, 'Last Visit', visits.length ? 'Most recent · ' + (visits[0].name || visits[0].email) + ' · ' + shownTime(visits[0].latest) : 'Latest recorded activity by member and meeting, in Eastern Time.', [...base, 'Last activity', 'Activity recorded'],
+      [lastVisit, visits.length ? 'Most recent · ' + (visits[0].name || visits[0].email) + ' · ' + shownTime(visits[0].latest) : 'Latest recorded activity by member and meeting, in Eastern Time.', [...base, 'Last activity', 'Activity recorded'],
         visits.map(row => [...identify(row), shownTime(row.latest), row.lastViewedAt ? 'Viewing activity' : 'First link open']), 'No visits recorded for this selection.']
     ];
-    for (const [pane, title, description, headers, rows, empty] of activity) {
-      pane.append(element('h3', title), element('p', description, 'minutes-engagement-note'),
+    for (const [card, description, headers, rows, empty] of activity) {
+      card.append(element('p', description, 'minutes-engagement-note'),
         rows.length ? engagementTable(headers, rows) : element('p', empty));
     }
   }
