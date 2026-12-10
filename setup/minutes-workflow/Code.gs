@@ -583,13 +583,35 @@ function minutesApprovedPdf_(record) {
 }
 
 function minutesDistributionMessage_(record, email, url) {
-  const subject = 'BoneShakers ' + MINUTES.sections[record.type] + ' meeting minutes are available';
-  const description = 'The approved meeting minutes for ' + record.date +
-    ' are available in Club Records. Open the minutes to read them or download a PDF. The portal records when you first open this link after signing in.';
-  return minutesMessage_(record, email, subject, description, 'Open approved minutes', url);
+  const meeting = MINUTES.sections[record.type];
+  const date = Utilities.formatDate(new Date(record.date + 'T12:00:00Z'), 'America/New_York', 'MMMM d, yyyy');
+  const subject = 'BoneShakers ' + meeting + ' meeting minutes are available';
+  const description = 'The approved minutes from the ' + date + ' ' + meeting.toLowerCase() +
+    ' meeting are ready. Use the link below to open the minutes directly. No sign-in is required.';
+  const notice = [
+    'This email, including any attachments, is intended only for the designated recipient(s) and may contain confidential, privileged, or legally protected information. If you are not the intended recipient, any review, use, disclosure, or distribution is prohibited.',
+    'Emails or their attachments containing personally identifiable information (PII) may include content subject to the Privacy Act of 1974 and are designated “Confidential – Privacy Sensitive.” Unauthorized use or disclosure may result in civil and criminal penalties.',
+    'If you received this message in error, please notify the sender immediately by replying to this email and delete all copies.'
+  ];
+  const signature = '<div style="margin:28px 0 0;border-top:1px solid #e5e5e5;padding-top:22px">' +
+    '<table role="presentation" cellpadding="0" cellspacing="0" style="background:#111;color:#fff;border-radius:8px;width:100%;max-width:420px">' +
+    '<tr><td style="padding:12px;width:76px;vertical-align:middle"><img src="' + MINUTES.portal +
+    'assets/club-skull.webp" width="74" height="74" alt="BoneShakers Social Club" style="display:block"></td>' +
+    '<td style="padding:12px 14px 12px 0;line-height:1.45;overflow-wrap:anywhere">' +
+    '<strong style="color:#ff777f;font-size:18px">Amy Melfy</strong><br><strong>Secretary · BSSC</strong><br>' +
+    'BoneShakers Social Club<br><span style="font-size:12px;color:#ddd">501(c)(3) nonprofit organization</span><br>' +
+    '<a style="font-size:12px;color:#d5deff" href="mailto:' + MINUTES.distributionSender + '">' +
+    MINUTES.distributionSender + '</a><br>' +
+    '<a style="font-size:12px;color:#d5deff" href="https://www.boneshakerssocialclub.com/">www.boneshakerssocialclub.com</a>' +
+    ' · <a style="font-size:12px;color:#d5deff" href="https://www.facebook.com/boneshakers.sc">Facebook</a></td></tr></table>' +
+    '<div style="margin-top:18px;font-size:11px;line-height:1.55;color:#555"><strong>Confidentiality Notice</strong>' +
+    notice.map(paragraph => '<p style="margin:6px 0">' + minutesHtml_(paragraph) + '</p>').join('') + '</div></div>';
+  const footer = {html: signature, text: 'Amy Melfy\nSecretary · BSSC\nBoneShakers Social Club\n' +
+    MINUTES.distributionSender + '\nwww.boneshakerssocialclub.com\nhttps://www.facebook.com/boneshakers.sc\n\nConfidentiality Notice\n' + notice.join('\n\n')};
+  return minutesMessage_(record, email, subject, description, 'Read the ' + date + ' minutes', url, footer);
 }
 
-function minutesMessage_(record, email, title, description, action, url) {
+function minutesMessage_(record, email, title, description, action, url, footer) {
   const subject = (record.testRun ? '[BSSC TEST] ' : '') + title;
   const escape = value => String(value).replace(/[&<>"']/g, char =>
     ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[char]);
@@ -601,8 +623,8 @@ function minutesMessage_(record, email, title, description, action, url) {
     '<div style="padding:24px;color:#161616">' + (test ? '<p style="color:#a00d26"><strong>TEST WORKFLOW</strong></p>' : '') +
     '<h1 style="font-size:22px">' + escape(title) + '</h1><p>' + escape(description) + '</p>' +
     '<p><a style="display:inline-block;background:#c8102e;color:white;border-radius:6px;padding:12px 18px;text-decoration:none" href="' +
-    escape(url) + '">' + escape(action) + '</a></p></div></div></div>';
-  return {to: email, subject, body: test + description + '\n\n' + action + ': ' + url,
+    escape(url) + '">' + escape(action) + '</a></p>' + (footer?.html || '') + '</div></div></div>';
+  return {to: email, subject, body: test + description + '\n\n' + action + ': ' + url + (footer ? '\n\n' + footer.text : ''),
     htmlBody, name: 'BoneShakers Social Club'};
 }
 
