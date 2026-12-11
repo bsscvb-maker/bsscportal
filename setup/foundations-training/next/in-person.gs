@@ -70,6 +70,7 @@ function inPersonInvitations_(book){
  return {sent,reviewed};
 }
 function processInPersonInvitations(){
+ try{trainingAdminDailyDigest();}catch(error){console.error('Daily training summary failed: '+error.message);}
  if(lmsIdentity_()!==LMS_OWNER)throw Error('Only the BSSC service owner can process invitations.');
  const lock=LockService.getScriptLock();if(!lock.tryLock(20000))throw Error('Training records are busy.');
  try{const result=inPersonInvitations_(SpreadsheetApp.openById(LMS_BOOK));console.log('In-person invitations processed. Sent: '+result.sent+'. Needs review: '+result.reviewed+'. No attestations signed.');}finally{lock.releaseLock();}
