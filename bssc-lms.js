@@ -92,19 +92,6 @@ window.BSSCLms=(()=>{
   };
   return {last,since,idle:elapsed(last),atSection:elapsed(since)};
  }
- function progressReminderDraft(e){
-  const email=String(e.Email||'').trim();
-  if(!/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(email))return '';
-  const name=String(e['Full Name']||'').trim().split(/\s+/)[0];
-  const body=[
-   'Hi '+name+',',
-   'Your BSSC Foundations training is still in progress. Your next step is to '+String(e.action).toLowerCase()+'.',
-   'Pick up where you left off: '+new URL('training/',location.href.split('#')[0]).href,
-   'If you need help getting back in, reply and let us know.',
-   'Thanks,\nBSSC Training'
-  ].join('\n\n');
-  return 'mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent('Continue your BSSC Foundations training')+'&body='+encodeURIComponent(body);
- }
  function trainingSummary(enrollments){
   const key=name=>String(name||'').trim().toLowerCase();
   const assigned=new Map();
@@ -162,17 +149,23 @@ window.BSSCLms=(()=>{
   const lastActivity=e=>Date.parse(progressTiming(e).last)||0;
   return lastActivity(b)-lastActivity(a);
  });
- target.innerHTML=`<div class="bssc-lms"><header class="lms-header"><h2>Foundations training</h2><div class="lms-toolbar"><nav class="lms-view-tabs" aria-label="LMS views"><button data-lms-view="learners" aria-pressed="${view==='learners'}" class="membership-tab ${view==='learners'?'active':''}">Member progress</button><button data-lms-view="attestations" aria-pressed="${view==='attestations'}" class="membership-tab ${view==='attestations'?'active':''}">Send attestations</button><button data-lms-view="history" aria-pressed="${view==='history'}" class="membership-tab ${view==='history'?'active':''}">History</button></nav><div class="lms-toolbar-actions"><button type="button" class="lms-tool lms-tool-primary" data-lms-enroll>Enrollment</button><a class="lms-tool" href="training/preview.html" target="_blank" rel="noopener">Preview training</a><details class="lms-tools-menu"><summary class="lms-tool">Advanced options</summary><div class="lms-tools-panel"><button type="button" data-lms-verified>Record verified completion</button><button type="button" data-lms-export>Export visible records</button></div></details></div></div></header>${!connected?'<div class="lms-connection" role="status"><strong>Record storage is ready. Automatic learner tracking is not connected yet.</strong><span>The current test drive saves progress in the learner’s browser. It does not populate official records here. Enrollment records can be prepared now.</span></div>':''}${view==='learners'?trainingSummary(all.filter(e=>!settings['Course Version']||e['Course Version']===settings['Course Version'])):''}<section class="workspace-card"><div class="lms-filters" ${view==='attestations'?'hidden':''}><label>Find member<input data-lms-search value="${esc(query)}" placeholder="Name, email, or member ID"></label><label ${view==='history'?'hidden':''}>Status<select data-lms-status>${['all','Not started','In progress','Rewatch required','Attestation pending','Complete','overdue'].map(v=>'<option value="'+v+'"'+(filter===v?' selected':'')+'>'+({all:'All statuses',overdue:'Overdue'}[v]||v)+'</option>').join('')}</select></label><label>Records<select data-lms-mode><option${mode==='Official'?' selected':''}>Official</option><option${mode==='Practice'?' selected':''}>Practice</option></select></label></div><p class="lms-small" ${view==='attestations'?'hidden':''}>Times shown in Eastern Time. Progress means section quizzes passed; video watch progress is shown inside each learner record.</p><div data-lms-console></div><div data-lms-history></div><div class="lms-table-wrap" data-lms-list><table class="data-table"><thead><tr><th>Member</th><th>Status</th><th>Course progress</th><th>Next step</th><th aria-sort="descending">Last activity</th>${filter==='In progress'?'<th>Assigned</th><th>Started</th><th>Time on current section</th><th>Reminder</th>':''}<th>Due</th></tr></thead><tbody>${visible.map(e=>{const timing=progressTiming(e),draft=mode==='Official'&&filter==='In progress'?progressReminderDraft(e):'';return `<tr><td><button class="lms-name" data-lms-open="${esc(e['Enrollment ID'])}">${esc(e['Full Name'])}</button><small>${esc(e.Email)}</small><small>${esc(e['Membership Status'])}</small></td><td><span class="lms-tag ${e.status==='Complete'?'complete':e.status==='Rewatch required'?'rewatch':''}">${esc(e.status)}</span>${e.overdue?'<small class="lms-overdue">Overdue</small>':''}</td><td><strong>${e.inPerson?(e.status==='Complete'?'100':'Attendance recorded'):Math.round(e.passed/7*100)}${e.inPerson&&e.status!=='Complete'?'':'%'}</strong><progress max="7" value="${e.inPerson?(e.status==='Complete'?7:0):e.passed}"></progress><small>${e.inPerson?'In person · '+(e.verified?'verified by club leadership':e.status==='Complete'?'attestation signed':'attestation pending'):e.passed+' of 7 sections passed'}</small></td><td>${esc(e.action)}</td><td>${date(timing.last)}${filter==='In progress'?'<small>Inactive: '+esc(timing.idle)+'</small>':''}</td>${filter==='In progress'?'<td>'+date(e['Assigned At'])+'</td><td>'+date(e['First Started At'])+'</td><td>'+esc(timing.atSection)+'<small>'+date(timing.since)+'</small></td><td>'+(draft?'<a class="lms-tool" href="'+esc(draft)+'">Draft reminder</a>':'—')+'</td>':''}<td>${date(e['Due At'])}</td></tr>`}).join('')||'<tr><td colspan="'+(filter==='In progress'?10:6)+'">'+(all.length?'No members match these filters.':'No '+esc(mode.toLowerCase())+' enrollments yet. Normal enrollment starts from the member roster.')+'</td></tr>'}</tbody></table></div></section><div data-lms-detail></div></div>`;
+ target.innerHTML=`<div class="bssc-lms"><header class="lms-header"><h2>Foundations training</h2><div class="lms-toolbar"><nav class="lms-view-tabs" aria-label="LMS views"><button data-lms-view="learners" aria-pressed="${view==='learners'}" class="membership-tab ${view==='learners'?'active':''}">Member progress</button><button data-lms-view="attestations" aria-pressed="${view==='attestations'}" class="membership-tab ${view==='attestations'?'active':''}">Send attestations</button><button data-lms-view="history" aria-pressed="${view==='history'}" class="membership-tab ${view==='history'?'active':''}">History</button></nav><div class="lms-toolbar-actions"><button type="button" class="lms-tool lms-tool-primary" data-lms-enroll>Enrollment</button><a class="lms-tool" href="training/preview.html" target="_blank" rel="noopener">Preview training</a><details class="lms-tools-menu"><summary class="lms-tool">Advanced options</summary><div class="lms-tools-panel"><button type="button" data-lms-verified>Record verified completion</button><button type="button" data-lms-export>Export visible records</button></div></details></div></div></header>${!connected?'<div class="lms-connection" role="status"><strong>Record storage is ready. Automatic learner tracking is not connected yet.</strong><span>The current test drive saves progress in the learner’s browser. It does not populate official records here. Enrollment records can be prepared now.</span></div>':''}${view==='learners'?trainingSummary(all.filter(e=>!settings['Course Version']||e['Course Version']===settings['Course Version'])):''}<section class="workspace-card"><div class="lms-filters" ${view==='attestations'?'hidden':''}><label>Find member<input data-lms-search value="${esc(query)}" placeholder="Name, email, or member ID"></label><label ${view==='history'?'hidden':''}>Status<select data-lms-status>${['all','Not started','In progress','Rewatch required','Attestation pending','Complete','overdue'].map(v=>'<option value="'+v+'"'+(filter===v?' selected':'')+'>'+({all:'All statuses',overdue:'Overdue'}[v]||v)+'</option>').join('')}</select></label><label>Records<select data-lms-mode><option${mode==='Official'?' selected':''}>Official</option><option${mode==='Practice'?' selected':''}>Practice</option></select></label></div><p class="lms-small" ${view==='attestations'?'hidden':''}>Times shown in Eastern Time. Progress means section quizzes passed; video watch progress is shown inside each learner record.</p>${view==='learners'&&filter==='In progress'&&mode==='Official'?'<div class="lms-actions"><button type="button" class="lms-tool lms-tool-primary" data-lms-progress-batch>Send progress reminders</button></div>':''}<div data-lms-console></div><div data-lms-history></div><div class="lms-table-wrap" data-lms-list><table class="data-table"><thead><tr><th>Member</th><th>Status</th><th>Course progress</th><th>Next step</th><th aria-sort="descending">Last activity</th>${filter==='In progress'?'<th>Assigned</th><th>Started</th><th>Time on current section</th><th>Reminder</th>':''}<th>Due</th></tr></thead><tbody>${visible.map(e=>{const timing=progressTiming(e),canRemind=mode==='Official'&&filter==='In progress'&&e['Course Version']===settings['Course Version']&&e.Email;return `<tr><td><button class="lms-name" data-lms-open="${esc(e['Enrollment ID'])}">${esc(e['Full Name'])}</button><small>${esc(e.Email)}</small><small>${esc(e['Membership Status'])}</small></td><td><span class="lms-tag ${e.status==='Complete'?'complete':e.status==='Rewatch required'?'rewatch':''}">${esc(e.status)}</span>${e.overdue?'<small class="lms-overdue">Overdue</small>':''}</td><td><strong>${e.inPerson?(e.status==='Complete'?'100':'Attendance recorded'):Math.round(e.passed/7*100)}${e.inPerson&&e.status!=='Complete'?'':'%'}</strong><progress max="7" value="${e.inPerson?(e.status==='Complete'?7:0):e.passed}"></progress><small>${e.inPerson?'In person · '+(e.verified?'verified by club leadership':e.status==='Complete'?'attestation signed':'attestation pending'):e.passed+' of 7 sections passed'}</small></td><td>${esc(e.action)}</td><td>${date(timing.last)}${filter==='In progress'?'<small>Inactive: '+esc(timing.idle)+'</small>':''}</td>${filter==='In progress'?'<td>'+date(e['Assigned At'])+'</td><td>'+date(e['First Started At'])+'</td><td>'+esc(timing.atSection)+'<small>'+date(timing.since)+'</small></td><td>'+(canRemind?'<button type="button" class="lms-tool" data-lms-progress-reminder="'+esc(e['Enrollment ID'])+'">Send reminder</button>':'—')+'</td>':''}<td>${date(e['Due At'])}</td></tr>`}).join('')||'<tr><td colspan="'+(filter==='In progress'?10:6)+'">'+(all.length?'No members match these filters.':'No '+esc(mode.toLowerCase())+' enrollments yet. Normal enrollment starts from the member roster.')+'</td></tr>'}</tbody></table></div></section><div data-lms-detail></div></div>`;
  target.querySelectorAll('.lms-summary-names').forEach(button=>{
   button.onclick=()=>button.setAttribute('aria-expanded',String(button.getAttribute('aria-expanded')!=='true'));
   button.onkeydown=event=>{if(event.key==='Escape')button.setAttribute('aria-expanded','false')};
  });
  const progressButton=target.querySelector('[data-lms-progress-view]');
  if(progressButton)progressButton.onclick=()=>{filter='In progress';selected=null;render();target.querySelector('[data-lms-status]').focus();};
+ const progressRecords=visible.filter(e=>e.status==='In progress'&&e.Email&&e['Course Version']===settings['Course Version']);
+ target.querySelector('[data-lms-progress-batch]')?.addEventListener('click',()=>trainingReminders(progressRecords,true));
+ target.querySelectorAll('[data-lms-progress-reminder]').forEach(button=>button.onclick=()=>{
+  const member=progressRecords.find(e=>e['Enrollment ID']===button.dataset.lmsProgressReminder);
+  if(member)trainingReminders([member],true,member['Enrollment ID']);
+ });
  const reminderButton=target.querySelector('[data-lms-reminders]');
  if(reminderButton)reminderButton.onclick=()=>{
   const ids=new Set(reminderButton.dataset.lmsReminders.split(',').filter(Boolean));
-  attestationReminders(all.filter(e=>ids.has(e.attendance?.['Attendance ID'])));
+  trainingReminders(all.filter(e=>ids.has(e.attendance?.['Attendance ID'])));
  };
  target.querySelector('[data-lms-verified]').onclick=recordVerifiedCompletion;target.querySelector('[data-lms-enroll]').onclick=enroll;target.querySelectorAll('[data-lms-view]').forEach(b=>b.onclick=()=>{view=b.dataset.lmsView;selected=null;render()});if(view==='history'){target.querySelector('[data-lms-list]').hidden=true;target.querySelector('[data-lms-history]').innerHTML=historyView();}
  target.querySelector('[data-lms-search]').onchange=e=>{query=e.target.value;render()};target.querySelector('[data-lms-status]').onchange=e=>{filter=e.target.value;render()};target.querySelector('[data-lms-mode]').onchange=e=>{mode=e.target.value;selected=null;render()};
@@ -184,15 +177,19 @@ window.BSSCLms=(()=>{
  }
  function attemptView(a){let questions=[],answers=[];try{questions=JSON.parse(a['Questions JSON']||'[]');answers=JSON.parse(a['Answers JSON']||'[]')}catch{}return `<details class="lms-attempt"><summary>Section ${Number(a.Section)} · Attempt ${Number(a['Attempt Number'])} · ${Number(a.Score)}/${Number(a['Question Count'])} (${Number(a.Percent)}%) · ${truth(a.Passed)?'Passed':'Failed'} · ${date(a['Submitted At'])}</summary><p class="lms-small">Attempt ${esc(a['Attempt ID'])} · Course ${esc(a['Course Version'])}</p>${questions.length?questions.map((q,i)=>{const picked=answers[i],correct=Number(q.answer),missed=picked!==correct;return '<div class="lms-question '+(missed?'missed':'correct')+'"><strong>'+(i+1)+'. '+esc(q.q)+'</strong><p>Your answer: '+esc(q.options?.[picked]??'No answer recorded')+(missed?' · Incorrect':' · Correct')+'</p>'+(missed?'<p>Correct answer: '+esc(q.options?.[correct]??'Not recorded')+'</p>':'')+(q.explanation?'<p>'+esc(q.explanation)+'</p>':'')+'</div>'}).join(''):'<p>Question-level details were not saved with this attempt.</p>'}</details>`}
  function exportList(rows){const fields=['Full Name','Email','Membership Status','Record Type','Course Version','Status','Sections Passed','Next Step','Assigned At','First Started At','Last Active At','Due At','Completed At','Enrollment ID'];const safe=v=>{let s=String(v??'');if(/^[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};const csv=[fields,...rows.map(e=>[e['Full Name'],e.Email,e['Membership Status'],e['Record Type'],e['Course Version'],e.status,e.passed,e.action,e['Assigned At'],e['First Started At'],e['Last Active At'],e['Due At'],e['Completed At'],e['Enrollment ID']])].map(r=>r.map(safe).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='BSSC-LMS-learners.csv';a.click();URL.revokeObjectURL(url)}
- function attestationReminders(records){
+ function trainingReminders(records,progress=false,selectedId=''){
   const modal=document.createElement('dialog');
   modal.className='lms-enroll-dialog lms-reminder-dialog';
   modal.setAttribute('aria-labelledby','lms-reminder-title');
   const sorted=[...records].sort((a,b)=>a['Full Name'].localeCompare(b['Full Name']));
-  modal.innerHTML=`<form><h3 id="lms-reminder-title">Send training confirmation email</h3><p>Members receive the BSSC Training email individually. The president is copied. The test goes only to the president.</p>
-   <fieldset><legend>Pending in-person attestations</legend>
-    ${sorted.length?'<label><input type="checkbox" data-select-all><span>Select all</span></label>': '<p>No pending attestations.</p>'}
-    ${sorted.map(e=>'<label><input type="checkbox" name="attendee" value="'+esc(e.attendance['Attendance ID'])+'"><span>'+esc(e['Full Name'])+'</span></label>').join('')}
+  modal.innerHTML=`<form><h3 id="lms-reminder-title">${progress?'Send progress reminders':'Send training confirmation email'}</h3><p>Members receive the BSSC Training email individually. The president is copied. The test goes only to the president.</p>
+   <fieldset><legend>${progress?'Training in progress':'Pending in-person attestations'}</legend>
+    ${sorted.length?'<label><input type="checkbox" data-select-all><span>Select all</span></label>': '<p>No eligible members are shown.</p>'}
+    ${sorted.map(e=>{
+     const id=progress?e['Enrollment ID']:e.attendance['Attendance ID'];
+     const detail=progress?' · '+e.action+(progressTiming(e).idle==='—'?'':' · Inactive: '+progressTiming(e).idle):'';
+     return '<label><input type="checkbox" name="attendee" value="'+esc(id)+'"'+(id===selectedId?' checked':'')+'><span>'+esc(e['Full Name']+detail)+'</span></label>';
+    }).join('')}
    </fieldset>
    <p role="status" aria-live="polite"></p>
    <div class="lms-actions"><button type="button" class="lms-tool" data-test>Send test to president</button>
@@ -228,7 +225,7 @@ window.BSSCLms=(()=>{
    try{
     const response=await fetch('https://script.google.com/macros/s/AKfycbz5mh45avqAvKNf7b-0OFvU46_MllMjwXyfGOJwtW0qUwpAA5rQZyKAImq5NAGDSniu/exec',{
      method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain;charset=UTF-8'},
-     body:JSON.stringify({action:'sendAttestationReminders',requestId,test:isTest,ids:isTest?[]:ids,token:accessToken}),
+     body:JSON.stringify({action:progress?'sendProgressReminders':'sendAttestationReminders',requestId,test:isTest,ids:isTest?[]:ids,token:accessToken}),
      signal:AbortSignal.timeout(90000)
     });
     const result=await response.json();
@@ -256,6 +253,7 @@ window.BSSCLms=(()=>{
   modal.oncancel=event=>{if(busy)event.preventDefault();};
   modal.onclose=()=>modal.remove();
   document.body.append(modal);
+  sync();
   modal.showModal();
  }
 

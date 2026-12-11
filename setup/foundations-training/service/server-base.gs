@@ -68,7 +68,7 @@ function doPost(e){
  let lock;
  try{
   const input=JSON.parse(e.postData.contents);
-  if(!['sendManualTrainingInvitation','sendAttestationReminders'].includes(input.action))throw Error('Unknown training action.');
+  if(!['sendManualTrainingInvitation','sendAttestationReminders','sendProgressReminders'].includes(input.action))throw Error('Unknown training action.');
   const token=input.token;
   if(typeof token!=='string'||token.length<20||token.length>6000)throw Error('Sign in to the portal again.');
   const check=UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?access_token='+encodeURIComponent(token),{muteHttpExceptions:true});
@@ -82,6 +82,7 @@ function doPost(e){
   if(!lock.tryLock(10000))throw Error('Training is busy. Try again.');
   const book=SpreadsheetApp.openById(LMS_BOOK);
   if(input.action==='sendAttestationReminders')return reply(sendAttestationReminders_(book,input));
+  if(input.action==='sendProgressReminders')return reply(sendProgressReminders_(book,input));
   const enrollment=lmsTable_(book,'LMS Enrollments').rows.find(row=>row[0]===input.id);
   if(!enrollment||String(enrollment[9]).trim().toLowerCase()!==actor||!String(enrollment[16]).startsWith('[Send video invitation now]'))throw Error('This invitation request could not be verified.');
   const delivery=()=>memberTable_('LMS Outbox',MEMBER_OUTBOX_HEADERS,true).rows.find(row=>row[0]==='manual-video:'+input.id)?.[9];

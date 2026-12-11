@@ -125,3 +125,69 @@ function recordAttestationLinkOpen_(token){
   if(!cell.getValue())cell.setValue(new Date().toISOString());
  }finally{lock.releaseLock();}
 }
+
+function progressReminderStep_(enrollment){
+ const state=enrollment[14]?JSON.parse(enrollment[14]):null;
+ const sections=state?.sections;
+ if(!Array.isArray(sections)||sections.length!==7||state.completion)return null;
+ if(!enrollment[10]&&!sections.some(section=>Number(section.watched)>0||section.passed))return null;
+ const next=sections.findIndex(section=>!section.passed);
+ if(next<0)return null;
+ const section=sections[next];
+ return {number:next+1,action:section.rewatchRequired?'Rewatch the video':section.watchComplete?'Take the quiz':'Watch the video'};
+}
+
+function progressReminderEmail_(name,step,test){
+ const url='https://bsscvb-maker.github.io/bsscportal/training/';
+ const first=name.trim().split(/\s+/)[0];
+ const message='Pick up where you left off in BSSC Foundations Training. Your next step is Section '+step.number+': '+step.action.toLowerCase()+'.';
+ const note=test?'President-only preview using a sample section.':'';
+ const body=[note,'Hi '+first+',',message,'Resume training: '+url,'Thanks,\nBSSC Training'].filter(Boolean).join('\n\n');
+ const html='<div style="background:#eef0f2;padding:20px;font:16px Arial,sans-serif;color:#252a33"><div style="max-width:560px;margin:auto;background:#fff"><div style="background:#17191d;color:#fff;padding:20px;border-bottom:4px solid #b72c3d"><strong>BoneShakers Social Club</strong><br>Foundations Training</div><div style="padding:22px">'+(note?'<p>'+esc(note)+'</p>':'')+'<p>Hi '+esc(first)+',</p><p>'+esc(message)+'</p><p><a style="display:block;text-align:center;background:#ad2838;color:#fff;padding:12px;border-radius:6px;text-decoration:none;font-weight:bold" href="'+url+'">Resume training</a></p><p>Thanks,<br>BSSC Training</p></div></div></div>';
+ return {subject:(test?'[TEST] ':'')+'Continue your BSSC Foundations training',body,html};
+}
+
+function sendProgressReminders_(book,input){
+ const president='president@boneshakerssocialclub.com';
+ const uuid='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+ if(!new RegExp('^'+uuid+'$','i').test(input.requestId||''))throw Error('Invalid reminder request.');
+ const test=input.test===true;
+ const ids=test?['test']:Array.isArray(input.ids)?[...new Set(input.ids)]:[];
+ const validId=new RegExp('^LMS-'+uuid+'$','i');
+ if(!ids.length||ids.length>100||(!test&&ids.some(id=>!validId.test(id))))throw Error('Select up to 100 members with training in progress.');
+ const enrollments=test?[]:lmsTable_(book,'LMS Enrollments').rows.slice(1);
+ const completions=new Set(test?[]:lmsTable_(book,'LMS Completions').rows.slice(1).filter(row=>row[8]==='Verified').map(row=>row[1]));
+ const attendance=new Set(test?[]:lmsTable_(book,'LMS Attendance').rows.slice(1).filter(row=>row[8]===LMS_VERSION&&row[9]!=='Cancelled').map(row=>row[1]));
+ const roster=test?[]:memberRoster_();
+ const ledger=memberTable_('LMS Outbox',MEMBER_OUTBOX_HEADERS,true).rows;
+ const usedEmails=new Set();
+ const result={ok:true,sent:0,skipped:0,needsReview:0};
+ for(const id of ids){
+  const key='progress-reminder:'+input.requestId+':'+id;
+  const prior=ledger.find(row=>row[0]===key);
+  if(prior){result[prior[9]==='Sent'?'sent':'needsReview']++;if(prior[4])usedEmails.add(prior[4]);continue;}
+  const row=enrollments.find(record=>record[0]===id);
+  const email=test?president:String(row?.[3]||'').trim().toLowerCase();
+  const name=test?'Todd':String(row?.[2]||'').trim();
+  const members=roster.filter(member=>member.email===email);
+  const member=members[0];
+  if(!test&&(!row||!email||!name||row[5]!==LMS_VERSION||row[6]!=='Official'||String(row[17]).toLowerCase()==='true'||row[12]||attendance.has(id)||completions.has(id)||usedEmails.has(email)||members.length!==1||member.conflict||memberTrainingExempt_(member)||!['active','prospect','pending'].includes(member.status.toLowerCase())||member.name.trim().toLowerCase()!==name.toLowerCase())){result.skipped++;continue;}
+  let step;
+  try{step=test?{number:3,action:'Watch the video'}:progressReminderStep_(row);}catch(error){result.needsReview++;continue;}
+  if(!step){result.skipped++;continue;}
+  if(MailApp.getRemainingDailyQuota()<(test?1:2)){result.needsReview++;continue;}
+  const entry=memberOutbox_({key,enrollmentId:row?.[0],memberKey:row?.[1],name,email,kind:test?'Progress reminder test':'Progress reminder'});
+  if(!entry){result.needsReview++;continue;}
+  usedEmails.add(email);
+  try{
+   const message=progressReminderEmail_(name,step,test);
+   MailApp.sendEmail({to:email,subject:message.subject,body:message.body,htmlBody:message.html,name:'BSSC Training',replyTo:president,...(test?{}:{cc:president})});
+   memberOutboxFinish_(entry,'Sent');
+   result.sent++;
+  }catch(error){
+   memberOutboxFinish_(entry,'Needs review','SEND_OUTCOME_REQUIRES_REVIEW');
+   result.needsReview++;
+  }
+ }
+ return result;
+}
