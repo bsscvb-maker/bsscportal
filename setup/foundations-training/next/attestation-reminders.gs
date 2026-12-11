@@ -185,12 +185,14 @@ function sendProgressReminders_(book,input){
  const ids=test?['test']:Array.isArray(input.ids)?[...new Set(input.ids)]:[];
  const validId=new RegExp('^LMS-'+uuid+'$','i');
  if(!ids.length||ids.length>100||(!test&&ids.some(id=>!validId.test(id))))throw Error('Select up to 100 members with training in progress.');
- const previewId=test&&validId.test(input.previewId||'')?input.previewId:'';
- const enrollments=!test||previewId?lmsTable_(book,'LMS Enrollments').rows.slice(1):[];
  const setting=lmsTable_(book,'LMS Settings').rows.find(row=>row[0]==='Progress reminder deadline overrides');
  const overrides=setting?.[1]?JSON.parse(setting[1]):{};
- const preview=previewId?enrollments.find(row=>row[0]===previewId&&row[5]===LMS_VERSION&&row[6]==='Official'&&String(row[17]).toLowerCase()!=='true'):null;
- if(previewId&&!preview)throw Error('That progress record is unavailable. Refresh Training and try again.');
+ const explicitPreview=test&&validId.test(input.previewId||'')?input.previewId:'';
+ const overrideIds=test?Object.keys(overrides).filter(id=>validId.test(id)):[];
+ const previewId=explicitPreview||(overrideIds.length===1?overrideIds[0]:'');
+ const enrollments=!test||previewId?lmsTable_(book,'LMS Enrollments').rows.slice(1):[];
+ const preview=previewId?enrollments.find(row=>row[0]===previewId&&row[5]===LMS_VERSION&&row[6]==='Official'&&String(row[17]).toLowerCase()!=='true'&&!row[12]):null;
+ if(explicitPreview&&!preview)throw Error('That progress record is unavailable. Refresh Training and try again.');
  const completions=new Set(test?[]:lmsTable_(book,'LMS Completions').rows.slice(1).filter(row=>row[8]==='Verified').map(row=>row[1]));
  const attendance=new Set(test?[]:lmsTable_(book,'LMS Attendance').rows.slice(1).filter(row=>row[8]===LMS_VERSION&&row[9]!=='Cancelled').map(row=>row[1]));
  const roster=test?[]:memberRoster_();
