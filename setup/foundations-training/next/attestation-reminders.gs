@@ -1,19 +1,18 @@
-function attestationReminderEmail_(name, test, trainingDate) {
+function attestationReminderEmail_(name, test, trainingDate, trackingToken) {
  const day=trainingDate instanceof Date?localDay(trainingDate):String(trainingDate||'').trim();
  const dayMs=/^\d{4}-\d{2}-\d{2}$/.test(day)?Date.parse(day+'T00:00:00Z'):NaN;
  const todayMs=Date.parse(localDay(Date.now())+'T00:00:00Z');
  const days=(todayMs-dayMs)/86400000;
  const validDate=Number.isFinite(days)&&days>=0&&new Date(dayMs).toISOString().slice(0,10)===day;
  const classDate=validDate?new Intl.DateTimeFormat('en-US',{dateStyle:'long',timeZone:'UTC'}).format(new Date(dayMs)):'';
- const pending=validDate?(days===0?'Pending since class today':days+' '+(days===1?'day':'days')+' pending'):'';
- const attendance=validDate?'You attended in-person Foundations Training on '+classDate+'.':'Your attendance at in-person Foundations Training is on file.';
- const subject=(test?'[TEST] ':'')+'Action required today: Sign your BSSC training attestation';
- const url='https://bsscvb-maker.github.io/bsscportal/training/';
- const message='Your required attestation is still unsigned. Your training record remains incomplete, and your certificate will be available once you sign.';
- const steps='Sign in with your roster email, review the acknowledgment, and type your full name. If you need help signing in, choose Set up / reset password.';
- const testNote=test?'Test preview for the club president using a sample class date.':'';
- const html='<div style="background:#edf0f4;padding:24px 12px;font-family:Arial,sans-serif;color:#252a33"><table role="presentation" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;margin:auto;background:#fff"><tr><td bgcolor="#17191d" style="background:#17191d;border-bottom:4px solid #b72c3d;padding:22px 16px 18px;color:#fff"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td width="22%" align="center" valign="middle"><img src="'+esc(LOGO)+'" width="92" alt="BoneShakers logo" style="display:block;width:100%;max-width:92px;height:auto;border:0"></td><td width="56%" align="center" valign="middle" style="padding:0 6px;text-align:center"><h2 style="margin:0;color:#fff;font-family:Arial,sans-serif;font-size:23px;line-height:1.15;font-weight:bold">BoneShakers Social Club</h2></td><td width="22%" align="center" valign="middle"><img src="https://bsscvb-maker.github.io/bsscportal/assets/bft-logo.webp" width="92" alt="Bikes for Tykes" style="display:block;width:100%;max-width:92px;height:auto;border:0"></td></tr><tr><td colspan="3" align="center" style="padding:17px 0 0;text-align:center"><h1 style="margin:0;color:#fff;font-family:Arial,sans-serif;font-size:31px;line-height:1.1;font-weight:bold">Foundations Training</h1></td></tr></table></td></tr><tr><td style="padding:28px;line-height:1.65">'+(test?'<p style="color:#a72c3a;font-weight:bold">'+testNote+'</p>':'')+'<p style="margin:0 0 6px;color:#a72c3a;font-size:13px;font-weight:bold;letter-spacing:1px">ACTION REQUIRED TODAY</p><h2 style="line-height:1.2;font-size:27px">Your training is still incomplete</h2><p>Hi '+esc(name)+',</p><p>'+attendance+'</p>'+(pending?'<p style="padding:12px 16px;background:#f9eef0;border-left:4px solid #ad2838;color:#842237;font-weight:bold">'+pending+'</p>':'')+'<p>'+message+'</p><p><strong>Please make this a priority and sign your attestation today.</strong></p><p>'+steps+'</p><p><a href="'+url+'" style="display:block;background:#ad2838;color:#fff;padding:14px;text-align:center;text-decoration:none;border-radius:8px;font-weight:bold">Sign My Attestation Now</a></p><p>Thank you for completing this requirement.<br>BSSC Training</p></td></tr><tr><td style="background:#17191d;color:#fff;padding:20px"><strong>STRONGER TOGETHER</strong><br>BoneShakers Social Club</td></tr></table></div>';
- return {subject,html,text:[testNote,'ACTION REQUIRED TODAY','Hi '+name+',',attendance,pending,message,'Please make this a priority and sign your attestation today.',steps,'Sign My Attestation Now: '+url,'Thank you for completing this requirement.\nBSSC Training'].filter(Boolean).join('\n\n')};
+ const attendance=validDate?'You attended BSSC Foundations training in person on '+classDate+'.':'Your in-person BSSC Foundations training is on record.';
+ const subject=(test?'[TEST] ':'')+'Confirm your BSSC Foundations training';
+ const base='https://script.google.com/macros/s/AKfycbz5mh45avqAvKNf7b-0OFvU46_MllMjwXyfGOJwtW0qUwpAA5rQZyKAImq5NAGDSniu/exec';
+ const url=test?base:base+'?attestation='+encodeURIComponent(trackingToken);
+ const message='Click below to confirm your attendance so we can close out your training record.';
+ const testNote=test?'President-only preview. This button uses a sample link.':'';
+ const html='<div style="background:#edf0f4;padding:24px 12px;font-family:Arial,sans-serif;color:#252a33"><table role="presentation" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;margin:auto;background:#fff"><tr><td bgcolor="#17191d" style="background:#17191d;border-bottom:4px solid #b72c3d;padding:22px 16px 18px;color:#fff"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td width="22%" align="center" valign="middle"><img src="'+esc(LOGO)+'" width="92" alt="BoneShakers logo" style="display:block;width:100%;max-width:92px;height:auto;border:0"></td><td width="56%" align="center" valign="middle" style="padding:0 6px;text-align:center"><h2 style="margin:0;color:#fff;font-family:Arial,sans-serif;font-size:23px;line-height:1.15;font-weight:bold">BoneShakers Social Club</h2></td><td width="22%" align="center" valign="middle"><img src="https://bsscvb-maker.github.io/bsscportal/assets/bft-logo.webp" width="92" alt="Bikes for Tykes" style="display:block;width:100%;max-width:92px;height:auto;border:0"></td></tr><tr><td colspan="3" align="center" style="padding:17px 0 0;text-align:center"><h1 style="margin:0;color:#fff;font-family:Arial,sans-serif;font-size:31px;line-height:1.1;font-weight:bold">Foundations Training</h1></td></tr></table></td></tr><tr><td style="padding:28px;line-height:1.65">'+(test?'<p style="color:#a72c3a;font-weight:bold">'+testNote+'</p>':'')+'<p>Hi '+esc(name)+',</p><p>'+attendance+'</p><p>'+message+'</p><p><a href="'+esc(url)+'" style="display:block;background:#ad2838;color:#fff;padding:14px;text-align:center;text-decoration:none;border-radius:8px;font-weight:bold">Confirm my attendance</a></p><p>Thanks,<br>President Todd</p></td></tr><tr><td style="background:#17191d;color:#fff;padding:20px"><strong>STRONGER TOGETHER</strong><br>BoneShakers Social Club</td></tr></table></div>';
+ return {subject,html,text:[testNote,'Hi '+name+',',attendance,message,'Confirm my attendance: '+url,'Thanks,\nPresident Todd'].filter(Boolean).join('\n\n')};
 }
 
 function sendAttestationReminders_(book,input) {
@@ -51,8 +50,9 @@ function sendAttestationReminders_(book,input) {
   if(!entry){names.needsReview.push(name);continue;}
   recipients.add(email);
   try{
-   const message=attestationReminderEmail_(name,test,test?'2026-11-21':record[4]);
-   MailApp.sendEmail({to:email,subject:message.subject,body:message.text,htmlBody:message.html,name:'BSSC Training',replyTo:president});
+   const trackingToken=test?'':createAttestationTracking_(book,key);
+   const message=attestationReminderEmail_(test?name:name.split(/\s+/)[0],test,test?'2026-11-21':record[4],trackingToken);
+   MailApp.sendEmail({to:email,subject:message.subject,body:message.text,htmlBody:message.html,name:'BSSC Training',replyTo:president,...(test?{}:{cc:president})});
    memberOutboxFinish_(entry,'Sent');
    names.sent.push(name);
   }catch(error){
@@ -92,5 +92,36 @@ function sendPresidentAttestationReminderTest(){
   const result=sendAttestationReminders_(null,{test:true,requestId:Utilities.getUuid()});
   if(result.sent!==1)throw Error('Test delivery could not be confirmed. Check the training outbox.');
   console.log('Sent the BSSC Training attestation reminder test to the club president.');
+ }finally{lock.releaseLock();}
+}
+
+const ATTESTATION_ACTIVITY_TAB='LMS Attestation Activity';
+const ATTESTATION_ACTIVITY_HEADERS=['Event Key','First Link Open At','Token Hash'];
+
+function attestationTrackingHash_(token){
+ return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,token).map(byte=>(byte&255).toString(16).padStart(2,'0')).join('');
+}
+
+function createAttestationTracking_(book,key){
+ const sheet=book.getSheetByName(ATTESTATION_ACTIVITY_TAB)||book.insertSheet(ATTESTATION_ACTIVITY_TAB);
+ if(!sheet.getLastRow())sheet.appendRow(ATTESTATION_ACTIVITY_HEADERS);
+ const headers=sheet.getRange(1,1,1,ATTESTATION_ACTIVITY_HEADERS.length).getValues()[0];
+ if(headers.join('|')!==ATTESTATION_ACTIVITY_HEADERS.join('|'))throw Error('Attestation activity headings need review.');
+ const token=(Utilities.getUuid()+Utilities.getUuid()).replace(/-/g,'');
+ sheet.appendRow([key,'',attestationTrackingHash_(token)]);
+ return token;
+}
+
+function recordAttestationLinkOpen_(token){
+ if(!/^[a-f0-9]{64}$/i.test(token||''))return;
+ const lock=LockService.getScriptLock();
+ if(!lock.tryLock(2000))return;
+ try{
+  const sheet=SpreadsheetApp.openById(LMS_BOOK).getSheetByName(ATTESTATION_ACTIVITY_TAB);
+  if(!sheet||sheet.getLastRow()<2)return;
+  const match=sheet.getRange(2,3,sheet.getLastRow()-1,1).createTextFinder(attestationTrackingHash_(token)).matchEntireCell(true).findNext();
+  if(!match)return;
+  const cell=sheet.getRange(match.getRow(),2);
+  if(!cell.getValue())cell.setValue(new Date().toISOString());
  }finally{lock.releaseLock();}
 }
