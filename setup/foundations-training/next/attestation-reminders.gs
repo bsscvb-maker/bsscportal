@@ -137,14 +137,44 @@ function progressReminderStep_(enrollment){
  return {number:next+1,action:section.rewatchRequired?'Rewatch the video':section.watchComplete?'Take the quiz':'Watch the video'};
 }
 
-function progressReminderEmail_(name,step,test){
+function progressReminderTiming_(row,overrides,now=new Date()){
+ const day=localDay(now);
+ const asDay=value=>{
+  if(/^\d{4}-\d{2}-\d{2}$/.test(String(value))){
+   const parsed=new Date(value+'T00:00:00Z');
+   return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value?value:'';
+  }
+  return value&&Number.isFinite(new Date(value).getTime())?localDay(value):'';
+ };
+ const deadline=asDay(overrides[row?.[0]])||asDay(row?.[8]);
+ const daysLeft=deadline?Math.round((Date.parse(deadline+'T00:00:00Z')-Date.parse(day+'T00:00:00Z'))/86400000):null;
+ const last=row?.[11]?new Date(row[11]).getTime():NaN;
+ const inactive=Number.isFinite(last)&&last<=now.getTime()?Math.floor((now.getTime()-last)/86400000):null;
+ return {
+  inactive,daysLeft,
+  deadlineLabel:deadline?new Intl.DateTimeFormat('en-US',{weekday:'long',month:'long',day:'numeric',timeZone:'UTC'}).format(new Date(deadline+'T00:00:00Z')):''
+ };
+}
+
+function progressReminderEmail_(name,step,timing,test,personalized){
  const url='https://bsscvb-maker.github.io/bsscportal/training/';
  const first=name.trim().split(/\s+/)[0];
- const message='Pick up where you left off in BSSC Foundations Training. Your next step is Section '+step.number+': '+step.action.toLowerCase()+'.';
- const note=test?'President-only preview using a sample section.':'';
- const body=[note,'Hi '+first+',',message,'Resume training: '+url,'Thanks,\nBSSC Training'].filter(Boolean).join('\n\n');
- const html='<div style="background:#eef0f2;padding:20px;font:16px Arial,sans-serif;color:#252a33"><div style="max-width:560px;margin:auto;background:#fff"><div style="background:#17191d;color:#fff;padding:20px;border-bottom:4px solid #b72c3d"><strong>BoneShakers Social Club</strong><br>Foundations Training</div><div style="padding:22px">'+(note?'<p>'+esc(note)+'</p>':'')+'<p>Hi '+esc(first)+',</p><p>'+esc(message)+'</p><p><a style="display:block;text-align:center;background:#ad2838;color:#fff;padding:12px;border-radius:6px;text-decoration:none;font-weight:bold" href="'+url+'">Resume training</a></p><p>Thanks,<br>BSSC Training</p></div></div></div>';
- return {subject:(test?'[TEST] ':'')+'Continue your BSSC Foundations training',body,html};
+ const inactivity=timing.inactive===null?'':timing.inactive===0?' Your last activity was within the past day.':' It’s been '+timing.inactive+' '+(timing.inactive===1?'day':'days')+' since your last activity.';
+ const message='You’re on Section '+step.number+' of BSSC Foundations Training.'+inactivity+' You can pick up right where you left off.';
+ let deadline='',countdown='';
+ if(timing.daysLeft!==null){
+  if(timing.daysLeft<0)deadline='Your training was due '+timing.deadlineLabel+'. Please complete it as soon as you can.';
+  else{
+   deadline='Please complete your training by '+timing.deadlineLabel+'.';
+   countdown=timing.daysLeft===0?'It’s due today.':'You have '+timing.daysLeft+' '+(timing.daysLeft===1?'day':'days')+' left.';
+  }
+ }
+ const help='If you have trouble signing in or get stuck on a section, reply and we’ll help you get back on track.';
+ const note=test?(personalized?'President-only preview for '+name+'. No member received this email.':'President-only preview using sample progress.'):'';
+ const details=[deadline,countdown,help].filter(Boolean).join(' ');
+ const body=[note,'Hi '+first+',',message,details,'Resume my training: '+url,'Thanks,\nPresident Todd'].filter(Boolean).join('\n\n');
+ const html='<div style="background:#eef0f2;padding:20px;font:16px Arial,sans-serif;color:#252a33"><div style="max-width:560px;margin:auto;background:#fff"><div style="background:#17191d;color:#fff;padding:20px;border-bottom:4px solid #b72c3d"><strong>BoneShakers Social Club</strong><br>Foundations Training</div><div style="padding:22px">'+(note?'<p>'+esc(note)+'</p>':'')+'<p>Hi '+esc(first)+',</p><p>'+esc(message)+'</p><p>'+(deadline?'<strong>'+esc(deadline)+'</strong> ':'')+esc([countdown,help].filter(Boolean).join(' '))+'</p><p><a style="display:block;text-align:center;background:#ad2838;color:#fff;padding:12px;border-radius:6px;text-decoration:none;font-weight:bold" href="'+url+'">Resume my training</a></p><p>Thanks,<br>President Todd</p></div></div></div>';
+ return {subject:(test?'[TEST] ':'')+'Pick up where you left off in Foundations Training',body,html};
 }
 
 function sendProgressReminders_(book,input){
@@ -155,7 +185,12 @@ function sendProgressReminders_(book,input){
  const ids=test?['test']:Array.isArray(input.ids)?[...new Set(input.ids)]:[];
  const validId=new RegExp('^LMS-'+uuid+'$','i');
  if(!ids.length||ids.length>100||(!test&&ids.some(id=>!validId.test(id))))throw Error('Select up to 100 members with training in progress.');
- const enrollments=test?[]:lmsTable_(book,'LMS Enrollments').rows.slice(1);
+ const previewId=test&&validId.test(input.previewId||'')?input.previewId:'';
+ const enrollments=!test||previewId?lmsTable_(book,'LMS Enrollments').rows.slice(1):[];
+ const setting=lmsTable_(book,'LMS Settings').rows.find(row=>row[0]==='Progress reminder deadline overrides');
+ const overrides=setting?.[1]?JSON.parse(setting[1]):{};
+ const preview=previewId?enrollments.find(row=>row[0]===previewId&&row[5]===LMS_VERSION&&row[6]==='Official'&&String(row[17]).toLowerCase()!=='true'):null;
+ if(previewId&&!preview)throw Error('That progress record is unavailable. Refresh Training and try again.');
  const completions=new Set(test?[]:lmsTable_(book,'LMS Completions').rows.slice(1).filter(row=>row[8]==='Verified').map(row=>row[1]));
  const attendance=new Set(test?[]:lmsTable_(book,'LMS Attendance').rows.slice(1).filter(row=>row[8]===LMS_VERSION&&row[9]!=='Cancelled').map(row=>row[1]));
  const roster=test?[]:memberRoster_();
@@ -166,21 +201,22 @@ function sendProgressReminders_(book,input){
   const key='progress-reminder:'+input.requestId+':'+id;
   const prior=ledger.find(row=>row[0]===key);
   if(prior){result[prior[9]==='Sent'?'sent':'needsReview']++;if(prior[4])usedEmails.add(prior[4]);continue;}
-  const row=enrollments.find(record=>record[0]===id);
+  const row=test?preview:enrollments.find(record=>record[0]===id);
   const email=test?president:String(row?.[3]||'').trim().toLowerCase();
-  const name=test?'Todd':String(row?.[2]||'').trim();
+  const name=String(row?.[2]||(test?'Todd':'')).trim();
   const members=roster.filter(member=>member.email===email);
   const member=members[0];
   if(!test&&(!row||!email||!name||row[5]!==LMS_VERSION||row[6]!=='Official'||String(row[17]).toLowerCase()==='true'||row[12]||attendance.has(id)||completions.has(id)||usedEmails.has(email)||members.length!==1||member.conflict||memberTrainingExempt_(member)||!['active','prospect','pending'].includes(member.status.toLowerCase())||member.name.trim().toLowerCase()!==name.toLowerCase())){result.skipped++;continue;}
   let step;
-  try{step=test?{number:3,action:'Watch the video'}:progressReminderStep_(row);}catch(error){result.needsReview++;continue;}
+  try{step=test&&!row?{number:3,action:'Watch the video'}:progressReminderStep_(row);}catch(error){result.needsReview++;continue;}
   if(!step){result.skipped++;continue;}
   if(MailApp.getRemainingDailyQuota()<(test?1:2)){result.needsReview++;continue;}
-  const entry=memberOutbox_({key,enrollmentId:row?.[0],memberKey:row?.[1],name,email,kind:test?'Progress reminder test':'Progress reminder'});
+  const entry=memberOutbox_({key,enrollmentId:test?'':row?.[0],memberKey:test?'':row?.[1],name,email,kind:test?'Progress reminder test':'Progress reminder'});
   if(!entry){result.needsReview++;continue;}
   usedEmails.add(email);
   try{
-   const message=progressReminderEmail_(name,step,test);
+   const timing=row?progressReminderTiming_(row,overrides):{inactive:9,daysLeft:null,deadlineLabel:''};
+   const message=progressReminderEmail_(name,step,timing,test,Boolean(preview));
    MailApp.sendEmail({to:email,subject:message.subject,body:message.body,htmlBody:message.html,name:'BSSC Training',replyTo:president,...(test?{}:{cc:president})});
    memberOutboxFinish_(entry,'Sent');
    result.sent++;

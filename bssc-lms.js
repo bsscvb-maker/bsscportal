@@ -182,7 +182,7 @@ window.BSSCLms=(()=>{
   modal.className='lms-enroll-dialog lms-reminder-dialog';
   modal.setAttribute('aria-labelledby','lms-reminder-title');
   const sorted=[...records].sort((a,b)=>a['Full Name'].localeCompare(b['Full Name']));
-  modal.innerHTML=`<form><h3 id="lms-reminder-title">${progress?'Send progress reminders':'Send training confirmation email'}</h3><p>Members receive the BSSC Training email individually. The president is copied. The test goes only to the president.</p>
+  modal.innerHTML=`<form><h3 id="lms-reminder-title">${progress?'Send progress reminders':'Send training confirmation email'}</h3><p>Members receive the BSSC Training email individually. The president is copied. The test goes only to the president.${progress?' Select one member to preview their exact reminder.':''}</p>
    <fieldset><legend>${progress?'Training in progress':'Pending in-person attestations'}</legend>
     ${sorted.length?'<label><input type="checkbox" data-select-all><span>Select all</span></label>': '<p>No eligible members are shown.</p>'}
     ${sorted.map(e=>{
@@ -212,7 +212,8 @@ window.BSSCLms=(()=>{
   const deliver=async isTest=>{
    const ids=checks.filter(input=>input.checked).map(input=>input.value);
    if(busy||(!isTest&&!ids.length))return;
-   const key=isTest?'test':ids.join(',');
+   const previewId=isTest&&progress&&ids.length===1?ids[0]:'';
+   const key=isTest?'test:'+previewId:ids.join(',');
    const requestId=retry?.key===key?retry.requestId:crypto.randomUUID();
    busy=true;
    sendingMembers=!isTest;
@@ -225,7 +226,7 @@ window.BSSCLms=(()=>{
    try{
     const response=await fetch('https://script.google.com/macros/s/AKfycbz5mh45avqAvKNf7b-0OFvU46_MllMjwXyfGOJwtW0qUwpAA5rQZyKAImq5NAGDSniu/exec',{
      method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain;charset=UTF-8'},
-     body:JSON.stringify({action:progress?'sendProgressReminders':'sendAttestationReminders',requestId,test:isTest,ids:isTest?[]:ids,token:accessToken}),
+     body:JSON.stringify({action:progress?'sendProgressReminders':'sendAttestationReminders',requestId,test:isTest,ids:isTest?[]:ids,previewId,token:accessToken}),
      signal:AbortSignal.timeout(90000)
     });
     const result=await response.json();
