@@ -1962,7 +1962,13 @@
         await drawClubEmail({...values(), audiences: [...audiences, id], people: []});
         message('Group saved.', false, true);
       }))));
-    popup.append(audienceButtons, audiencePreview, choices, groupSettings);
+    const done = actions(button('Done choosing recipients', () => {
+      search.value = '';
+      closeRecipients();
+      subject.focus();
+    }, true));
+    done.style.cssText = 'justify-content:flex-end;position:sticky;top:0;z-index:1;background:#fff;padding-bottom:6px';
+    popup.append(done, audienceButtons, audiencePreview, choices, groupSettings);
     recipientField.append(chips, search, popup);
 
     function closeRecipients() {
@@ -2214,6 +2220,9 @@
     if (setup.configured) toolbar.append(settings);
     const footer = actions(button('Review recipients', review, true));
     footer.classList.add('club-mail-compose-footer');
+    compose.addEventListener('pointerdown', event => {
+      if (!recipientField.contains(event.target)) closeRecipients();
+    });
     compose.append(addresses, messageField, footer);
     body.append(toolbar, compose);
     if (focusedDraftField) {
