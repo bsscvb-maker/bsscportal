@@ -30,7 +30,7 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
 .product-card .row{margin-top:auto}
 .card-actions{display:flex;gap:7px;align-items:center;justify-content:center;flex-wrap:wrap}
 .card-actions .review-decision{margin-top:0}
-.dealer-cost{font-size:.81rem;color:#ddd}
+.listed-price{display:inline-flex;align-items:center;min-height:36px;padding:6px 10px;border:1px solid #3a3a3a;border-radius:10px;background:#0a0a0a;color:#fff;font-size:.875rem;font-weight:700;text-decoration:none}.listed-price:hover{border-color:#c1352e}
 .preview-button{width:100%;min-height:36px;padding:6px 10px}
 #placement{width:min(540px,calc(100% - 26px));max-height:calc(100% - 26px);background:var(--market-panel);color:white;border:1px solid var(--market-line);border-radius:18px;padding:18px}
 #placement::backdrop{background:#000b}
@@ -48,7 +48,8 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
 <svg class="filter-definitions" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <filter id="photo-backdrop" color-interpolation-filters="sRGB">
     <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -.3333 -.3333 -.3334 0 1"/>
-    <feComponentTransfer result="backdrop-mask"><feFuncA type="linear" slope="22" intercept="0"/></feComponentTransfer>
+    <feComponentTransfer result="trimmed-mask"><feFuncA type="linear" slope="12" intercept="-0.9"/></feComponentTransfer>
+    <feMorphology in="trimmed-mask" operator="erode" radius="0.65" result="backdrop-mask"/>
     <feComposite in="SourceGraphic" in2="backdrop-mask" operator="in"/>
   </filter>
 </svg>
@@ -2243,7 +2244,7 @@ const products=[
   {"style": "NF0A5IRW", "name": "The North Face\u00ae Packable Travel Anorak", "image": "https://cdnp.sanmar.com/medias/sys_master/images/images/hd1/h34/11597194199070/11174-TNFBlack-1-NF0A5IRWTNFBlackModelFront-215W.jpg", "url": "https://www.sanmar.com/p/11174_TNFBlack", "categories": ["Outlet"], "color": "TNF Black", "palette": ["Black"], "variants": [{"style": "NF0A5IRW", "name": "The North Face\u00ae Packable Travel Anorak", "url": "https://www.sanmar.com/p/11174_TNFBlack"}]}
 ],categories=["Footwear","Socks","Accessories","Shirts","Polos","Sweatshirts","Outerwear","Fleece","Sweaters & Knits","Headwear","Bags","Bottoms","Activewear","Workwear","Healthcare Apparel","Outlet"];const allProducts=[...products,...additionalProducts];
 const reviewStyles=new Set(["LPC54V", "KP1500", "S535", "W668", "PC107", "S450", "J325", "J317", "J407", "JST58", "C948", "108087", "CCET0", "BG205", "BG514", "BG112", "DT6107", "BP60", "A500", "TW51", "KS01", "SP24", "EB602", "LK5434", "SW2860", "J852", "CO200", "EB755", "J763", "JST90", "BG0350", "CT89098101", "CT89240105", "BG700", "LPST890", "LST486", "R103", "PT42", "C910", "CTGF0622", "CTSC4223", "PE100", "437W", "ST640LS", "L500", "8800", "CS410", "K683", "267020", "K110", "ST651", "BB18007", "LK750", "LW680", "L663", "MM2020", "BB18000", "CT105532", "K570", "LW100", "LW713", "DT6704", "ST241", "DT6113", "PC78P", "LST280", "DT572", "OG826", "NKFD9863", "NL9087", "ST859", "L217", "F152", "RU551", "OG821", "LNEA530", "F700", "EB2560", "TMA46418", "K321", "MM3032", "BB18401", "MM1041", "LOG111", "MM3021", "LK5602", "NEA566", "JST72", "L7710", "J799", "PT333", "ST274", "CT104293", "J343", "CT106980", "MRAW442", "CT105533", "EB502", "RA7400FZH", "J123", "MM3001", "TM1MW453", "CT102524", "STA35", "632", "NEB600", "BG304", "BP40", "BG941", "MRB1070", "MMB700", "MMB201", "TMB500", "98000", "97000", "425044", "94001", "BG614", "NKN1003478", "BG619", "NKDM3976", "973M", "DT1810", "S162", "CT102776", "LST311", "ST349P", "RW25", "CT103542", "CTB11", "STA05", "BG601", "CTA267", "CT105086", "A900", "LACE", "BP90", "A705", "CTGL0511", "CTA202", "CT104485", "BP41", "LST350LS", "ST672", "ST307", "400099", "ST512", "ST359", "NEA220", "CSV60", "WW4258", "WW3080", "WW4560", "LNEA300", "RH79", "NEA221", "CJ1614", "G100", "K600", "C916"]);
-const sanMarDisplayedPrices = new Map(Object.entries({"632":"$21.00","8800":"$14.64","94001":"$62.10","425044":"$211.27","KP1500":"$16.54","W668":"$37.98","J407":"$56.98","C948":"$22.34","CCET0":"$21.90","BG514":"$24.56","A500":"$13.98","KS01":"$11.38","SP24":"$22.80","LK5434":"$40.22","EB755":"$91.80","J763":"$75.98","JST90":"$37.98","CT89098101":"$36.95","CT89240105":"$70.63","PT42":"$27.34","CTGF0622":"$36.75","CTSC4223":"$15.75","PE100":"$23.74","CS410":"$36.92","K600":"$20.68","K110":"$18.98","DT6113":"$24.78","ST241":"$42.44","LST280":"$55.86","NL9087":"$34.54","L217":"$34.10","LNEA530":"$45.52","OG821":"$74.00","EB2560":"$51.84","JST72":"$29.04","ST274":"$38.76","LW100":"$29.04","BB18007":"$46.95","LW680":"$46.92","LK750":"$22.34","MRB1070":"$35.00","MMB700":"$13.40","MMB201":"$49.16","TMB500":"$83.85","BG619":"$11.14","NKN1003478":"$304.29","BP40":"$45.58","NEB600":"$15.50","NKDM3976":"$38.30","BG941":"$14.98","CT103542":"$50.00","ST349P":"$12.40","CTB11":"$55.00","RW25":"$56.50","CSV60":"$75.98","A705":"$22.98","CTA202":"$33.00","CTA267":"$33.00","CT105086":"$13.45","BP90":"$24.82","CT104485":"$33.00","CTGL0511":"$31.50","WW4258":"$28.42","WW4560":"$20.63"}));
+const sanMarDisplayedPrices = new Map(Object.entries({"632":"$21.00","8800":"$14.64","94001":"$62.10","425044":"$211.27","KP1500":"$16.54","W668":"$37.98","J407":"$56.98","C948":"$22.34","CCET0":"$21.90","BG514":"$24.56","A500":"$13.98","KS01":"$11.38","SP24":"$22.80","LK5434":"$40.22","EB755":"$91.80","J763":"$75.98","JST90":"$37.98","CT89098101":"$36.95","CT89240105":"$70.63","PT42":"$27.34","CTGF0622":"$36.75","CTSC4223":"$15.75","PE100":"$23.74","CS410":"$36.92","K600":"$20.68","K110":"$18.98","DT6113":"$24.78","ST241":"$42.44","LST280":"$55.86","NL9087":"$34.54","L217":"$34.10","LNEA530":"$45.52","OG821":"$74.00","EB2560":"$51.84","JST72":"$29.04","ST274":"$38.76","LW100":"$29.04","BB18007":"$46.95","LW680":"$46.92","LK750":"$22.34","MRB1070":"$35.00","MMB700":"$13.40","MMB201":"$49.16","TMB500":"$83.85","BG619":"$11.14","NKN1003478":"$304.29","BP40":"$45.58","NEB600":"$15.50","NKDM3976":"$38.30","BG941":"$14.98","CT103542":"$50.00","ST349P":"$12.40","CTB11":"$55.00","RW25":"$56.50","CSV60":"$75.98","A705":"$22.98","CTA202":"$33.00","CTA267":"$33.00","CT105086":"$13.45","BP90":"$24.82","CT104485":"$33.00","CTGL0511":"$31.50","WW4258":"$28.42","WW4560":"$20.63","PC107":"$28.00+"}));
 const reviewProducts=allProducts.filter(p=>reviewStyles.has(p.style));
 const ruledOut=new Set(readChoices('bssc-sanmar-ruled-out'));
 let category='All',limit=160;function readChoices(key){
@@ -2352,12 +2353,18 @@ decision.onclick=()=>{
 };
 const actions=el('div');actions.className='card-actions';
 const displayedPrice=sanMarDisplayedPrices.get(p.style);
-const cost=el(displayedPrice?'a':'span',displayedPrice||'Price not shown');cost.className='dealer-cost';
-if(displayedPrice){cost.href=p.url;cost.target='_blank';cost.rel='noopener noreferrer';cost.title='Price displayed by SanMar';}
 const preview=el('button','Preview image placement');preview.className='preview-button';
 preview.setAttribute('aria-label','Preview image placement on '+p.name);
 preview.onclick=()=>openPlacement(p);
-actions.append(decision,cost);
+actions.append(decision);
+if(displayedPrice){
+  const price=el('a',displayedPrice,'listed-price');
+  price.href='https://www.sanmar.com/search?text='+encodeURIComponent(p.style);
+  price.target='_blank';
+  price.rel='noopener noreferrer';
+  price.setAttribute('aria-label',p.name+' — SanMar listed price '+displayedPrice);
+  actions.append(price);
+}
 card.append(row,actions,preview);$('grid').append(card)}$('more').hidden=limit>=list.length;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===category))}function renderCategories(){
   const base=viewProducts();
   const visible=new Set(['Footwear','Socks',...base.flatMap(catalogCategories)]);
