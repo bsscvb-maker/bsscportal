@@ -2175,7 +2175,7 @@
           throw Error('Enter valid email addresses in ' + label + '.');
         }
       }
-      const result = await request('clubEmailPreview', data);
+      const result = await request('clubEmailPreview', Array.isArray(data.excluded) ? {...data, excluded: []} : data);
       drawClubEmailPreview(data, result, setup.senders.find(item => item.address === data.sender));
     });
     const toolbar = actions(button('Sent Items', run(drawClubEmailHistory)));
@@ -2228,67 +2228,98 @@
       formatted.append(emailRichFragment(parseEmailRich(preview.bodyHtml)));
       copy.append(formatted);
     } else copy.append(element('p', data.body, 'club-email-copy'));
-    const count = preview.recipients.length;
-    const recipients = panel(count + (count === 1 ? ' recipient' : ' recipients'));
+
+    const recipients = panel('Recipients');
     const types = {to: 'To', cc: 'Cc', bcc: 'Bcc'};
-    const canEditRecipients = Array.isArray(data.excluded);
-    const toCount = preview.recipients.filter(row => !row.recipientType || row.recipientType === 'to').length;
-    async function changeExclusions(excluded) {
-      const revised = {...data, excluded};
+    const canEdit = Array.isArray(data.excluded);
+    const excluded = new Set(data.excluded || []);
+    const summary = element('p');
+    summary.setAttribute('aria-live', 'polite');
+    const checks = new Map();
+    const revisedData = () => canEdit ? {...data, excluded: [...excluded]} : data;
+    const included = () => preview.recipients.filter(row => !excluded.has(row.email));
+    const send = button('Send', run(async () => {
       const owner = dialog;
-      const updated = await request('clubEmailPreview', revised);
-      if (dialog !== owner || !owner.open) return;
-      const scrollTop = owner.scrollTop;
-      drawClubEmailPreview(revised, updated, mailbox);
-      owner.scrollTop = scrollTop;
-    }
-    recipients.append(count ? engagementTable(['Field', 'Name', 'Email', ...(canEditRecipients ? [''] : [])],
-      preview.recipients.map(row => {
-        const values = [types[row.recipientType] || 'To', row.name, row.email];
-        if (!canEditRecipients) return values;
-        const remove = button('Remove', run(() => changeExclusions([...data.excluded, row.email])));
-        remove.setAttribute('aria-label', 'Remove ' + (row.name || row.email) + ' from this email');
-        remove.disabled = (!row.recipientType || row.recipientType === 'to') && toCount === 1;
-        return [...values, remove];
-      })) : element('p', 'This selection has no email addresses.'));
-    if (data.excluded?.length) {
-      const removed = element('details');
-      removed.append(element('summary', 'Removed from this email (' + data.excluded.length + ')'));
-      const list = element('ul');
-      for (const email of data.excluded) {
-        const item = element('li', email + ' ');
-        const restore = button('Restore', run(() => changeExclusions(data.excluded.filter(address => address !== email))));
-        restore.setAttribute('aria-label', 'Restore ' + email);
-        item.append(restore);
-        list.append(item);
-      }
-      removed.append(list);
-      recipients.append(removed);
-    }
-    const controls = actions(button('Back to compose', run(() => drawClubEmail(data))));
-    if (count && mailbox.connected) {
-      controls.append(button('Send to ' + count + (count === 1 ? ' recipient' : ' recipients'), run(async () => {
-        const owner = dialog;
-        const progress = showClubEmailSending(data.subject, count);
-        let saved;
-        try {
-          saved = await request('clubEmailCreate', {...data, fingerprint: preview.fingerprint});
-        } catch (error) {
+      const revised = revisedData();
+      const expected = included();
+      let verified = preview;
+      if (excluded.size) {
+        message('Checking the selected recipients…');
+        verified = await request('clubEmailPreview', revised);
+        if (dialog !== owner || !owner.open) return;
+        const keys = rows => rows.map(row => (row.recipientType || 'to') + ':' + row.email).sort().join('\n');
+        if (keys(verified.recipients) !== keys(expected)) {
+          const latest = await request('clubEmailPreview', {...revised, excluded: []});
           if (dialog !== owner || !owner.open) return;
-          const errorBody = screen('Could not start sending', data.subject);
-          errorBody.append(actions(button('Review recipients again', run(() => drawClubEmail(data))),
-            button('Sent Items', run(drawClubEmailHistory))));
-          message(error.message, true);
+          const chosen = new Set(expected.map(row => row.email));
+          const latestExcluded = latest.recipients.filter(row => !chosen.has(row.email)).map(row => row.email);
+          drawClubEmailPreview({...revised, excluded: latestExcluded}, latest, mailbox);
+          message('The roster changed. Please review the updated list before sending.', true);
           return;
         }
-        if (dialog === owner && owner.open) await sendClubEmail(saved, progress);
-      }), true));
+      }
+      const progress = showClubEmailSending(data.subject, expected.length);
+      let saved;
+      try {
+        saved = await request('clubEmailCreate', {...revised, fingerprint: verified.fingerprint});
+      } catch (error) {
+        if (dialog !== owner || !owner.open) return;
+        const errorBody = screen('Could not start sending', data.subject);
+        errorBody.append(actions(button('Review recipients again', run(() => drawClubEmail(revised))),
+          button('Sent Items', run(drawClubEmailHistory))));
+        message(error.message, true);
+        return;
+      }
+      if (dialog === owner && owner.open) await sendClubEmail(saved, progress);
+    }), true);
+
+    function updateSelection() {
+      const selected = included();
+      const count = selected.length;
+      const hasTo = selected.some(row => !row.recipientType || row.recipientType === 'to');
+      summary.textContent = count + ' of ' + preview.recipients.length + ' selected' +
+        (hasTo ? '.' : '. Select at least one To recipient.');
+      send.textContent = count ? 'Send to ' + count + (count === 1 ? ' recipient' : ' recipients') : 'Send';
+      send.disabled = !hasTo || !mailbox.connected;
     }
+    function toggleAll(checked) {
+      for (const [email, check] of checks) {
+        check.checked = checked;
+        if (checked) excluded.delete(email);
+        else excluded.add(email);
+      }
+      updateSelection();
+    }
+
+    recipients.append(summary);
+    if (canEdit && preview.recipients.length) {
+      recipients.append(actions(button('Select all', () => toggleAll(true)),
+        button('Clear all', () => toggleAll(false))));
+    }
+    const headers = [...(canEdit ? ['Invite'] : []), 'Field', 'Name', 'Email'];
+    const rows = preview.recipients.map(row => {
+      const values = [types[row.recipientType] || 'To', row.name, row.email];
+      if (!canEdit) return values;
+      const check = input('checkbox');
+      check.checked = !excluded.has(row.email);
+      check.style.cssText = 'width:18px;height:18px;min-height:0;padding:0;accent-color:#b71938';
+      check.setAttribute('aria-label', 'Include ' + (row.name || row.email) + ' (' + row.email + ')');
+      checks.set(row.email, check);
+      check.onchange = () => {
+        if (check.checked) excluded.delete(row.email);
+        else excluded.add(row.email);
+        updateSelection();
+      };
+      return [check, ...values];
+    });
+    recipients.append(rows.length ? engagementTable(headers, rows) : element('p', 'No recipients in this selection.'));
+    const controls = actions(button('Back to compose', run(() => drawClubEmail(revisedData()))), send);
     if (!mailbox.connected) controls.append(element('p', 'Connect this mailbox before sending.'));
     if (preview.recipients.some(row => row.recipientType && row.recipientType !== 'to')) {
       recipients.append(element('p', 'Each recipient gets a separate copy with their own tracking link.'));
     }
-    body.append(copy, recipients, controls);
+    updateSelection();
+    body.append(recipients, copy, controls);
     body.firstElementChild.tabIndex = -1;
     body.firstElementChild.focus();
   }
