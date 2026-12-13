@@ -64,6 +64,12 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
 #placementStatus{flex:1 1 190px;margin:0;font-size:.82rem;color:#bfe8ce}
 #placementStatus[data-error]{color:#ffb0bc}
 #placementStatus:empty{display:none}
+#placementStatus[data-saved]{background:#17382a;color:#dcf6e7;border:1px solid #60a984;border-radius:6px;padding:8px 10px;font-weight:700}
+.placement-footer #applyPlacement[data-saved]{background:#205538;border-color:#60a984}
+.logo-tools{display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%}
+.logo-tools button{min-height:34px;padding:4px 9px;font-size:.85rem}
+.logo-tools button[aria-pressed="true"]{border-color:#f17c91;background:#461923}
+.logo-tools button[hidden]{display:none}
 #placement::backdrop{background:#000b}
 .placement-stage{cursor:crosshair;max-width:min(425px,max(150px,calc(100dvh - 228px)));margin:10px auto}
 .placement-actions{display:flex;justify-content:flex-end}
@@ -109,23 +115,30 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
   <form method="dialog" class="placement-actions"><button aria-label="Close placement preview" autofocus>Close</button></form>
   <div class="placement-body">
     <h2 id="placementTitle">Image placement</h2>
-    <label>Optional replacement image <input id="artFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
+    <label>Artwork for the selected logo <input id="artFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
     <p id="placementHint">Click or tap the product to position the image.</p>
     <div id="placementStage" class="imgwrap placement-stage">
       <img id="placementProduct" class="product-photo" alt="">
       <img id="placementArt" class="artwork" alt="" hidden>
+      <img id="placementArtSecond" class="artwork" alt="" hidden>
     </div>
     <div class="placement-controls">
+      <div class="logo-tools" aria-label="Logo selection">
+        <button id="pickLogoOne" type="button" aria-pressed="true">Logo 1</button>
+        <button id="pickLogoTwo" type="button" aria-pressed="false" hidden>Logo 2</button>
+        <button id="addSecondLogo" type="button">Add second logo</button>
+        <button id="removeLogo" type="button" hidden>Remove selected logo</button>
+      </div>
       <label>Left to right <input id="placementX" type="range" min="0" max="100" value="50"></label>
       <label>Top to bottom <input id="placementY" type="range" min="0" max="100" value="46"></label>
       <label>Image size <input id="placementSize" type="range" min="5" max="45" value="18"></label>
     </div>
   </div>
-  <div class="placement-footer">
-    <button id="applyPlacement" type="button">Save for all colors</button>
+  <form id="placementSaveForm" class="placement-footer">
+    <button id="applyPlacement" type="submit">Save for all colors</button>
     <button id="clearPlacement" type="button">Reset placement</button>
     <p id="placementStatus" role="status"></p>
-  </div>
+  </form>
 </dialog>
 <dialog id="sharedPhoto" aria-labelledby="sharedPhotoTitle">
   <form method="dialog" class="placement-actions"><button>Close</button></form>
@@ -2349,12 +2362,19 @@ function catalogCategories(product){
 const bsscArtwork='../assets/club-skull.webp';
 const placementStorageKey='bssc-merchandise-placements';
 const supportedArtwork=/^data:image\/(?:png|jpeg|webp|gif);base64,/i;
-const artPlacements=new Map(shareView?[]:readChoices(placementStorageKey).filter(entry=>{
-  if(!Array.isArray(entry)||entry.length!==2||typeof entry[0]!=='string')return false;
-  const saved=entry[1];
-  return saved&&typeof saved.url==='string'&&(saved.url===bsscArtwork||supportedArtwork.test(saved.url))&&
-    [saved.x,saved.y,saved.size].every(Number.isFinite);
-}).map(([key, saved])=>[key.split(':').slice(0,2).join(':'), saved]));
+function validSavedLogo(logo){
+  return logo&&typeof logo.url==='string'&&(logo.url===bsscArtwork||supportedArtwork.test(logo.url))&&
+    [logo.x,logo.y,logo.size].every(Number.isFinite);
+}
+const artPlacements=new Map();
+if(!shareView){
+  for(const entry of readChoices(placementStorageKey)){
+    if(!Array.isArray(entry)||entry.length!==2||typeof entry[0]!=='string')continue;
+    const [key,saved]=entry;
+    const layers=(Array.isArray(saved?.layers)?saved.layers:[saved]).filter(validSavedLogo).slice(0,2);
+    if(layers.length)artPlacements.set(key.split(':').slice(0,2).join(':'),{layers,reference:saved.reference});
+  }
+}
 // Percent coordinates are measured against each product-only photo in a square frame.
 const frontPlacements={
   "LPC54V":[40,35,10],
@@ -2681,42 +2701,38 @@ function surfaceFor(product,side){
 function artworkKey(product,side){
   return product.style+':'+side;
 }
-function artworkFor(product,side){
+function artworksFor(product,side){
   const saved=artPlacements.get(artworkKey(product,side));
   const position=surfaceFor(product,side).position;
   if(saved){
-    if(!position||!Array.isArray(saved.reference)||saved.reference.length!==3||!saved.reference.every(Number.isFinite))return saved;
+    if(!position||!Array.isArray(saved.reference)||saved.reference.length!==3||!saved.reference.every(Number.isFinite))return saved.layers;
     const [x,y,size]=position;
     const [refX,refY,refSize]=saved.reference;
     const bounded=(value,min,max)=>Math.round(Math.max(min,Math.min(max,value))*10)/10;
-    return {
-      url:saved.url,
-      x:bounded(x+saved.x-refX,0,100),
-      y:bounded(y+saved.y-refY,0,100),
-      size:bounded(refSize>0?size*saved.size/refSize:saved.size,5,45)
-    };
+    return saved.layers.map(logo=>({
+      url:logo.url,
+      x:bounded(x+logo.x-refX,0,100),
+      y:bounded(y+logo.y-refY,0,100),
+      size:bounded(refSize>0?size*logo.size/refSize:logo.size,5,45)
+    }));
   }
-  if(!position)return null;
+  if(!position)return [];
   const [x,y,size]=position;
-  return {x,y,size,url:bsscArtwork};
+  return [{x,y,size,url:bsscArtwork}];
 }
 function expandPlacementFrame(expand){
   const frame=window.frameElement;
   if(!frame||frame.id!=='merchandiseCatalogFrame')return;
   frame.classList.toggle('catalog-placement-expanded',expand);
-  if(expand&&typeof frame.showPopover==='function'&&!frame.matches(':popover-open')){
-    frame.setAttribute('popover','manual');
-    try {frame.showPopover();} catch(error){frame.removeAttribute('popover');}
-  }
-  if(!expand&&frame.hasAttribute('popover')){
-    if(frame.matches(':popover-open'))frame.hidePopover();
-    frame.removeAttribute('popover');
-  }
 }
 $('placement').addEventListener('close',()=>expandPlacementFrame(false));
-function placementFeedback(text,error=false){
+function placementFeedback(text,error=false,saved=false){
   const status=$('placementStatus');
+  const save=$('applyPlacement');
   status.toggleAttribute('data-error',error);
+  status.toggleAttribute('data-saved',saved);
+  save.toggleAttribute('data-saved',saved);
+  save.textContent=saved?'✓ Saved for all colors':'Save for all colors';
   status.textContent=text;
 }
 let activePlacement;
@@ -2728,59 +2744,94 @@ function placeArtwork(image,placement){
   image.style.top=placement.y+'%';
   image.style.width=placement.size+'%';
 }
+function activeLogo(){
+  return activePlacement.layers[activePlacement.selectedIndex];
+}
+function paintEditorArt(){
+  placeArtwork($('placementArt'),activePlacement.layers[0]);
+  placeArtwork($('placementArtSecond'),activePlacement.layers[1]);
+}
 function updatePlacement(){
-  activePlacement.x=Number($('placementX').value);
-  activePlacement.y=Number($('placementY').value);
-  activePlacement.size=Number($('placementSize').value);
-  placeArtwork($('placementArt'),activePlacement);
-  $('applyPlacement').disabled=!activePlacement.url||activePlacement.readingArtwork;
+  const logo=activeLogo();
+  logo.x=Number($('placementX').value);
+  logo.y=Number($('placementY').value);
+  logo.size=Number($('placementSize').value);
+  paintEditorArt();
+  placementFeedback('');
+}
+function selectLogo(index){
+  activePlacement.selectedIndex=index;
+  const logo=activeLogo();
+  const two=activePlacement.layers.length===2;
+  $('placementX').value=logo.x;
+  $('placementY').value=logo.y;
+  $('placementSize').value=logo.size;
+  $('pickLogoOne').setAttribute('aria-pressed',String(index===0));
+  $('pickLogoTwo').setAttribute('aria-pressed',String(index===1));
+  $('pickLogoTwo').hidden=!two;
+  $('removeLogo').hidden=!two;
+  $('addSecondLogo').hidden=two;
+  $('artFile').value='';
+  paintEditorArt();
 }
 function openPlacement(product,side){
   const surface=surfaceFor(product,side);
   if(!surface.image)return;
   const pirate=product.style==='J407';
-  activePlacement={key:artworkKey(product,side),product,side,reference:surface.position,x:pirate?39:50,y:pirate?42:48,size:pirate?10:16,url:pirate?undefined:bsscArtwork,...artworkFor(product,side)};
-  activePlacement.reference=surface.position;
+  const layers=artworksFor(product,side).map(logo=>({...logo}));
+  if(!layers.length)layers.push({x:pirate?39:50,y:pirate?42:48,size:pirate?10:16,url:pirate?undefined:bsscArtwork});
+  activePlacement={key:artworkKey(product,side),product,side,reference:surface.position,layers,selectedIndex:0};
   $('placementTitle').textContent=product.name+(backMockups[product.style]?' · '+(side==='back'?'Back':'Front'):'');
   $('placementProduct').classList.toggle('sketch',surface.imageKind==='sketch');
   $('placementProduct').classList.toggle('light',['White','Heather Gray','Pink'].includes(surface.family));
-  $('placementHint').textContent=pirate&&!activePlacement.url?'Choose the pirate artwork, then place it on the front chest.':
-    surface.imageKind==='sketch'?'Supplier sketch. Click or tap to place the artwork.':'Click or tap the product to position the image.';
+  $('placementHint').textContent=pirate&&!layers[0].url?'Choose the pirate artwork, then place it on the front chest.':
+    surface.imageKind==='sketch'?'Supplier sketch. Click or tap to place the selected logo.':'Click or tap the product to position the selected logo.';
   $('placementProduct').src=surface.image;
   $('placementProduct').style.transform='translateY('+photoOffset(product)+'%)';
   $('placementProduct').alt=product.name+' '+side;
-  $('artFile').value='';
+  $('applyPlacement').disabled=false;
   placementFeedback('');
-  $('placementX').value=activePlacement.x;
-  $('placementY').value=activePlacement.y;
-  $('placementSize').value=activePlacement.size;
-  updatePlacement();
+  selectLogo(0);
   if(!$('placement').open){
     expandPlacementFrame(true);
-    $('placement').showModal();
+    try {$('placement').showModal();}
+    catch(error){expandPlacementFrame(false);throw error;}
   }
   $('placement').querySelector('.placement-body').scrollTop=0;
 }
+$('pickLogoOne').onclick=()=>selectLogo(0);
+$('pickLogoTwo').onclick=()=>selectLogo(1);
+$('addSecondLogo').onclick=()=>{
+  if(activePlacement.layers.length>=2)return;
+  const first=activePlacement.layers[0];
+  activePlacement.layers.push({x:first.x<50?63:37,y:first.y,size:Math.min(first.size,14),url:bsscArtwork});
+  selectLogo(1);
+  placementFeedback('Logo 2 added. Move it or choose a different image.');
+};
+$('removeLogo').onclick=()=>{
+  if(activePlacement.layers.length<2)return;
+  activePlacement.layers.splice(activePlacement.selectedIndex,1);
+  selectLogo(0);
+  placementFeedback('Logo removed from this draft. Save to keep the change.');
+};
 $('artFile').onchange=()=>{
-  const file=$('artFile').files[0], placement=activePlacement;
+  const file=$('artFile').files[0], placement=activePlacement, logo=activeLogo();
   if(!file)return;
   const reader=new FileReader();
-  placementFeedback('');
+  placementFeedback('Reading artwork…');
   placement.readingArtwork=true;
   $('applyPlacement').disabled=true;
-  reader.onload=()=>{
+  function finish(error){
     if(activePlacement!==placement||!$('placement').open)return;
     placement.readingArtwork=false;
-    if(typeof reader.result==='string'&&supportedArtwork.test(reader.result))placement.url=reader.result;
-    else placementFeedback('Choose a PNG, JPG, WebP, or GIF image.',true);
-    updatePlacement();
-  };
-  reader.onerror=()=>{
-    if(activePlacement!==placement||!$('placement').open)return;
-    placement.readingArtwork=false;
-    placementFeedback('This image could not be read.',true);
-    updatePlacement();
-  };
+    $('applyPlacement').disabled=false;
+    if(error)placementFeedback(error,true);
+    else if(placement.layers.includes(logo))logo.url=reader.result;
+    paintEditorArt();
+    if(!error)placementFeedback('Artwork ready. Save to keep the change.');
+  }
+  reader.onload=()=>finish(typeof reader.result==='string'&&supportedArtwork.test(reader.result)?'':'Choose a PNG, JPG, WebP, or GIF image.');
+  reader.onerror=()=>finish('This image could not be read.');
   reader.readAsDataURL(file);
 };
 for(const id of ['placementX','placementY','placementSize'])$(id).oninput=updatePlacement;
@@ -2794,7 +2845,9 @@ function finishPlacement(change){
   const updated=new Map(artPlacements);
   change(updated);
   try {
-    localStorage.setItem(placementStorageKey,JSON.stringify([...updated]));
+    const data=JSON.stringify([...updated]);
+    localStorage.setItem(placementStorageKey,data);
+    if(localStorage.getItem(placementStorageKey)!==data)throw Error('Saved placement could not be read back.');
   } catch(error) {
     placementFeedback(error?.name==='QuotaExceededError'?
       'This browser is out of room for saved artwork. Try a smaller image or reset an older placement.':
@@ -2803,14 +2856,20 @@ function finishPlacement(change){
   }
   artPlacements.clear();
   for(const [key,value] of updated)artPlacements.set(key,value);
-  render();
   return true;
 }
-$('applyPlacement').onclick=()=>{
-  if(!activePlacement.url||activePlacement.readingArtwork)return;
-  const {key,x,y,size,url,reference}=activePlacement;
-  if(finishPlacement(updated=>updated.set(key,{x,y,size,url,reference}))){
-    placementFeedback('Saved for all colors on this side.');
+$('placementSaveForm').onsubmit=event=>{
+  event.preventDefault();
+  if(!activePlacement||activePlacement.readingArtwork)return;
+  const {key,reference}=activePlacement;
+  const layers=activePlacement.layers.filter(validSavedLogo).map(logo=>({...logo}));
+  if(!layers.length){
+    placementFeedback('Choose artwork for at least one logo before saving.',true);
+    return;
+  }
+  if(finishPlacement(updated=>updated.set(key,{layers,reference}))){
+    placementFeedback(layers.length===2?'Both logos saved for all colors on this side.':'Logo saved for all colors on this side.',false,true);
+    render();
   }
 };
 $('clearPlacement').onclick=()=>{
@@ -2818,6 +2877,7 @@ $('clearPlacement').onclick=()=>{
   if(finishPlacement(updated=>updated.delete(key))){
     openPlacement(product,side);
     placementFeedback('Placement reset for all colors on this side.');
+    render();
   }
 };
 function openSharedPhoto(product,side){
@@ -2830,7 +2890,7 @@ function openSharedPhoto(product,side){
   image.classList.toggle('light',['White','Heather Gray','Pink'].includes(surface.family));
   image.style.transform='translateY('+photoOffset(product)+'%)';
   $('sharedPhotoTitle').textContent=product.name+' · '+surface.color+(side==='back'?' · Back':'');
-  placeArtwork($('sharedArtwork'),artworkFor(product,side));
+  placeArtwork($('sharedArtwork'),artworksFor(product,side)[0]);
   $('sharedPhoto').showModal();
 }
 function voteControls(product,list){
@@ -2904,8 +2964,11 @@ img.loading='lazy';
 const artwork=el('img');
 artwork.className='artwork';
 artwork.alt='';
+const artworkSecond=el('img');
+artworkSecond.className='artwork';
+artworkSecond.alt='';
 const unavailable=el('span','Product-only image unavailable','photo-missing');
-photo.append(img,artwork,unavailable);
+photo.append(img,artwork,artworkSecond,unavailable);
 const sides=el('div');
 sides.className='mockup-sides';
 const categoryLabel=el('small',catalogCategories(p).join(' / '));
@@ -2917,7 +2980,7 @@ const preview=el('button');
 preview.className='preview-button';
 const setSide=side=>{
   const surface=surfaceFor(p,side);
-  const placement=artworkFor(p,side);
+  const placements=artworksFor(p,side);
   img.classList.toggle('sketch',surface.imageKind==='sketch');
   img.classList.toggle('light',['White','Heather Gray','Pink'].includes(surface.family));
   img.alt=p.name+(backMockups[p.style]?' '+side:'');
@@ -2926,9 +2989,10 @@ const setSide=side=>{
   img.style.transform='translateY('+photoOffset(p)+'%)';
   if(surface.image)img.src=surface.image;
   else img.removeAttribute('src');
-  placeArtwork(artwork,surface.image?placement:null);
+  placeArtwork(artwork,surface.image?placements[0]:null);
+  placeArtwork(artworkSecond,surface.image?placements[1]:null);
   preview.disabled=!surface.image;
-  preview.textContent=shareView?'View larger':placement?'Adjust logo placement':p.style==='J407'?'Add pirate artwork':'Place logo';
+  preview.textContent=shareView?'View larger':placements.length?'Adjust logo placement':p.style==='J407'?'Add pirate artwork':'Place logo';
   preview.setAttribute('aria-label',preview.textContent+' on '+p.name+(backMockups[p.style]?' '+side:''));
   preview.onclick=()=>shareView?openSharedPhoto(p,side):openPlacement(p,side);
   colorLabel.textContent=surface.imageKind==='sketch'?'Supplier product sketch':surface.image?'Shown in '+surface.color:'Catalog color: '+surface.color;
@@ -2972,7 +3036,7 @@ for(const [family,option,key] of availableChoices){
   };
   swatches.append(chip);
 }
-img.onerror=()=>{img.hidden=true;artwork.hidden=true;unavailable.hidden=false;preview.disabled=true};
+img.onerror=()=>{img.hidden=true;artwork.hidden=true;artworkSecond.hidden=true;unavailable.hidden=false;preview.disabled=true};
 setSide(mockupSide(p));
 card.append(photo);
 if(backMockups[p.style])card.append(sides);
