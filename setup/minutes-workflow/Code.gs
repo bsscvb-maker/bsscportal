@@ -35,7 +35,7 @@ function setupMinutesWorkflow() {
 }
 
 function doGet() {
-  return minutesOutput_({service: 'bssc-minutes', version: 13});
+  return minutesOutput_({service: 'bssc-minutes', version: 14});
 }
 
 function doPost(event) {
@@ -873,9 +873,8 @@ function clubEmailGroups_() {
   return JSON.parse(PropertiesService.getScriptProperties().getProperty('CLUB_EMAIL_GROUPS') || '{}');
 }
 
-function clubEmailRecipients_(request, roster, actor) {
+function clubEmailRecipients_(request, roster, actor, groups = clubEmailGroups_(), allowManual = true) {
   const directory = roster.directory || [];
-  const groups = clubEmailGroups_();
   const audiences = {
     roster: directory,
     members: roster.members,
@@ -887,9 +886,15 @@ function clubEmailRecipients_(request, roster, actor) {
   const audience = String(request.audience || '');
   let entries = Object.hasOwn(audiences, audience) ? audiences[audience] : [];
   if (audience === 'individual' && Array.isArray(request.people)) {
-    entries = request.people.map(email => byAddress.get(email));
+    entries = request.people.map(value => {
+      const email = minutesEmail_(value);
+      return byAddress.get(email) || (allowManual && email.length <= 254 &&
+        /^[a-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email) ? {name: email, email} : null);
+    });
   }
-  if (Object.hasOwn(groups, audience)) entries = groups[audience].people.map(email => byAddress.get(email));
+  if (Object.hasOwn(groups, audience)) {
+    return clubEmailRecipients_({audience: 'individual', people: groups[audience].people}, roster, actor, groups, false);
+  }
   return [...new Map(entries.filter(person => person?.email).map(person =>
     [person.email, {name: person.name, email: person.email}])).values()].sort((a, b) => a.email.localeCompare(b.email));
 }
@@ -899,8 +904,12 @@ function clubEmailRequest_(request, actor, roster) {
   const {action} = request;
   if (action === 'clubEmailSetup') {
     const {client, configured} = minutesSenderStatus_();
-    return {client, configured, senders: clubEmailSenders_(), directory: roster.directory,
-      groups: Object.entries(clubEmailGroups_()).map(([id, group]) => ({id, name: group.name}))};
+    const groups = clubEmailGroups_();
+    const previews = Object.keys({self: true, roster: true, members: true, board: true, prospects: true, ...groups});
+    return {client, configured, manualRecipients: true, senders: clubEmailSenders_(), directory: roster.directory,
+      groups: Object.entries(groups).map(([id, group]) => ({id, name: group.name})),
+      audienceRecipients: Object.fromEntries(previews.map(audience =>
+        [audience, clubEmailRecipients_({audience}, roster, actor, groups)]))};
   }
 
   if (action === 'clubEmailHistory') {
@@ -929,7 +938,7 @@ function clubEmailRequest_(request, actor, roster) {
   try {
     if (action === 'clubEmailSaveGroup') {
       const name = minutesText_(request.name, 60, 'Group name');
-      const people = clubEmailRecipients_({...request, audience: 'individual'}, roster, actor).map(person => person.email);
+      const people = clubEmailRecipients_({...request, audience: 'individual'}, roster, actor, {}, false).map(person => person.email);
       minutesRequire_(people.length > 0, 'Select at least one roster contact.');
       const groups = clubEmailGroups_();
       const id = Object.keys(groups).find(key => minutesName_(groups[key].name) === minutesName_(name)) || Utilities.getUuid();

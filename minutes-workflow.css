@@ -690,3 +690,7 @@ body[data-minutes-guest]{background:#111113}
 }
 .club-mail-contact-option:hover { background: #e3eff1; }
 .club-mail-contact-option span { color: #455e6a; }
+
+.club-mail-audience-choice { display: inline-flex; gap: 2px; }
+.club-mail-audience-preview { margin: 0 0 8px; padding: 8px; border: 1px solid #c7d3d8; border-radius: 6px; }
+.club-mail-audience-preview ul { max-height: 155px; overflow: auto; margin: 6px 0 0; padding-inline-start: 24px; overflow-wrap: anywhere; }

@@ -1794,7 +1794,7 @@
     for (const group of setup.groups) groups.set(group.id, group.name);
     let audience = draft.audience || '';
     const selected = new Set(audience === 'individual' ? draft.people || [] : []);
-    const search = input('text', 120);
+    const search = input('text', 254);
     search.autocomplete = 'off';
     search.setAttribute('aria-label', 'To');
     search.setAttribute('aria-controls', 'club-mail-recipient-options');
@@ -1807,21 +1807,25 @@
     popup.id = 'club-mail-recipient-options';
     popup.hidden = true;
     const audienceButtons = actions();
+    const audiencePreview = element('section', '', 'club-mail-audience-preview');
+    audiencePreview.hidden = true;
     const choices = element('div', '', 'club-mail-contacts');
     const groupName = input('text', 60);
     const groupSettings = element('details', '', 'club-mail-group-settings');
     groupSettings.append(element('summary', 'Save selection as a group'), field('Group name', groupName),
       actions(button('Save group', run(async () => {
+        if ([...selected].some(email => !byEmail.has(email))) throw Error('Saved groups require roster contacts. Remove manually added addresses to save this group.');
         const {id} = await request('clubEmailSaveGroup', {name: groupName.value, people: [...selected]});
         clubEmailSetupCache = undefined;
         await drawClubEmail({...values(), audience: id});
         message('Group saved.', false, true);
       }))));
-    popup.append(audienceButtons, choices, groupSettings);
+    popup.append(audienceButtons, audiencePreview, choices, groupSettings);
     recipientField.append(chips, search, popup);
 
     function closeRecipients() {
       popup.hidden = true;
+      audiencePreview.hidden = true;
     }
 
     function paintSelected() {
@@ -1860,7 +1864,26 @@
       closeRecipients();
     }
 
+    function typedAddress() {
+      const value = search.value.trim().toLowerCase();
+      return setup.manualRecipients && value.length <= 254 &&
+        /^[a-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(value) ? value : '';
+    }
+
+    function showAudience(key, name) {
+      const recipients = setup.audienceRecipients?.[key];
+      if (!recipients) return;
+      const sorted = [...recipients].sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
+      const list = element('ul');
+      list.append(...sorted.map(person =>
+        element('li', !person.name || person.name === person.email ? person.email : person.name + ' · ' + person.email)));
+      audiencePreview.replaceChildren(element('h4', name + ' · ' + recipients.length),
+        recipients.length ? list : element('p', 'No recipients.'));
+      audiencePreview.hidden = false;
+    }
+
     function showRecipients() {
+      audiencePreview.hidden = true;
       audienceButtons.hidden = Boolean(search.value.trim());
       groupSettings.hidden = audience !== 'individual' || !selected.size;
       const matches = matchingContacts();
@@ -1871,19 +1894,33 @@
         row.append(element('strong', person.name), element('span', person.email));
         return row;
       }));
-      if (!matches.length) choices.append(element('p', 'No matching contacts.', 'club-mail-selection'));
+      const address = typedAddress();
+      if (address && !byEmail.has(address)) {
+        const add = button('Add ' + address, () => addRecipient({email: address}));
+        add.className = 'club-mail-contact-option';
+        add.disabled = selected.has(address);
+        choices.append(add);
+      } else if (!matches.length) {
+        choices.append(element('p', 'No matching contacts. You can enter a full email address.', 'club-mail-selection'));
+      }
       popup.hidden = false;
     }
 
     for (const [key, name] of groups) {
-      audienceButtons.append(button(name, () => {
+      const groupButton = button(name, () => {
         audience = key;
         selected.clear();
         search.value = '';
         paintSelected();
         search.focus();
         closeRecipients();
-      }));
+      });
+      groupButton.onpointerenter = groupButton.onfocus = () => showAudience(key, name);
+      const viewGroup = button('ⓘ', () => showAudience(key, name));
+      viewGroup.setAttribute('aria-label', 'View recipients in ' + name);
+      const group = element('span', '', 'club-mail-audience-choice');
+      group.append(groupButton, viewGroup);
+      audienceButtons.append(group);
     }
     search.onfocus = search.onclick = search.oninput = showRecipients;
     search.onkeydown = event => {
@@ -1895,7 +1932,9 @@
       if (event.key === 'Enter' && search.value.trim()) {
         event.preventDefault();
         const matches = matchingContacts().filter(person => !selected.has(person.email));
-        if (matches.length === 1) addRecipient(matches[0]);
+        const address = typedAddress();
+        if (address && !selected.has(address)) addRecipient(byEmail.get(address) || {email: address});
+        else if (matches.length === 1) addRecipient(matches[0]);
       }
     };
     recipientField.onkeydown = event => {
