@@ -544,7 +544,7 @@
   const isLimited = user => !user.isAdmin && Object.keys(user.permissions).length > 0;
   const canReadCatalog = user => user.isAdmin || ['read','write'].includes(user.permissions[catalog]);
   function allowed(user, key) {
-    if (key === 'admin') return user.isAdmin && user.email === administrator;
+    if (key === 'admin' || key === 'websiteAnalytics') return user.isAdmin && user.email === administrator;
     if (key === catalog) return canReadCatalog(user);
     return !isLimited(user);
   }
@@ -565,7 +565,7 @@
       openModule(key);
       if (key === 'admin') await showAccessControls();
     } catch (error) {
-      if (key !== 'admin' && key !== catalog) {
+      if (key !== 'admin' && key !== 'websiteAnalytics' && key !== catalog) {
         const email = await getPortalAuditActor();
         if (email === administrator && accessToken) openModule(key);
       }
