@@ -2229,8 +2229,20 @@
     const controls = actions(button('Back to compose', run(() => drawClubEmail(data))));
     if (count && mailbox.connected) {
       controls.append(button('Send to ' + count + (count === 1 ? ' recipient' : ' recipients'), run(async () => {
-        const saved = await request('clubEmailCreate', {...data, fingerprint: preview.fingerprint});
-        await sendClubEmail(saved);
+        const owner = dialog;
+        const progress = showClubEmailSending(data.subject, count);
+        let saved;
+        try {
+          saved = await request('clubEmailCreate', {...data, fingerprint: preview.fingerprint});
+        } catch (error) {
+          if (dialog !== owner || !owner.open) return;
+          const errorBody = screen('Could not start sending', data.subject);
+          errorBody.append(actions(button('Review recipients again', run(() => drawClubEmail(data))),
+            button('Sent Items', run(drawClubEmailHistory))));
+          message(error.message, true);
+          return;
+        }
+        if (dialog === owner && owner.open) await sendClubEmail(saved, progress);
       }), true));
     }
     if (!mailbox.connected) controls.append(element('p', 'Connect this mailbox before sending.'));
@@ -2242,22 +2254,55 @@
     body.firstElementChild.focus();
   }
 
-  async function sendClubEmail(record) {
+  function showClubEmailSending(subject, count) {
+    const body = screen('Sending email', subject);
+    const progress = element('progress', '', 'club-mail-progress');
+    progress.max = count;
+    progress.setAttribute('aria-label', 'Recipients accepted by Gmail');
+    body.append(progress);
+    body.firstElementChild.tabIndex = -1;
+    body.firstElementChild.focus();
+    message('Preparing to send to ' + count + (count === 1 ? ' recipient…' : ' recipients…'));
+    return progress;
+  }
+
+  function showClubEmailSendResult(record, problem) {
+    const total = record.recipients.length;
+    const accepted = record.recipients.filter(row => row.deliveryState === 'sent').length;
+    const sent = accepted === total && total > 0;
+    const body = screen(sent ? 'Email sent' : 'Send needs attention', record.title);
+    body.append(element('p', 'Gmail accepted ' + accepted + ' of ' + total +
+      (total === 1 ? ' recipient.' : ' recipients.')),
+      actions(button('View delivery & stats', run(async () => {
+        drawClubEmailStats(await request('clubEmailStats', {id: record.id}));
+      }), true), button('Sent Items', run(drawClubEmailHistory))));
+    body.firstElementChild.tabIndex = -1;
+    body.firstElementChild.focus();
+    message(problem || (sent ? 'Send complete.' : 'Check delivery status before sending again.'), !sent, sent);
+  }
+
+  async function sendClubEmail(record, progress = showClubEmailSending(record.title, record.recipients.length)) {
+    const owner = dialog;
+    const token = accessToken;
     let current = record;
+    const update = () => {
+      const accepted = current.recipients.filter(row => row.deliveryState === 'sent').length;
+      progress.value = accepted;
+      message('Sending… Gmail accepted ' + accepted + ' of ' + current.recipients.length + '.');
+    };
+    let problem;
     try {
       while (current.recipients.some(row => ['queued', 'rejected'].includes(row.deliveryState))) {
-        const sent = current.recipients.filter(row => row.deliveryState === 'sent').length;
-        message('Sending… ' + sent + ' of ' + current.recipients.length);
+        if (dialog !== owner || !owner.open || token !== accessToken) return;
+        update();
         current = await request('clubEmailSendBatch', {id: record.id});
         if (current.sendError || !current.processed) break;
       }
     } catch (error) {
-      drawClubEmailStats(current);
-      throw error;
+      problem = 'The portal lost confirmation from Gmail. Check delivery status before sending again.';
     }
-    drawClubEmailStats(current);
-    if (current.sendError) message(current.sendError, true);
-    else if (current.recipients.every(row => row.deliveryState === 'sent')) message('Gmail accepted the email for all selected recipients.', false, true);
+    if (dialog !== owner || !owner.open || token !== accessToken) return;
+    showClubEmailSendResult(current, problem || current.sendError);
   }
 
   async function drawClubEmailHistory() {
