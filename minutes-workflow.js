@@ -724,7 +724,7 @@
       'Open rate': 'The percent of sent links that were opened.',
       'Link open rate': 'The percent of sent links that were opened.',
       'Opened': 'How many links sent to this address were opened.',
-      'How far down people got': 'How far down the ' + subject + ' page the screen reached, on average.',
+      'How far down people got': 'How far down the page readers scrolled, on average.',
       'PDF downloads': 'How many times people clicked to download the PDF.',
       'Repeat visits': 'Visits after the first visit to each link.',
       'Typical wait to open': 'Half the waits were shorter and half were longer.',
@@ -1739,8 +1739,48 @@
     drawRecord(result.record);
   }
 
+  let clubEmailSetupCache;
+
+  function loadClubEmailSetup() {
+    const token = accessToken;
+    const cached = clubEmailSetupCache;
+    if (cached?.token === token && (!cached.expires || cached.expires > Date.now())) return cached.promise;
+    const entry = {token};
+    clubEmailSetupCache = entry;
+    entry.promise = request('clubEmailSetup').then(setup => {
+      entry.expires = Date.now() + 30000;
+      return setup;
+    }, error => {
+      if (clubEmailSetupCache === entry) clubEmailSetupCache = undefined;
+      throw error;
+    });
+    return entry.promise;
+  }
+
+  async function openClubEmail(owner) {
+    message('');
+    const body = screen('Email', 'Loading mailboxes and roster…');
+    const progress = element('progress', '', 'club-mail-progress');
+    progress.setAttribute('aria-label', 'Loading Email');
+    body.append(progress);
+    body.setAttribute('aria-busy', 'true');
+    try {
+      await drawClubEmail();
+    } catch (error) {
+      if (dialog !== owner || !owner.open) return;
+      screen('Email', 'Email could not load.').append(
+        actions(button('Retry', () => openClubEmail(owner), true)));
+      message(error.message, true);
+    } finally {
+      body.removeAttribute('aria-busy');
+    }
+  }
+
   async function drawClubEmail(draft = {}) {
-    const setup = await request('clubEmailSetup');
+    const owner = dialog;
+    const token = accessToken;
+    const setup = await loadClubEmailSetup();
+    if (dialog !== owner || !owner.open || accessToken !== token) return;
     const body = screen('Email', 'Compose a club message, preview recipients, and review readership.');
     const senders = select({'': 'Select a club mailbox'});
     const connectedSenders = setup.senders.filter(item => item.connected);
@@ -1749,90 +1789,132 @@
     }
     senders.value = connectedSenders.some(item => item.address === draft.sender) ?
       draft.sender : connectedSenders[0]?.address || '';
-    const audience = select({'': 'Choose a group or type a name below', self: 'Send to myself', individual: 'Select roster contacts',
-      roster: 'Entire roster', board: 'Board of Directors', prospects: 'Prospects', members: 'All active members'});
-    for (const group of setup.groups) audience.add(new Option(group.name, group.id));
-    audience.value = draft.audience || '';
-    const selected = new Set(draft.people || []);
-    const search = input('search', 120);
-    search.placeholder = 'Search roster names or email addresses';
+    const groups = new Map(Object.entries({self: 'Send to myself', roster: 'Entire roster',
+      board: 'Board of Directors', prospects: 'Prospects', members: 'All active members'}));
+    for (const group of setup.groups) groups.set(group.id, group.name);
+    let audience = draft.audience || '';
+    const selected = new Set(audience === 'individual' ? draft.people || [] : []);
+    const search = input('text', 120);
+    search.autocomplete = 'off';
+    search.setAttribute('aria-label', 'To');
+    search.setAttribute('aria-controls', 'club-mail-recipient-options');
+    const people = Array.from(new Map(setup.directory.map(person => [person.email, person])).values())
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const byEmail = new Map(people.map(person => [person.email, person]));
+    const recipientField = element('div', '', 'club-mail-to');
+    const chips = element('div', '', 'club-mail-chips');
+    const popup = element('div', '', 'club-mail-recipient-options');
+    popup.id = 'club-mail-recipient-options';
+    popup.hidden = true;
+    const audienceButtons = actions();
     const choices = element('div', '', 'club-mail-contacts');
-    const selectedCount = element('p', '', 'club-mail-selection');
-    selectedCount.setAttribute('aria-live', 'polite');
     const groupName = input('text', 60);
-    const contacts = element('div', '', 'club-mail-roster');
-    const selections = element('div');
-    selections.append(selectedCount, choices);
     const groupSettings = element('details', '', 'club-mail-group-settings');
     groupSettings.append(element('summary', 'Save selection as a group'), field('Group name', groupName),
       actions(button('Save group', run(async () => {
         const {id} = await request('clubEmailSaveGroup', {name: groupName.value, people: [...selected]});
+        clubEmailSetupCache = undefined;
         await drawClubEmail({...values(), audience: id});
         message('Group saved.', false, true);
       }))));
-    selections.append(groupSettings);
-    contacts.append(field('Find a person', search), selections);
-    const people = Array.from(new Map(setup.directory.map(person => [person.email, person])).values())
-      .sort((a, b) => a.name.localeCompare(b.name));
-    function matchingContacts() {
-      const terms = search.value.trim().toLowerCase().split(/\s+/);
-      return people.filter(person => {
-        const identity = (person.name + ' ' + person.email).toLowerCase();
-        return terms.every(term => identity.includes(term));
-      });
+    popup.append(audienceButtons, choices, groupSettings);
+    recipientField.append(chips, search, popup);
+
+    function closeRecipients() {
+      popup.hidden = true;
     }
-    function paintContacts() {
+
+    function paintSelected() {
+      const labels = audience === 'individual' ?
+        [...selected].map(email => [email, byEmail.get(email)?.name || email]) :
+        groups.has(audience) ? [[audience, groups.get(audience)]] : [];
+      chips.replaceChildren(...labels.map(([value, label]) => {
+        const remove = button(label + ' ×', () => {
+          if (audience === 'individual') {
+            selected.delete(value);
+            if (!selected.size) audience = '';
+          } else audience = '';
+          paintSelected();
+          search.focus();
+        });
+        remove.setAttribute('aria-label', 'Remove ' + label);
+        return remove;
+      }));
+      chips.hidden = !labels.length;
+    }
+
+    function matchingContacts() {
+      const query = search.value.trim().toLowerCase();
+      if (!query) return people.filter(person => person.status === 'active' || selected.has(person.email));
+      const terms = query.split(/\s+/);
+      return people.filter(person => terms.every(term =>
+        (person.name + ' ' + person.email).toLowerCase().includes(term)));
+    }
+
+    function addRecipient(person) {
+      audience = 'individual';
+      selected.add(person.email);
+      search.value = '';
+      paintSelected();
+      search.focus();
+      closeRecipients();
+    }
+
+    function showRecipients() {
+      audienceButtons.hidden = Boolean(search.value.trim());
+      groupSettings.hidden = audience !== 'individual' || !selected.size;
       const matches = matchingContacts();
-      selectedCount.textContent = selected.size + ' selected';
       choices.replaceChildren(...matches.map(person => {
-        const check = input('checkbox');
-        check.checked = selected.has(person.email);
-        check.onchange = () => {
-          if (check.checked) selected.add(person.email);
-          else selected.delete(person.email);
-          selectedCount.textContent = selected.size + ' selected';
-        };
-        const row = element('label', '', 'club-mail-contact');
-        const identity = element('span', '', 'club-mail-contact-identity');
-        identity.append(element('strong', person.name || person.email), element('span', person.name ? person.email : ''));
-        row.append(check, identity);
+        const row = button('', () => addRecipient(person));
+        row.className = 'club-mail-contact-option';
+        row.disabled = selected.has(person.email);
+        row.append(element('strong', person.name), element('span', person.email));
         return row;
       }));
-      if (!matches.length) choices.append(element('p', 'No matching roster contacts.', 'club-mail-selection'));
+      if (!matches.length) choices.append(element('p', 'No matching contacts.', 'club-mail-selection'));
+      popup.hidden = false;
     }
-    search.oninput = () => {
-      if (search.value.trim()) audience.value = 'individual';
-      selections.hidden = audience.value !== 'individual';
-      paintContacts();
-    };
+
+    for (const [key, name] of groups) {
+      audienceButtons.append(button(name, () => {
+        audience = key;
+        selected.clear();
+        search.value = '';
+        paintSelected();
+        search.focus();
+        closeRecipients();
+      }));
+    }
+    search.onfocus = search.onclick = search.oninput = showRecipients;
     search.onkeydown = event => {
       if (event.key === 'ArrowDown') {
-        const first = choices.querySelector('input');
-        if (first) {
-          event.preventDefault();
-          first.focus();
-        }
+        event.preventDefault();
+        if (popup.hidden) showRecipients();
+        popup.querySelector('button:not(:disabled)')?.focus();
       }
-      if (event.key !== 'Enter' || !search.value.trim()) return;
-      const matches = matchingContacts();
-      if (matches.length !== 1) return;
-      event.preventDefault();
-      selected.add(matches[0].email);
-      paintContacts();
+      if (event.key === 'Enter' && search.value.trim()) {
+        event.preventDefault();
+        const matches = matchingContacts().filter(person => !selected.has(person.email));
+        if (matches.length === 1) addRecipient(matches[0]);
+      }
     };
-    paintContacts();
-    selections.hidden = audience.value !== 'individual';
-    audience.onchange = () => {
-      selections.hidden = audience.value !== 'individual';
-      if (selections.hidden) search.value = '';
-      else search.focus();
-      paintContacts();
+    recipientField.onkeydown = event => {
+      if (event.key === 'Escape' && !popup.hidden) {
+        event.preventDefault();
+        event.stopPropagation();
+        search.focus();
+        closeRecipients();
+      }
     };
+    recipientField.onfocusout = event => {
+      if (!recipientField.contains(event.relatedTarget)) closeRecipients();
+    };
+    paintSelected();
     const subject = input('text', 180);
     const note = textarea(9, 25000);
     subject.value = draft.subject || '';
     note.value = draft.body || '';
-    const values = () => ({id: draft.id || crypto.randomUUID(), sender: senders.value, audience: audience.value,
+    const values = () => ({id: draft.id || crypto.randomUUID(), sender: senders.value, audience,
       people: [...selected], subject: subject.value.trim(), body: note.value.trim()});
     const mailboxActions = actions();
     const additional = input('email', 120);
@@ -1861,8 +1943,9 @@
       return row;
     }
     const addresses = element('div', '', 'club-mail-addresses');
-    addresses.append(addressRow('From', senders), addressRow('To', audience), contacts,
-      addressRow('Subject', subject));
+    const toRow = element('div', '', 'club-mail-address-row');
+    toRow.append(element('span', 'To'), recipientField);
+    addresses.append(addressRow('From', senders), toRow, addressRow('Subject', subject));
     const messageField = field('Message', note);
     messageField.classList.add('club-mail-message');
     const settings = element('details', '', 'club-mail-settings');
@@ -1870,7 +1953,8 @@
     const review = run(async () => {
       const data = values();
       const incomplete = [[data.sender, senders, 'Choose a sender.'],
-        [data.audience, search, 'Type a name or choose a recipient group.'],
+        [!search.value.trim(), search, 'Select a matching name or clear the search before reviewing.'],
+        [data.audience, search, 'Choose a recipient or group.'],
         [data.audience !== 'individual' || data.people.length, search, 'Select at least one roster contact.'],
         [data.subject, subject, 'Enter a subject.'], [data.body, note, 'Enter a message.']]
         .find(([valid]) => !valid);
@@ -1881,10 +1965,10 @@
       const result = await request('clubEmailPreview', data);
       drawClubEmailPreview(data, result, setup.senders.find(item => item.address === data.sender));
     });
-    const toolbar = actions(button('Preview recipients', review), button('Sent Items', run(drawClubEmailHistory)));
+    const toolbar = actions(button('Sent Items', run(drawClubEmailHistory)));
     toolbar.classList.add('club-mail-toolbar');
     if (setup.configured) toolbar.append(settings);
-    const footer = actions(button('Review & send', review, true));
+    const footer = actions(button('Review recipients', review, true));
     footer.classList.add('club-mail-compose-footer');
     compose.append(addresses, messageField, footer);
     body.append(toolbar, compose);
@@ -1905,6 +1989,7 @@
             return run(async () => {
             if (!response.code) throw Error('Google did not grant Gmail send access.');
             await request('clubEmailConnect', {sender: mailbox.address, code: response.code, state: connectionState});
+            clubEmailSetupCache = undefined;
             await drawClubEmail(draft);
             message('Mailbox connected.', false, true);
             })();
@@ -1924,7 +2009,7 @@
       element('p', 'This selection has no email addresses.'));
     const controls = actions(button('Back to compose', run(() => drawClubEmail(data))));
     if (count && mailbox.connected) {
-      controls.append(button(count === 1 ? 'Send to 1 recipient' : 'Confirm and send to ' + count, run(async () => {
+      controls.append(button('Send to ' + count + (count === 1 ? ' recipient' : ' recipients'), run(async () => {
         const saved = await request('clubEmailCreate', {...data, fingerprint: preview.fingerprint});
         await sendClubEmail(saved);
       }), true));
@@ -2027,9 +2112,12 @@
       }
     }, {once: true});
     owner.showModal();
-    screen(isMail ? 'Email' : 'Meeting minutes', 'Loading…');
+    if (isMail) {
+      openClubEmail(owner);
+      return;
+    }
+    screen('Meeting minutes', 'Loading…');
     run(async () => {
-      if (isMail) return drawClubEmail();
       if (guest) {
         if (!guestLink) throw Error('Open the private review link from your email.');
         state = {actor: {secretary: true}};
@@ -2126,12 +2214,15 @@
       if (authGate.classList.contains('hidden')) {
         const token = accessToken;
         prepareReadership().then(allowed => {
-          if (emailButton && token === accessToken) emailButton.hidden = !allowed;
+          if (!emailButton || token !== accessToken || !authGate.classList.contains('hidden')) return;
+          emailButton.hidden = !allowed;
+          if (allowed) loadClubEmailSetup().catch(() => {});
         });
       }
       else {
         if (emailButton) emailButton.hidden = true;
         readershipPermission = undefined;
+        clubEmailSetupCache = undefined;
         overviewRequest = undefined;
         document.querySelector('#recordsWorkspace .minutes-executive')?.remove();
         dialog?.close();

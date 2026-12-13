@@ -652,3 +652,41 @@ body[data-minutes-guest]{background:#111113}
   cursor: pointer;
   margin-bottom: 6px;
 }
+
+.club-mail-progress {
+  display: block;
+  width: min(100%, 360px);
+  height: 12px;
+  margin: 12px 0 20px;
+  accent-color: #b71938;
+}
+
+.club-mail-to { position: relative; min-width: 0; }
+.club-mail-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.club-mail-dialog .club-mail-chips button { padding: 4px 8px; background: #e3eff1; }
+.club-mail-recipient-options {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  z-index: 3;
+  background: #fff;
+  border: 1px solid #a8b8bf;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px #17262e2e;
+  padding: 8px;
+  max-height: min(48vh, 350px);
+  overflow: auto;
+}
+.club-mail-recipient-options .minutes-flow-actions { margin: 0 0 8px; }
+.club-mail-dialog .club-mail-contact-option {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.club-mail-contact-option:hover { background: #e3eff1; }
+.club-mail-contact-option span { color: #455e6a; }
