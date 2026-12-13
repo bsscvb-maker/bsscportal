@@ -997,29 +997,104 @@
     return box;
   }
 
+  function attachKpiPeople(card, label, contributors, detail) {
+    const popup = element('div', '', 'minutes-kpi-people');
+    popup.setAttribute('popover', 'auto');
+    popup.setAttribute('aria-label', label);
+    popup.append(element('h4', label));
+    const people = new Map();
+    for (const row of contributors) {
+      const key = row.email || row.name;
+      if (!people.has(key)) people.set(key, []);
+      people.get(key).push(row);
+    }
+    const name = row => (row.name || row.email || 'Unknown recipient') + (row.sharedMailbox ? ' (shared mailbox)' : '');
+    const list = element('ul');
+    for (const entries of [...people.values()].sort((a, b) => name(a[0]).localeCompare(name(b[0])))) {
+      const item = element('li', name(entries[0]));
+      if (detail) {
+        for (const row of entries) {
+          const context = entries.length > 1 && row.meeting ? row.meeting + ' · ' : '';
+          item.append(element('small', context + detail(row)));
+        }
+      }
+      list.append(item);
+    }
+    popup.append(people.size ? list : element('p', 'No recorded contributors for this selection.'));
+    const trigger = element('button', label, 'minutes-chart-label');
+    trigger.type = 'button';
+    trigger.setAttribute('aria-label', label + ' — show names');
+    trigger.popoverTargetElement = popup;
+    card.firstElementChild.replaceChildren(trigger);
+    card.append(popup);
+
+    let closeTimer;
+    const position = () => {
+      const cardRect = card.getBoundingClientRect();
+      const {width, height} = popup.getBoundingClientRect();
+      const left = Math.max(8, Math.min(cardRect.left, document.documentElement.clientWidth - width - 8));
+      const top = cardRect.bottom + height <= window.innerHeight - 8
+        ? cardRect.bottom : Math.max(8, cardRect.top - height);
+      popup.style.left = left + 'px';
+      popup.style.top = top + 'px';
+    };
+    card.addEventListener('pointerenter', event => {
+      if (event.pointerType !== 'mouse') return;
+      clearTimeout(closeTimer);
+      if (!popup.matches(':popover-open')) popup.showPopover();
+      position();
+    });
+    const scheduleClose = event => {
+      if (event.pointerType !== 'mouse') return;
+      clearTimeout(closeTimer);
+      closeTimer = setTimeout(() => {
+        if (!card.matches(':hover') && !popup.matches(':hover') && !popup.contains(document.activeElement)) {
+          popup.hidePopover();
+        }
+      }, 150);
+    };
+    card.addEventListener('pointerleave', scheduleClose);
+    popup.addEventListener('pointerenter', () => clearTimeout(closeTimer));
+    popup.addEventListener('pointerleave', scheduleClose);
+    popup.addEventListener('toggle', event => {
+      if (event.newState === 'open') position();
+    });
+  }
+
   function dashboardCards(rows) {
     const opened = rows.filter(row => row.firstOpenedAt);
+    const viewed = rows.filter(row => row.visits > 0);
+    const latest = viewed.map(row => row.lastViewedAt).filter(Boolean).sort().pop();
     const cards = element('div', '', 'minutes-kpi-grid');
     const values = viewingValues(rows);
     const metrics = [
-      ['Emails sent', rows.length, 'Emails we sent with a tracked link to the minutes.'],
-      ['Links opened', opened.length, 'How many of those links were opened at least once.'],
-      ['Link open rate', rate(opened.length, rows.length), 'The percent of sent links that were opened.'],
-      ['Typical wait to open', durationLabel(openingSpread(rows).median), 'Time from sending to opening. Half the waits were shorter and half were longer.'],
-      ['Average time on page', values[0], 'About how long the minutes page was open and in use per visit.'],
-      ['Last viewed', values[1], 'The most recent visit we recorded, in Eastern Time.'],
-      ['Repeat visits', values[2], 'How many visits came after the first visit to each link.'],
-      [viewingHeaders[3], values[3], 'How far down the minutes page the screen reached, on average.'],
-      ['PDF downloads', values[4], 'How many times people clicked to download the PDF.'],
-      ['Links still unopened', rows.length - opened.length, 'How many sent links have no recorded visit yet.']
+      ['Emails sent', rows.length, 'Emails we sent with a tracked link to the minutes.', rows],
+      ['Links opened', opened.length, 'How many of those links were opened at least once.', opened],
+      ['Link open rate', rate(opened.length, rows.length), 'The percent of sent links that were opened.', rows,
+        row => row.firstOpenedAt ? 'Opened' : 'Still unopened'],
+      ['Typical wait to open', durationLabel(openingSpread(rows).median), 'Time from sending to opening. Half the waits were shorter and half were longer.',
+        rows.filter(row => openingDelay(row) !== null), row => durationLabel(openingDelay(row))],
+      ['Average time on page', values[0], 'About how long the minutes page was open and in use per visit.', viewed,
+        row => durationLabel(1000 * row.viewingSeconds / row.visits)],
+      ['Last viewed', values[1], 'The most recent visit we recorded, in Eastern Time.',
+        viewed.filter(row => latest && row.lastViewedAt === latest), row => shownTime(row.lastViewedAt) + ' ET'],
+      ['Repeat visits', values[2], 'How many visits came after the first visit to each link.',
+        viewed.filter(row => row.visits > 1), row => (row.visits - 1) + ' repeat'],
+      [viewingHeaders[3], values[3], 'How far down the minutes page the screen reached, on average.', viewed,
+        row => Math.round(row.scrollDepth) + '%'],
+      ['PDF downloads', values[4], 'How many times people clicked to download the PDF.',
+        rows.filter(row => row.pdfDownloads > 0), row => row.pdfDownloads + (row.pdfDownloads === 1 ? ' download' : ' downloads')],
+      ['Links still unopened', rows.length - opened.length, 'How many sent links have no recorded visit yet.',
+        rows.filter(row => !row.firstOpenedAt)]
     ];
-    for (const [label, value, definition] of metrics) {
+    for (const [label, value, definition, contributors, detail] of metrics) {
       const card = panel(label);
       card.classList.add('minutes-kpi');
       card.append(
         element('strong', String(value === 'Not tracked' ? '—' : value), 'minutes-kpi-value'),
         element('p', definition, 'minutes-kpi-definition')
       );
+      attachKpiPeople(card, label, contributors, detail);
       cards.append(card);
     }
     return cards;

@@ -462,3 +462,25 @@ body[data-minutes-guest]{background:#111113}
   border-radius: 8px;
   background: var(--meeting-tint);
 }
+
+.minutes-kpi-people {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  width: min(290px, calc(100vw - 16px));
+  max-height: min(270px, 45dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px;
+  border: 1px solid var(--meeting-color, #186b65);
+  border-radius: 8px;
+  background: #fff;
+  color: #182432;
+  text-align: left;
+  box-shadow: 0 6px 20px #0003;
+}
+.minutes-kpi-people h4, .minutes-kpi-people p { margin: 0; }
+.minutes-kpi-people ul { margin: 6px 0 0; padding-left: 18px; }
+.minutes-kpi-people li { padding: 3px 0; overflow-wrap: anywhere; }
+.minutes-kpi-people small { display: block; color: #45494b; }
