@@ -448,3 +448,51 @@
   observer.observe(gate,{attributes:true,attributeFilter:['class']});
   observer.observe(document.getElementById('detail'),{subtree:true,childList:true,attributes:true,attributeFilter:['class','aria-selected']});
 })();
+
+/* Display the Google account used by the current portal session. */
+(() => {
+  const gate = document.getElementById('authGate');
+  const label = document.querySelector('.topbar .user > span');
+  if (!gate || !label) return;
+
+  label.classList.add('portal-account-email');
+  const style = document.createElement('style');
+  style.textContent = `
+    .topbar .user > .portal-account-email {
+      display: block !important;
+      max-width: 22ch;
+      overflow-wrap: anywhere;
+      font-size: .8rem;
+      line-height: 1.25;
+    }
+    @media (max-width: 760px) {
+      body.portal-authenticated .topbar .user > .portal-account-email {
+        display: block !important;
+        max-width: 14ch;
+        font-size: .72rem;
+      }
+    }
+  `;
+  document.head.append(style);
+
+  let displayedToken = '';
+  async function showSignedInAccount() {
+    const token = gate.classList.contains('hidden') ? accessToken : '';
+    if (token === displayedToken) return;
+    displayedToken = token;
+    label.textContent = 'Authorized user';
+    label.removeAttribute('title');
+    if (!token) return;
+
+    const account = await getPortalAuditActor();
+    if (token !== displayedToken || token !== accessToken || !gate.classList.contains('hidden')) return;
+    label.textContent = account;
+    label.title = account;
+  }
+
+  new MutationObserver(showSignedInAccount).observe(gate, {
+    attributes: true,
+    attributeFilter: ['class']
+  });
+  void showSignedInAccount();
+})();
