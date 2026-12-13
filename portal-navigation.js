@@ -496,3 +496,129 @@
   });
   void showSignedInAccount();
 })();
+
+/* Shared catalog access and administrator controls. */
+(() => {
+  const endpoint = 'https://script.google.com/macros/s/AKfycbzzZqAZYGunM9wUhd3TMh4tYNILksey7pGzcM2whlqnmQTyDwqn_HmDpNZvgEvzqgKU/exec';
+  const administrator = 'bsscvb@boneshakerssocialclub.com';
+  const catalog = 'merchandiseCatalog';
+  const gate = document.getElementById('authGate');
+  const frame = document.getElementById('merchandiseCatalogFrame');
+  const openModule = showModule;
+  const startSession = startPortalSession;
+  let identityToken, identityPromise;
+  async function request(action, data = {}) {
+    const token = accessToken;
+    if (!token) throw Error('Sign in to the BSSC portal.');
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {'Content-Type': 'text/plain;charset=UTF-8'},
+      body: JSON.stringify({...data, action, token}),
+      signal: AbortSignal.timeout(20000)
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw Error(result.error || 'The portal access service is unavailable.');
+    if (token !== accessToken) throw Error('Your sign-in changed. Try again.');
+    return result;
+  }
+  function identity() {
+    if (identityToken !== accessToken) {
+      identityToken = accessToken;
+      identityPromise = null;
+    }
+    if (!identityPromise) identityPromise = request('portalAccess').catch(error => {
+      identityPromise = null;
+      throw error;
+    });
+    return identityPromise;
+  }
+  const isLimited = user => !user.isAdmin && Object.keys(user.permissions).length > 0;
+  const canReadCatalog = user => user.isAdmin || ['read','write'].includes(user.permissions[catalog]);
+  function allowed(user, key) {
+    if (key === 'admin') return user.isAdmin && user.email === administrator;
+    if (key === catalog) return canReadCatalog(user);
+    return !isLimited(user);
+  }
+  function updateLinks(user) {
+    document.querySelectorAll('[data-module], [data-module-card]').forEach(node => {
+      const key = node.dataset.module || node.dataset.moduleCard;
+      node.style.setProperty('display', allowed(user,key) ? '' : 'none', allowed(user,key) ? '' : 'important');
+    });
+  }
+  showModule = async function(key) {
+    try {
+      const user = await identity();
+      updateLinks(user);
+      if (!allowed(user,key)) {
+        if (isLimited(user) && canReadCatalog(user)) return openModule(catalog);
+        return;
+      }
+      openModule(key);
+      if (key === 'admin') await showAccessControls();
+    } catch (error) {
+      if (key !== 'admin' && key !== catalog) {
+        const email = await getPortalAuditActor();
+        if (email === administrator && accessToken) openModule(key);
+      }
+      console.error(error.message);
+    }
+  };
+  startPortalSession = async function() {
+    const user = await identity();
+    updateLinks(user);
+    if (isLimited(user)) {
+      if (canReadCatalog(user)) openModule(catalog);
+      return;
+    }
+    if (user.isAdmin) return startSession();
+  };
+  window.bsscSharedCatalog = async (caller, action, data) => {
+    if (caller !== frame.contentWindow || gate.classList.contains('hidden')) throw Error('Open the catalog from the portal.');
+    if (action === 'portalAccess') {
+      const user = await request(action);
+      if (!canReadCatalog(user)) throw Error('This account has no catalog access.');
+      return {removedStyles:user.removedStyles, canWrite:user.isAdmin || user.permissions[catalog] === 'write'};
+    }
+    if (action === 'portalSetCatalogRemoval') return request(action,data);
+    throw Error('Unknown catalog action.');
+  };
+  async function showAccessControls() {
+    const host = document.getElementById('adminWorkspace');
+    let panel = document.getElementById('portalAccessControls');
+    if (!panel) {
+      panel = document.createElement('section');
+      panel.className = 'admin-card';
+      panel.id = 'portalAccessControls';
+      panel.innerHTML = '<h2>Catalog access and audit</h2><div class="admin-card-body"><form><label>Google account <input type="email" name="email" required></label> <label>Merchandise Catalog <select name="level"><option value="none">No access</option><option value="read">Read only</option><option value="write">Read and write</option></select></label> <button type="submit">Save access</button></form><p role="status"></p><h3>Catalog permissions</h3><ul data-accounts></ul><h3>Access and catalog activity</h3><ul data-audit></ul></div>';
+      host.prepend(panel);
+    }
+    const form = panel.querySelector('form');
+    const status = panel.querySelector('[role=status]');
+    const list = (target, rows) => {
+      const items = rows.map(row => Object.assign(document.createElement('li'),{textContent:row}));
+      target.replaceChildren(...items);
+    };
+    async function refresh() {
+      const {accounts,audit} = await request('portalAdminSnapshot');
+      list(panel.querySelector('[data-accounts]'),Object.entries(accounts).map(([email,permissions]) =>
+        email + ' · ' + ({none:'No access',read:'Read only',write:'Read and write'}[permissions[catalog]] || 'No access')));
+      list(panel.querySelector('[data-audit]'),audit.length ? audit.map(event =>
+        new Date(event.at).toLocaleString() + ' · ' + event.actor + ' · ' + event.action + ' · ' +
+        (event.style || [event.account,event.tab,event.previous,event.level].join(' · '))) : ['No recorded changes yet']);
+    }
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const button = form.querySelector('button');
+      const data = new FormData(form);
+      button.disabled = true;
+      try {
+        await request('portalSetPermission',{email:data.get('email'),tab:catalog,level:data.get('level')});
+        status.textContent = 'Access saved.';
+        await refresh();
+      } catch (error) { status.textContent = error.message; }
+      finally { button.disabled = false; }
+    };
+    try { await refresh(); }
+    catch (error) { status.textContent = error.message; }
+  }
+})();
