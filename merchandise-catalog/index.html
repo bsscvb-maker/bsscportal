@@ -208,7 +208,7 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
   <button id="copyFeedback" type="button">Copy choices</button>
   <p id="feedbackStatus" role="status"></p>
 </dialog>
-<script src="review-colors.js?v=20261213-portal-photos"></script>
+<script src="review-colors.js?v=20261213-bg601"></script>
 <script src="style-links.js?v=1"></script>
 <script>
 const products=[
@@ -2001,7 +2001,7 @@ const products=[
   {"style": "TW52", "name": "Port Authority\u00ae Sport Towel", "image": "product-photos/39c9c765e7871983fad1353d.webp", "categories": ["Accessories"], "color": "Black", "palette": ["Black", "White"], "variants": [{"style": "TW52", "name": "Port Authority\u00ae Sport Towel"}]},
   {"style": "A520", "name": "Port Authority\u00ae Full-Length Apron", "image": "product-photos/b2d8f5ee3f4b1827de9baea4.webp", "categories": ["Accessories"], "color": "Black", "palette": ["Black", "Red", "White"], "variants": [{"style": "A520", "name": "Port Authority\u00ae Full-Length Apron"}]},
   {"style": "STA02", "name": "Sport-Tek\u00ae Spectator Scarf", "image": "product-photos/649eace45f83c7caa786777e.webp", "categories": ["Accessories"], "color": "True Red/ White/ Black", "palette": ["Black", "White"], "variants": [{"style": "STA02", "name": "Sport-Tek\u00ae Spectator Scarf"}]},
-  {"style": "BG601", "name": "Port Authority\u00ae Stadium Seat", "image": "product-photos/a856a40057297c10e9dab60d.webp", "categories": ["Accessories"], "color": "Black", "palette": ["Black", "Red"], "variants": [{"style": "BG601", "name": "Port Authority\u00ae Stadium Seat"}], "imageKind": "sketch"},
+  {"style": "BG601", "name": "Port Authority\u00ae Stadium Seat", "image": "product-photos/bg601-black-open.webp", "categories": ["Accessories"], "color": "Black", "palette": ["Black", "Red"], "variants": [{"style": "BG601", "name": "Port Authority\u00ae Stadium Seat"}], "imageKind": "sketch"},
   {"style": "R102", "name": "Port Authority\u00ae Plush Microfleece Shawl Collar Robe", "image": "product-photos/8d3cded66792ba1ef9b49014.webp", "categories": ["Accessories"], "color": "Pink Raspberry", "palette": ["Pink"], "variants": [{"style": "R102", "name": "Port Authority\u00ae Plush Microfleece Shawl Collar Robe"}]},
   {"style": "FS07", "name": "Port Authority\u00ae Fleece Neck Gaiter", "image": "product-photos/ab19493cac3be6c56b12cce7.webp", "categories": ["Accessories"], "color": "Black", "palette": ["Black"], "variants": [{"style": "FS07", "name": "Port Authority\u00ae Fleece Neck Gaiter"}], "imageKind": "sketch"},
   {"style": "LACE", "name": "Sport-Tek\u00ae", "image": "product-photos/95a753b639ca55959c3eac58.webp", "categories": ["Accessories"], "color": "Black/ White", "palette": ["Black", "White"], "variants": [{"style": "LACE", "name": "Sport-Tek\u00ae"}]},
@@ -2607,7 +2607,7 @@ const frontPlacements={
   "CSV60":[40,37,8],
   "A705":[50,40,20],
   "A900":[50,47,17],
-  "BG601":[50,65,17],
+  "BG601":[63,35,17],
   "LACE":null,
   "CTA202":null,
   "CTA267":[49,58,8],
@@ -3088,7 +3088,7 @@ function detailsShard(style){
 function fetchProductDetails(style){
   const shard=detailsShard(style);
   if(!detailsRequests.has(shard)){
-    const request=fetch('details-'+shard+'.json?v=20261213-portal-photos')
+    const request=fetch('details-'+shard+'.json?v=20261213-bg601')
       .then(response=>{if(!response.ok)throw Error('Product details unavailable');return response.json();})
       .catch(error=>{detailsRequests.delete(shard);throw error;});
     detailsRequests.set(shard,request);
