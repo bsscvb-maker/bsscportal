@@ -2011,20 +2011,55 @@
         /^[a-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(value) ? value : '';
     }
 
-    function showAudience(key, name) {
+    let openGroup;
+    function showAudience(key, name, focusChecklist = false) {
       const recipients = setup.audienceRecipients?.[key];
       if (!recipients) return;
+      const editable = Boolean(setup.combinedRecipients && audiences.has(key));
+      if (!focusChecklist && !audiencePreview.hidden && openGroup === key &&
+          audiencePreview.dataset.editable === String(editable)) return;
+      openGroup = key;
+      audiencePreview.dataset.editable = String(editable);
       const sorted = [...recipients].sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
-      const list = element('ul');
-      list.append(...sorted.map(person =>
-        element('li', !person.name || person.name === person.email ? person.email : person.name + ' · ' + person.email)));
-      audiencePreview.replaceChildren(element('h4', name + ' · ' + recipients.length),
-        recipients.length ? list : element('p', 'No recipients.'));
+      const heading = element('h4', name);
+      const count = element('p', '', 'club-mail-selection');
+      count.setAttribute('aria-live', 'polite');
+      function updateCount() {
+        count.textContent = sorted.filter(person => !excluded.has(person.email)).length + ' of ' + sorted.length + ' included';
+      }
+      const list = element('ul', '', 'club-mail-group-checklist');
+      for (const person of sorted) {
+        const item = element('li');
+        const row = element('label', '', 'club-mail-group-person');
+        const checkbox = input('checkbox');
+        checkbox.checked = !excluded.has(person.email);
+        checkbox.disabled = !editable;
+        checkbox.setAttribute('aria-label', 'Include ' + (person.name || person.email) + ' (' + person.email + ')');
+        checkbox.onchange = () => {
+          if (checkbox.checked) excluded.delete(person.email);
+          else excluded.add(person.email);
+          updateCount();
+        };
+        const mark = element('span', '', 'club-mail-group-mark');
+        mark.setAttribute('aria-hidden', 'true');
+        const identity = element('span', '', 'club-mail-contact-identity');
+        identity.append(element('strong', person.name || person.email));
+        if (person.email !== person.name) identity.append(element('span', person.email));
+        row.append(checkbox, mark, identity);
+        item.append(row);
+        list.append(item);
+      }
+      updateCount();
+      audiencePreview.replaceChildren(heading, count, sorted.length ? list : element('p', 'No recipients.'));
+      choices.hidden = true;
+      groupSettings.hidden = true;
       audiencePreview.hidden = false;
+      if (focusChecklist) list.querySelector('input:not(:disabled)')?.focus();
     }
 
     function showRecipients() {
       audiencePreview.hidden = true;
+      choices.hidden = false;
       audienceButtons.hidden = Boolean(search.value.trim());
       groupSettings.hidden = !selected.size;
       const matches = matchingContacts();
@@ -2048,19 +2083,15 @@
     }
 
     for (const [key, name] of groups) {
-      const groupButton = button(name, () => {
-        if (audiences.has(key)) audiences.delete(key);
-        else {
-          if (!setup.combinedRecipients) {
-            audiences.clear();
-            selected.clear();
-          }
-          audiences.add(key);
+      const groupButton = button(name, event => {
+        if (!setup.combinedRecipients) {
+          audiences.clear();
+          selected.clear();
         }
+        audiences.add(key);
         search.value = '';
         paintSelected();
-        search.focus();
-        closeRecipients();
+        showAudience(key, name, event.detail === 0);
       }, true);
       groupButton.onpointerenter = groupButton.onfocus = () => showAudience(key, name);
       groupButton.dataset.audience = key;

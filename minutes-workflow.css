@@ -748,3 +748,49 @@ body[data-minutes-guest]{background:#111113}
   font-weight: 750;
   line-height: 1.2;
 }
+
+.club-mail-audience-preview .club-mail-group-checklist {
+  list-style: none;
+  padding: 0;
+  max-height: 230px;
+}
+.club-mail-dialog .club-mail-group-person {
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px;
+}
+.club-mail-dialog .club-mail-group-person input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+}
+.club-mail-group-mark {
+  width: 19px;
+  height: 19px;
+  display: grid;
+  place-items: center;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  color: #a41f30;
+  background: #fff1f3;
+  font: 800 16px/1 system-ui, sans-serif;
+}
+.club-mail-group-mark::before { content: "×"; }
+.club-mail-group-person input:checked + .club-mail-group-mark {
+  color: #176942;
+  background: #e6f6eb;
+}
+.club-mail-group-person input:checked + .club-mail-group-mark::before { content: "✓"; }
+.club-mail-group-person input:focus-visible + .club-mail-group-mark {
+  outline: 2px solid #1d6686;
+  outline-offset: 2px;
+}
+.club-mail-group-person:has(input:not(:disabled)) { cursor: pointer; }
+.club-mail-group-person:has(input:not(:disabled)):hover { background: #f3f6f7; }
