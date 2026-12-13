@@ -29,6 +29,8 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
 @media print{.mockup-sides{display:none}}
 .product-photo{filter:url(#photo-backdrop)}
 .product-photo.light{filter:url(#light-photo-backdrop)}
+.imgwrap.white-product-photo{background:#fff}
+.product-photo.white-product{filter:none;opacity:1}
 .product-photo.sketch{filter:invert(1)}
 .photo-missing{padding:15px;color:#cfcfcf;font-size:.85rem;text-align:center}
 .imgwrap img.artwork{position:absolute;height:auto;transform:translate(-50%,-50%);pointer-events:none;z-index:1}
@@ -2690,6 +2692,14 @@ function mockupSide(product){
   return preferred==='back'&&canShowBack(product)?'back':'front';
 }
 function photoOffset(product){return product.style==='BG514'?20:0}
+function styleProductPhoto(image,surface){
+  const sketch=surface.imageKind==='sketch';
+  const white=Boolean(surface.image)&&!sketch&&surface.family==='White';
+  image.classList.toggle('sketch',sketch);
+  image.classList.toggle('light',!white&&['Heather Gray','Pink'].includes(surface.family));
+  image.classList.toggle('white-product',white);
+  image.parentElement?.classList.toggle('white-product-photo',white);
+}
 function surfaceFor(product,side){
   const family=selectedColor(product);
   const option=colorOptions(product)[family];
@@ -2785,8 +2795,7 @@ function openPlacement(product,side){
   if(!layers.length)layers.push({x:pirate?39:50,y:pirate?42:48,size:pirate?10:16,url:pirate?undefined:bsscArtwork});
   activePlacement={key:artworkKey(product,side),product,side,reference:surface.position,layers,selectedIndex:0};
   $('placementTitle').textContent=product.name+(backMockups[product.style]?' · '+(side==='back'?'Back':'Front'):'');
-  $('placementProduct').classList.toggle('sketch',surface.imageKind==='sketch');
-  $('placementProduct').classList.toggle('light',['White','Heather Gray','Pink'].includes(surface.family));
+  styleProductPhoto($('placementProduct'),surface);
   $('placementHint').textContent=pirate&&!layers[0].url?'Choose the pirate artwork, then place it on the front chest.':
     surface.imageKind==='sketch'?'Supplier sketch. Click or tap to place the selected logo.':'Click or tap the product to position the selected logo.';
   $('placementProduct').src=surface.image;
@@ -2889,8 +2898,7 @@ function openSharedPhoto(product,side){
   const image=$('sharedProduct');
   image.src=surface.image;
   image.alt=product.name+(side==='back'?' back':'');
-  image.classList.toggle('sketch',surface.imageKind==='sketch');
-  image.classList.toggle('light',['White','Heather Gray','Pink'].includes(surface.family));
+  styleProductPhoto(image,surface);
   image.style.transform='translateY('+photoOffset(product)+'%)';
   $('sharedPhotoTitle').textContent=product.name+' · '+surface.color+(side==='back'?' · Back':'');
   placeArtwork($('sharedArtwork'),artworksFor(product,side)[0]);
@@ -2984,8 +2992,7 @@ preview.className='preview-button';
 const setSide=side=>{
   const surface=surfaceFor(p,side);
   const placements=artworksFor(p,side);
-  img.classList.toggle('sketch',surface.imageKind==='sketch');
-  img.classList.toggle('light',['White','Heather Gray','Pink'].includes(surface.family));
+  styleProductPhoto(img,surface);
   img.alt=p.name+(backMockups[p.style]?' '+side:'');
   img.hidden=!surface.image;
   unavailable.hidden=Boolean(surface.image);
