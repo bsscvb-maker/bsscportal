@@ -39,7 +39,7 @@ function doGet(event) {
   try {
     if (query.catalogPlacements === '1') return minutesOutput_({ok: true, placements: catalogPublishedPlacements_()});
     if (query.catalogArtwork) return minutesOutput_({ok: true, ...catalogPublishedArtwork_(query.catalogArtwork)});
-    return minutesOutput_({service: 'bssc-minutes', version: 20});
+    return minutesOutput_({service: 'bssc-minutes', version: 21});
   } catch (error) {
     return minutesOutput_({ok: false, error: error.message || 'Catalog data could not load.'});
   }
@@ -1199,10 +1199,11 @@ function catalogPlacementRequest_(request, actor) {
   const layers = request.layers;
   const coordinate = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
   const position = row => row && coordinate(row.x, 0, 100) &&
-    coordinate(row.y, 0, 100) && coordinate(row.size, 5, 45);
+    coordinate(row.y, 0, 100) && coordinate(row.size, 5, 45) &&
+    (row.rotation === undefined || coordinate(row.rotation, 0, 360));
   const reference = request.reference;
-  minutesRequire_(reset || Array.isArray(layers) && layers.length >= 1 && layers.length <= 2 && layers.every(position),
-    'Choose valid positions for one or two logos.');
+  minutesRequire_(reset || Array.isArray(layers) && layers.length <= 2 && layers.every(position),
+    'Choose valid positions for up to two logos.');
   minutesRequire_(reset || reference == null || Array.isArray(reference) && reference.length === 3 &&
     coordinate(reference[0], 0, 100) && coordinate(reference[1], 0, 100) && coordinate(reference[2], 1, 60),
     'Invalid product placement reference.');
@@ -1216,7 +1217,7 @@ function catalogPlacementRequest_(request, actor) {
     if (reset) delete placements[key];
     else {
       placements[key] = {
-        layers: layers.map(({x, y, size, url}) => ({x, y, size, url: catalogArtworkReference_(folder, url)})),
+        layers: layers.map(({x, y, size, rotation = 0, url}) => ({x, y, size, rotation, url: catalogArtworkReference_(folder, url)})),
         reference: reference || null
       };
     }

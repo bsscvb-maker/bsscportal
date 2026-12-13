@@ -154,12 +154,13 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
       </div>
       <label>Left to right <input id="placementX" type="range" min="0" max="100" value="50"></label>
       <label>Top to bottom <input id="placementY" type="range" min="0" max="100" value="46"></label>
+      <label>Rotation <output id="placementDegrees" for="placementRotation">0°</output><input id="placementRotation" type="range" min="0" max="360" value="0"></label>
       <label>Image size <input id="placementSize" type="range" min="5" max="45" value="18"></label>
     </div>
   </div>
   <form id="placementSaveForm" class="placement-footer">
     <button id="applyPlacement" type="submit">Publish for all colors</button>
-    <button id="clearPlacement" type="button">Reset placement</button>
+    <button id="clearPlacement" type="button">Restore default</button>
     <p id="placementStatus" role="status"></p>
   </form>
 </dialog>
@@ -2435,8 +2436,8 @@ async function loadPublishedPlacements(){
   try{
     const {placements}=await readCatalogService({catalogPlacements:'1'});
     for(const [key,entry] of Object.entries(placements||{})){
-      const layers=Array.isArray(entry.layers)?entry.layers.filter(validSavedLogo).slice(0,2):[];
-      if(layers.length)artPlacements.set(key,{layers,reference:entry.reference});
+      const layers=Array.isArray(entry?.layers)?entry.layers.filter(validSavedLogo).slice(0,2):[];
+      if(Array.isArray(entry?.layers))artPlacements.set(key,{layers,reference:entry.reference});
     }
     catalogPublishedReady=true;
     status.hidden=true;
@@ -2859,6 +2860,7 @@ function artworksFor(product,side){
     const bounded=(value,min,max)=>Math.round(Math.max(min,Math.min(max,value))*10)/10;
     return saved.layers.map(logo=>({
       url:logo.url,
+      rotation:logo.rotation,
       x:bounded(x+logo.x-refX,0,100),
       y:bounded(y+logo.y-refY,0,100),
       size:bounded(refSize>0?size*logo.size/refSize:logo.size,5,45)
@@ -2892,6 +2894,7 @@ function placeArtwork(image,placement){
   image.style.left=placement.x+'%';
   image.style.top=placement.y+'%';
   image.style.width=placement.size+'%';
+  image.style.rotate=(placement.rotation??0)+'deg';
   if(!publishedAsset.test(url)){image.src=url;return;}
   image.hidden=true;
   fetchPublishedArtwork(url).then(source=>{
@@ -2901,17 +2904,20 @@ function placeArtwork(image,placement){
   }).catch(()=>{});
 }
 function activeLogo(){
-  return activePlacement.layers[activePlacement.selectedIndex];
+  return activePlacement?.layers[activePlacement.selectedIndex];
 }
 function paintEditorArt(){
   placeArtwork($('placementArt'),activePlacement.layers[0]);
   placeArtwork($('placementArtSecond'),activePlacement.layers[1]);
 }
-function updatePlacement(){
+function updatePlacement(event){
   const logo=activeLogo();
+  if(!logo)return;
   logo.x=Number($('placementX').value);
   logo.y=Number($('placementY').value);
   logo.size=Number($('placementSize').value);
+  if(event?.target.id==='placementRotation')logo.rotation=Number($('placementRotation').value);
+  $('placementDegrees').textContent=(logo.rotation??0)+'°';
   paintEditorArt();
   placementFeedback('');
 }
@@ -2919,14 +2925,19 @@ function selectLogo(index){
   activePlacement.selectedIndex=index;
   const logo=activeLogo();
   const two=activePlacement.layers.length===2;
-  $('placementX').value=logo.x;
-  $('placementY').value=logo.y;
-  $('placementSize').value=logo.size;
+  $('placementX').value=logo?.x??50;
+  $('placementY').value=logo?.y??48;
+  $('placementSize').value=logo?.size??16;
+  $('placementRotation').value=logo?.rotation??0;
+  $('placementDegrees').textContent=(logo?.rotation??0)+'°';
+  for(const id of ['placementX','placementY','placementSize','placementRotation','artFile'])$(id).disabled=!logo;
+  $('pickLogoOne').hidden=!logo;
   $('pickLogoOne').setAttribute('aria-pressed',String(index===0));
   $('pickLogoTwo').setAttribute('aria-pressed',String(index===1));
   $('pickLogoTwo').hidden=!two;
-  $('removeLogo').hidden=!two;
+  $('removeLogo').hidden=!logo;
   $('addSecondLogo').hidden=two;
+  $('addSecondLogo').textContent=logo?'Add second logo':'Add logo';
   $('artFile').value='';
   paintEditorArt();
 }
@@ -2935,11 +2946,10 @@ function openPlacement(product,side){
   if(!canEditCatalog||!catalogPublishedReady||!surface.image)return;
   const pirate=product.style==='J407';
   const layers=artworksFor(product,side).map(logo=>({...logo}));
-  if(!layers.length)layers.push({x:pirate?39:50,y:pirate?42:48,size:pirate?10:16,url:pirate?undefined:bsscArtwork});
   activePlacement={key:artworkKey(product,side),product,side,reference:surface.position,layers,selectedIndex:0};
-  $('placementTitle').textContent=product.name+(backMockups[product.style]?' · '+(side==='back'?'Back':'Front'):'');
+  $('placementTitle').textContent=product.name+' · '+(side==='back'?'Back':'Front');
   styleProductPhoto($('placementProduct'),surface);
-  $('placementHint').textContent=pirate&&!layers[0].url?'Choose the pirate artwork, then place it on the front chest.':
+  $('placementHint').textContent=pirate&&!layers[0]?.url?'Choose the pirate artwork, then place it on the front chest.':
     surface.imageKind==='sketch'?'Product sketch. Click or tap to place the selected logo.':'Click or tap the product to position the selected logo.';
   $('placementProduct').src=surface.image;
   $('placementProduct').style.transform='translateY('+photoOffset(product)+'%)';
@@ -2959,15 +2969,18 @@ $('pickLogoTwo').onclick=()=>selectLogo(1);
 $('addSecondLogo').onclick=()=>{
   if(activePlacement.layers.length>=2)return;
   const first=activePlacement.layers[0];
-  activePlacement.layers.push({x:first.x<50?63:37,y:first.y,size:Math.min(first.size,14),url:bsscArtwork});
-  selectLogo(1);
-  placementFeedback('Logo 2 added. Move it or choose a different image.');
+  const pirate=!first&&activePlacement.product.style==='J407'&&activePlacement.side==='front';
+  const logo=first?{x:first.x<50?63:37,y:first.y,size:Math.min(first.size,14),url:bsscArtwork}:
+    {x:pirate?39:50,y:pirate?42:48,size:pirate?10:16,url:pirate?undefined:bsscArtwork};
+  activePlacement.layers.push(logo);
+  selectLogo(activePlacement.layers.length-1);
+  placementFeedback('Logo added. Move it or choose artwork.');
 };
 $('removeLogo').onclick=()=>{
-  if(activePlacement.layers.length<2)return;
+  if(!activeLogo())return;
   activePlacement.layers.splice(activePlacement.selectedIndex,1);
   selectLogo(0);
-  placementFeedback('Logo removed from this draft. Save to keep the change.');
+  placementFeedback(activePlacement.layers.length?'Logo removed from this draft. Publish to keep the change.':'This side is blank. Publish to remove its logos for all colors.');
 };
 async function artworkDataUrl(file){
   if(!/^image\/(?:png|jpeg|webp|gif)$/i.test(file.type))throw Error('Choose a PNG, JPG, WebP, or GIF image.');
@@ -2991,7 +3004,7 @@ async function artworkDataUrl(file){
 }
 $('artFile').onchange=async()=>{
   const file=$('artFile').files[0],placement=activePlacement,logo=activeLogo();
-  if(!file)return;
+  if(!file||!logo)return;
   placementFeedback('Reading artwork…');
   placement.readingArtwork=true;
   $('applyPlacement').disabled=true;
@@ -3009,7 +3022,7 @@ $('artFile').onchange=async()=>{
     if(activePlacement===placement)$('applyPlacement').disabled=false;
   }
 };
-for(const id of ['placementX','placementY','placementSize'])$(id).oninput=updatePlacement;
+for(const id of ['placementX','placementY','placementSize','placementRotation'])$(id).oninput=updatePlacement;
 $('placementStage').onclick=event=>{
   const bounds=$('placementStage').getBoundingClientRect();
   $('placementX').value=Math.round(100*(event.clientX-bounds.left)/bounds.width);
@@ -3021,8 +3034,8 @@ async function publishPlacement(reset=false){
   if(!canEditCatalog||!draft||draft.readingArtwork||draft.saving)return;
   const {key,reference,product,side}=draft;
   const layers=draft.layers.filter(validSavedLogo).map(logo=>({...logo}));
-  if(!reset&&!layers.length){
-    placementFeedback('Choose artwork for at least one logo before publishing.',true);
+  if(!reset&&layers.length!==draft.layers.length){
+    placementFeedback('Choose artwork for each logo or remove it before publishing.',true);
     return;
   }
   const dialog=$('placement');
