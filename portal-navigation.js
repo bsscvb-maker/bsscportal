@@ -833,7 +833,7 @@
     if (user.isAdmin) return startSession();
   };
   window.bsscSharedCatalog = async (caller, action, data) => {
-    if (caller !== frame.contentWindow || gate.classList.contains('hidden')) throw Error('Open the catalog from the portal.');
+    if (caller !== frame.contentWindow || !gate.classList.contains('hidden') || !accessToken) throw Error('Open the catalog from the portal.');
     if (action === 'portalAccess') {
       const user = await request(action);
       if (!canReadCatalog(user)) throw Error('This account has no catalog access.');
