@@ -706,7 +706,13 @@
         button.disabled = false;
       }
     };
-    try { await refresh(); }
-    catch (error) { status.textContent = error.message; }
+    const finish = beginModuleRequest('admin');
+    try {
+      await refresh();
+      finish(false);
+    } catch (error) {
+      status.textContent = error.message;
+      finish(true);
+    }
   }
 })();
