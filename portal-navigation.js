@@ -924,6 +924,12 @@
       'president@boneshakerssocialclub.com':'Todd Humphrey · President',
       'secretary@boneshakerssocialclub.com':'Amy Melfy · Secretary',
       'treasurer@boneshakerssocialclub.com':'Tracy Hatfield · Treasurer',
+      'vicepresident@boneshakerssocialclub.com':'Vice President',
+      'roadcaptain@boneshakerssocialclub.com':'Road Captain',
+      'tailgunner@boneshakerssocialclub.com':'Tail Gunner',
+      'director-ben@boneshakerssocialclub.com':'Director Ben',
+      'sgtatarms@boneshakerssocialclub.com':'Sergeant at Arms',
+      'bsscgrants@boneshakerssocialclub.com':'BSSC Grants',
       'purchasing@boneshakerssocialclub.com':'Purchasing Club',
       'bsscvb@gmail.com':'BoneShakers Social Club'
     };
