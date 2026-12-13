@@ -50,6 +50,9 @@ function doPost(event) {
     const body = event.postData.contents;
     if (body.length > 7150000) throw Error('Choose a document up to 5 MB.');
     const request = JSON.parse(body);
+    if (['portalSecretaryRead','portalSecretaryWrite'].includes(request.action)) {
+      return minutesOutput_({ok:true,...portalSecretaryRequest_(request,minutesIdentity_(request.token))});
+    }
     if (['portalAccess', 'portalAdminSnapshot', 'portalSetPermission', 'portalSetCatalogRemoval', 'portalBikeRead', 'portalBikeWrite'].includes(request.action)) {
       return minutesOutput_({ok: true, ...portalControlRequest_(request, minutesIdentity_(request.token))});
     }
@@ -1391,4 +1394,75 @@ function portalBikeRequest_(request, email) {
   } finally {
     lock.releaseLock();
   }
+}
+
+const PORTAL_SECRETARY_EMAIL = 'secretary@boneshakerssocialclub.com';
+const PORTAL_SECRETARY_TABS = {
+  '2026': {key:'membership/roster', width:34, roster:true, height:855},
+  '2027': {key:'membership/roster', width:37, roster:true, height:856},
+  'Club Records': {key:'records/meeting-minutes', width:9, minutes:true},
+  'Club Decisions': {key:'records/club-decisions', width:8},
+  'Club Actions': {key:'records/club-actions', width:8},
+  'Club Events': {key:'volunteers/events', width:8},
+  'Volunteer Assignments': {key:'volunteers/volunteer-assignments', width:10},
+  'Event Checklist': {key:'volunteers/event-checklist', width:8}
+};
+
+function portalSecretaryRequest_(request,email) {
+  minutesRequire_(email === PORTAL_SECRETARY_EMAIL, 'This account cannot use the Secretary data service.');
+  const {sheet, action, row, values, expected} = request;
+  minutesRequire_(Object.hasOwn(PORTAL_SECRETARY_TABS,sheet), 'This workbook section is restricted.');
+  const config = PORTAL_SECRETARY_TABS[sheet];
+  const [module] = config.key.split('/');
+  const write = action === 'portalSecretaryWrite';
+  const accepted = write ? ['write'] : ['read','write'];
+  const book = '1G1GhywDG-FYEo00fY_FeWheScve333LIdBqZpqLbZZM';
+  const minuteCategories = /^(board|general|bikes for tykes|honoring jr) meeting minutes$/i;
+  const isMinute = record => minuteCategories.test(String(record?.[2] || '').trim());
+  const lastColumn = String.fromCharCode(65 + Math.floor((config.width - 1)/26) - 1) +
+    String.fromCharCode(65 + (config.width - 1)%26);
+  const right = config.width > 26 ? lastColumn : String.fromCharCode(64+config.width);
+  const authorize = () => {
+    const permissions = portalControlState_().accounts[email] || {};
+    minutesRequire_(accepted.includes(permissions[module]) && accepted.includes(permissions[config.key] ?? permissions[module]), 'This Secretary section is restricted.');
+  };
+  function sheetValues(a1, method, rows) {
+    const base = 'https://sheets.googleapis.com/v4/spreadsheets/'+book+'/values/'+encodeURIComponent("'"+sheet+"'!"+a1);
+    const options = {method,headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true};
+    if (rows) Object.assign(options,{contentType:'application/json',payload:JSON.stringify({values:rows})});
+    const suffix = method === 'get' ? '?valueRenderOption=FORMATTED_VALUE' :
+      method === 'post' ? ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS' : '?valueInputOption=RAW';
+    const response = UrlFetchApp.fetch(base+suffix,options);
+    minutesRequire_(response.getResponseCode() === 200,'The approved workbook section could not load (Google Sheets '+response.getResponseCode()+').');
+    return JSON.parse(response.getContentText());
+  }
+  if (!write) {
+    authorize();
+    const limit = config.height || 2000;
+    minutesRequire_(row == null || Number.isInteger(row) && row >= 2 && row <= limit,'Invalid row.');
+    const data = sheetValues(row ? 'A'+row+':'+right+row : 'A1:'+right+limit,'get').values || [];
+    if (config.minutes) return {values:data.map((record,i) => !row && i===0 || isMinute(record) ? record : [])};
+    if (config.roster) {
+      const permitted = new Set(['Status','Last Name','First Name','Road Name','Phone','Email']);
+      const headers = data[0] || [];
+      return {values:row ? [] : data.map((record,index) => index === 0 ? headers : headers.map((name,i) => permitted.has(String(name).trim()) ? record[i] || '' : ''))};
+    }
+    return {values:data};
+  }
+  minutesRequire_(module === 'records' && Array.isArray(values) && values.length === config.width &&
+    values.every(value => typeof value === 'string' && value.length <= 20000) &&
+    (!config.minutes || isMinute(values)), 'This change is outside the Secretary’s allowed records.');
+  minutesRequire_(row == null || Number.isInteger(row) && row >= 2 && row <= 2000,'Invalid row.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    authorize();
+    if (row) {
+      const actual = sheetValues('A'+row+':'+right+row,'get').values?.[0] || [];
+      minutesRequire_((!config.minutes || isMinute(actual)) && JSON.stringify(actual) === JSON.stringify(expected) &&
+        actual[0] === values[0], 'This record changed. Refresh and reopen it.');
+    }
+    sheetValues(row ? 'A'+row+':'+right+row : 'A:'+right,row ? 'put' : 'post',[values]);
+    return {saved:true};
+  } finally { lock.releaseLock(); }
 }
