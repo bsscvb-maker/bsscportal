@@ -35,7 +35,7 @@ function setupMinutesWorkflow() {
 }
 
 function doGet() {
-  return minutesOutput_({service: 'bssc-minutes', version: 12});
+  return minutesOutput_({service: 'bssc-minutes', version: 13});
 }
 
 function doPost(event) {
@@ -125,7 +125,11 @@ function minutesDirectory_(rows, slate, columns) {
       officers[role] = member;
     }
   });
-  return {members, activeRoster, board, president: officers.president, secretary: officers.secretary};
+  const directory = rows.map(row => ({
+    name: [row[2], row[1]].filter(Boolean).join(' ').trim(),
+    email: minutesEmail_(row[21]), status: String(row[0] || '').trim().toLowerCase()
+  })).filter(person => person.name && person.email);
+  return {members, activeRoster, directory, board, president: officers.president, secretary: officers.secretary};
 }
 
 function minutesOfficeEmail_(member, role, roster) {
@@ -159,9 +163,9 @@ function minutesStorage_() {
   return DriveApp.getFolderById(id);
 }
 
-function minutesRecord_(folder, id) {
+function minutesRecord_(folder, id, prefix = '') {
   if (!/^[0-9a-f-]{36}$/.test(String(id || ''))) throw Error('Minutes record unavailable.');
-  const files = folder.getFilesByName(id + '.json');
+  const files = folder.getFilesByName(prefix + id + '.json');
   if (!files.hasNext()) throw Error('Minutes record unavailable.');
   const file = files.next();
   return {file, record: JSON.parse(file.getBlob().getDataAsString())};
@@ -193,6 +197,7 @@ function minutesView_(record, actor) {
 
 function minutesRequest_(request, actor, roster) {
   const {action} = request;
+  if (String(action).startsWith('clubEmail')) return clubEmailRequest_(request, actor, roster);
   if (['senderStatus','beginSenderConnection','connectSender'].includes(action)) {
     minutesRequire_(actor.president, 'Only the President can connect the distribution mailbox.');
     const mailbox = minutesSenderStatus_();
@@ -491,6 +496,7 @@ function minutesReaderLink_(id, token) {
 }
 
 function minutesReadLink_(request) {
+  const isEmail = request.clubEmail === true;
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
   const unavailable = 'This minutes link is unavailable.';
   minutesRequire_(uuid.test(request.id || '') && uuid.test(request.minutesToken || '') &&
@@ -499,7 +505,7 @@ function minutesReadLink_(request) {
   lock.waitLock(15000);
   let record;
   try {
-    const stored = minutesRecord_(minutesStorage_(), request.id);
+    const stored = minutesRecord_(minutesStorage_(), request.id, isEmail ? 'email-' : '');
     record = stored.record;
     minutesRequire_(record.status === 'published', unavailable);
     const email = Object.keys(record.delivery?.entries || {}).find(address =>
@@ -536,7 +542,8 @@ function minutesReadLink_(request) {
     return {data: Utilities.base64Encode(pdf.getBytes()), filename: pdf.getName()};
   }
   return {record: {id: record.id, title: record.title, date: record.date, type: record.type,
-    testRun: record.testRun, publishedLayout: minutesPublishedLayout_(record.publishedText)}};
+    testRun: record.testRun, sender: record.sender,
+    publishedLayout: isEmail ? clubEmailLayout_(record.publishedText) : minutesPublishedLayout_(record.publishedText)}};
 }
 
 function minutesReviewDigest_(token) {
@@ -593,7 +600,8 @@ function minutesApprovedPdf_(record) {
       return 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes());
     });
   const date = Utilities.formatDate(new Date(record.date + 'T12:00:00Z'), 'America/New_York', 'MMMM d, yyyy');
-  const content = minutesPublishedLayout_(record.publishedText).map(line => {
+  const layout = record.sender ? clubEmailLayout_(record.publishedText) : minutesPublishedLayout_(record.publishedText);
+  const content = layout.map(line => {
     const value = minutesHtml_(line.text);
     if (!value.trim()) return '<div style="height:7pt"></div>';
     return line.heading ? '<h2>' + value + '</h2>' : '<p>' + value + '</p>';
@@ -609,7 +617,7 @@ function minutesApprovedPdf_(record) {
     '<img src="' + logos[0] + '" alt="BoneShakers Social Club" width="82" height="82">' +
     '</td><td style="text-align:right"><img src="' + logos[1] + '" alt="Bikes for Tykes" width="82" height="82"></td></tr>' +
     '<tr><td colspan="2" style="padding-top:12pt"><div class="brand">BONESHAKERS SOCIAL CLUB</div><h1>' + minutesHtml_(record.title) +
-    '</h1><div class="meta">' + minutesHtml_(MINUTES.sections[record.type] + ' meeting · ' + date + (record.testRun ? ' · TEST COPY' : '')) +
+    '</h1><div class="meta">' + minutesHtml_((record.sender || MINUTES.sections[record.type] + ' meeting') + ' · ' + date + (record.testRun ? ' · TEST COPY' : '')) +
     '</div></td></tr></table></div>' + content + '</body></html>';
   const filename = record.title.replace(/[^a-z0-9 _.-]/gi, '').trim() || 'Meeting Minutes';
   return HtmlService.createHtmlOutput(html).getAs(MimeType.PDF).setName(filename + '.pdf');
@@ -752,11 +760,11 @@ function minutesGmailToken_(payload) {
     method: 'post', muteHttpExceptions: true,
     payload: {...payload, client_id: mailbox.client, client_secret: properties.getProperty('MINUTES_GMAIL_CLIENT_SECRET')}
   });
-  minutesRequire_(response.getResponseCode() === 200, 'Google could not authorize the secretary mailbox. Reconnect it before sending.');
+  minutesRequire_(response.getResponseCode() === 200, 'Google could not authorize this mailbox. Reconnect it before sending.');
   return JSON.parse(response.getContentText());
 }
 
-function minutesConnectSender_(code) {
+function minutesConnectSender_(code, sender = MINUTES.distributionSender) {
   minutesRequire_(typeof code === 'string' && code.length > 0 && code.length <= 4096, 'Google did not return an authorization code.');
   const origin = MINUTES.portal.match(/^https:\/\/[^/]+/)[0];
   const token = minutesGmailToken_({code, redirect_uri: origin, grant_type: 'authorization_code'});
@@ -765,10 +773,14 @@ function minutesConnectSender_(code) {
   });
   minutesRequire_(response.getResponseCode() === 200, 'Google could not verify the mailbox identity.');
   const identity = JSON.parse(response.getContentText());
-  minutesRequire_(identity.email_verified === true && minutesEmail_(identity.email) === MINUTES.distributionSender,
-    'Choose ' + MINUTES.distributionSender + ' in the Google account picker.');
+  minutesRequire_(identity.email_verified === true && minutesEmail_(identity.email) === sender,
+    'Choose ' + sender + ' in the Google account picker.');
   minutesRequire_(String(token.scope || '').split(' ').includes(MINUTES.gmailScope) && token.refresh_token,
     'Google did not grant ongoing send permission. Reconnect and allow the Gmail send permission.');
+  if (sender !== MINUTES.distributionSender) {
+    PropertiesService.getScriptProperties().setProperty('CLUB_EMAIL_TOKEN_' + sender, token.refresh_token);
+    return;
+  }
   PropertiesService.getScriptProperties().setProperties({
     MINUTES_GMAIL_REFRESH_TOKEN: token.refresh_token, MINUTES_GMAIL_AUTHORIZED_SENDER: MINUTES.distributionSender
   });
@@ -783,10 +795,10 @@ function minutesGmailAccess_() {
   return token.access_token;
 }
 
-function minutesSendFromSecretary_(accessToken, message) {
+function minutesSendFromSecretary_(accessToken, message, sender = MINUTES.distributionSender, name = 'Secretary') {
   minutesRequire_(minutesEmail_(message.to) === message.to, 'Invalid minutes recipient.');
   const head = [
-    'From: BoneShakers Social Club Secretary <' + MINUTES.distributionSender + '>',
+    'From: BoneShakers Social Club ' + name + ' <' + sender + '>',
     'To: ' + message.to,
     'Subject: =?UTF-8?B?' + Utilities.base64Encode(message.subject, Utilities.Charset.UTF_8) + '?=',
     'MIME-Version: 1.0', 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
@@ -833,4 +845,192 @@ function minutesNotify_(record, file, request, actor, roster) {
     file.setContent(JSON.stringify(record));
   }
   return {record: minutesView_(record, actor)};
+}
+
+function clubEmailLayout_(body) {
+  return body.split('\n').map(text => ({text}));
+}
+
+function clubEmailSenders_() {
+  const names = {...MINUTES.boardDistribution, ...MINUTES.generalDistribution,
+    grants: 'Grants', bsscgrants: 'BSSC Grants'};
+  const properties = PropertiesService.getScriptProperties();
+  const extra = JSON.parse(properties.getProperty('CLUB_EMAIL_ADDITIONAL_SENDERS') || '[]');
+  const accounts = Object.entries(names).map(([key, name]) =>
+    ({address: key + '@boneshakerssocialclub.com', name}));
+  accounts.push({address: 'bsscvb@gmail.com', name: 'BoneShakers Gmail'});
+  for (const address of extra) {
+    if (minutesEmail_(address) === address && !accounts.some(account => account.address === address)) {
+      accounts.push({address, name: address});
+    }
+  }
+  const secretary = minutesSenderStatus_();
+  return accounts.map(account => ({...account, connected: account.address === secretary.address ?
+    secretary.connected : Boolean(properties.getProperty('CLUB_EMAIL_TOKEN_' + account.address))}));
+}
+
+function clubEmailGroups_() {
+  return JSON.parse(PropertiesService.getScriptProperties().getProperty('CLUB_EMAIL_GROUPS') || '{}');
+}
+
+function clubEmailRecipients_(request, roster, actor) {
+  const directory = roster.directory || [];
+  const groups = clubEmailGroups_();
+  const audiences = {
+    roster: directory,
+    members: roster.members,
+    board: minutesBoardDirectory_(roster),
+    prospects: directory.filter(person => person.status === 'prospect'),
+    self: [{name: 'My signed-in account', email: actor.email}]
+  };
+  const byAddress = new Map(directory.map(person => [person.email, person]));
+  const audience = String(request.audience || '');
+  let entries = Object.hasOwn(audiences, audience) ? audiences[audience] : [];
+  if (audience === 'individual' && Array.isArray(request.people)) {
+    entries = request.people.map(email => byAddress.get(email));
+  }
+  if (Object.hasOwn(groups, audience)) entries = groups[audience].people.map(email => byAddress.get(email));
+  return [...new Map(entries.filter(person => person?.email).map(person =>
+    [person.email, {name: person.name, email: person.email}])).values()].sort((a, b) => a.email.localeCompare(b.email));
+}
+
+function clubEmailRequest_(request, actor, roster) {
+  minutesRequire_(actor.president, 'Only the President or portal administrator can manage club email.');
+  const {action} = request;
+  if (action === 'clubEmailSetup') {
+    const {client, configured} = minutesSenderStatus_();
+    return {client, configured, senders: clubEmailSenders_(), directory: roster.directory,
+      groups: Object.entries(clubEmailGroups_()).map(([id, group]) => ({id, name: group.name}))};
+  }
+
+  if (action === 'clubEmailHistory') {
+    const history = [];
+    const files = minutesStorage_().getFiles();
+    while (files.hasNext()) {
+      const file = files.next();
+      if (!/^email-[a-f0-9-]{36}\.json$/.test(file.getName())) continue;
+      const record = JSON.parse(file.getBlob().getDataAsString());
+      history.push({id: record.id, title: record.title, sender: record.sender, createdAt: record.createdAt});
+    }
+    return {history: history.sort((a, b) => b.createdAt.localeCompare(a.createdAt))};
+  }
+
+  if (action === 'clubEmailStats') {
+    return clubEmailStats_(minutesRecord_(minutesStorage_(), request.id, 'email-').record);
+  }
+
+  if (action === 'clubEmailPreview') {
+    const recipients = clubEmailRecipients_(request, roster, actor);
+    return {recipients, fingerprint: minutesFingerprint_(recipients)};
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    if (action === 'clubEmailSaveGroup') {
+      const name = minutesText_(request.name, 60, 'Group name');
+      const people = clubEmailRecipients_({...request, audience: 'individual'}, roster, actor).map(person => person.email);
+      minutesRequire_(people.length > 0, 'Select at least one roster contact.');
+      const groups = clubEmailGroups_();
+      const id = Object.keys(groups).find(key => minutesName_(groups[key].name) === minutesName_(name)) || Utilities.getUuid();
+      groups[id] = {name, people};
+      const serialized = JSON.stringify(groups);
+      minutesRequire_(Utilities.newBlob(serialized).getBytes().length < 8000, 'The saved groups exceed the storage limit.');
+      PropertiesService.getScriptProperties().setProperty('CLUB_EMAIL_GROUPS', serialized);
+      return {id};
+    }
+
+    if (action === 'clubEmailBeginConnection' || action === 'clubEmailConnect') {
+      const sender = minutesEmail_(request.sender);
+      const registered = clubEmailSenders_().some(item => item.address === sender);
+      minutesRequire_(sender && (registered || sender.endsWith('@boneshakerssocialclub.com')) &&
+        minutesSenderStatus_().configured, 'Enter a valid club Gmail address to connect.');
+      const cache = CacheService.getScriptCache();
+      const key = 'club-email-oauth-' + actor.email + '-' + sender;
+      if (action === 'clubEmailBeginConnection') {
+        const state = Utilities.getUuid();
+        cache.put(key, state, 600);
+        return {state};
+      }
+      minutesRequire_(request.state && cache.get(key) === request.state, 'The connection request expired. Start again.');
+      cache.remove(key);
+      minutesConnectSender_(request.code, sender);
+      if (!registered) {
+        const properties = PropertiesService.getScriptProperties();
+        const extra = JSON.parse(properties.getProperty('CLUB_EMAIL_ADDITIONAL_SENDERS') || '[]');
+        properties.setProperty('CLUB_EMAIL_ADDITIONAL_SENDERS', JSON.stringify([...extra, sender]));
+      }
+      return {};
+    }
+
+    const folder = minutesStorage_();
+    if (action === 'clubEmailCreate') {
+      minutesRequire_(/^[0-9a-f-]{36}$/.test(request.id || ''), 'Invalid email draft identifier.');
+      if (folder.getFilesByName('email-' + request.id + '.json').hasNext()) {
+        return clubEmailStats_(minutesRecord_(folder, request.id, 'email-').record);
+      }
+      const sender = clubEmailSenders_().find(item => item.address === request.sender && item.connected);
+      minutesRequire_(sender, 'Connect the selected mailbox before sending.');
+      const recipients = clubEmailRecipients_(request, roster, actor);
+      minutesRequire_(recipients.length && request.fingerprint === minutesFingerprint_(recipients),
+        'The recipient list changed. Preview it again.');
+      const now = new Date();
+      const record = {id: request.id, title: minutesText_(request.subject, 180, 'Subject').replace(/[\r\n]+/g, ' '),
+        publishedText: minutesText_(request.body, 25000, 'Message'), type: 'email', status: 'published',
+        date: Utilities.formatDate(now, 'America/New_York', 'yyyy-MM-dd'), createdAt: now.toISOString(),
+        sender: sender.address, senderName: sender.name, recipients, delivery: {entries: {}, engagement: {}}};
+      folder.createFile('email-' + record.id + '.json', JSON.stringify(record), MimeType.PLAIN_TEXT);
+      return clubEmailStats_(record);
+    }
+
+    if (action === 'clubEmailSendBatch') {
+      const {file, record} = minutesRecord_(folder, request.id, 'email-');
+      return clubEmailSendBatch_(file, record);
+    }
+    throw Error('Unknown club email action.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function clubEmailStats_(record) {
+  const tracked = new Map(minutesEngagementReport_(record).map(row => [row.email, row]));
+  return {id: record.id, title: record.title, sender: record.sender, createdAt: record.createdAt,
+    recipients: record.recipients.map(person => tracked.get(person.email) || {...person, deliveryState: 'queued'})};
+}
+
+function clubEmailSendBatch_(file, record) {
+  const {entries, engagement} = record.delivery;
+  const pending = record.recipients.filter(person => !entries[person.email] || entries[person.email] === 'rejected').slice(0, 5);
+  if (!pending.length) return {...clubEmailStats_(record), processed: 0};
+  const refresh = PropertiesService.getScriptProperties().getProperty('CLUB_EMAIL_TOKEN_' + record.sender);
+  const accessToken = record.sender === MINUTES.distributionSender ? minutesGmailAccess_() :
+    minutesGmailToken_({refresh_token: refresh, grant_type: 'refresh_token'}).access_token;
+  minutesRequire_(accessToken, 'Reconnect this mailbox before continuing.');
+  let processed = 0;
+  for (const person of pending) {
+    const row = {name: person.name, link: Utilities.getUuid(), sentAt: new Date().toISOString()};
+    engagement[person.email] = row;
+    entries[person.email] = 'sending';
+    file.setContent(JSON.stringify(record));
+    const url = MINUTES.portal + 'minutes-read.html#email-' + record.id + '.' + row.link;
+    const message = minutesMessage_(record, person.email, record.title,
+      'You have a message from BoneShakers Social Club.', 'Read the message', url,
+      {text: 'Your private link records viewing activity for club leadership.',
+        html: '<p>Your private link records viewing activity for club leadership.</p>'});
+    let confirmed;
+    try {
+      const senderName = /^[a-z0-9 ()-]+$/i.test(record.senderName) ? record.senderName : '';
+      confirmed = minutesSendFromSecretary_(accessToken, message, record.sender, senderName);
+    } catch (error) {
+      entries[person.email] = 'uncertain';
+      file.setContent(JSON.stringify(record));
+      return {...clubEmailStats_(record), processed, sendError: 'Gmail could not confirm this send. Check Sent Mail before sending that recipient a new copy.'};
+    }
+    entries[person.email] = confirmed ? 'sent' : 'rejected';
+    file.setContent(JSON.stringify(record));
+    if (!confirmed) return {...clubEmailStats_(record), processed, sendError: 'Gmail rejected a message. Check the mailbox before continuing.'};
+    processed++;
+  }
+  return {...clubEmailStats_(record), processed};
 }

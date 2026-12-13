@@ -484,3 +484,12 @@ body[data-minutes-guest]{background:#111113}
 .minutes-kpi-people ul { margin: 6px 0 0; padding-left: 18px; }
 .minutes-kpi-people li { padding: 3px 0; overflow-wrap: anywhere; }
 .minutes-kpi-people small { display: block; color: #45494b; }
+
+.club-email-copy, .club-email-reader .minutes-member-content p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#clubEmailButton[hidden], .minutes-flow-card[hidden] {
+  display: none;
+}

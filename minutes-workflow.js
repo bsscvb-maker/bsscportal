@@ -13,7 +13,8 @@
     return;
   }
   const reader = document.body.hasAttribute('data-minutes-reader');
-  const readerLink = reader && /^#([a-f0-9-]{36})\.([a-f0-9-]{36})$/.exec(location.hash);
+  const emailReader = reader && location.hash.startsWith('#email-');
+  const readerLink = reader && /^#([a-f0-9-]{36})\.([a-f0-9-]{36})$/.exec(location.hash.replace(/^#email-/, '#'));
   const guest = document.body.hasAttribute('data-minutes-guest');
   const guestLink = guest && /^#([a-f0-9-]{36})\.([a-f0-9]{64})$/.exec(location.hash);
 
@@ -86,12 +87,12 @@
   async function request(action, data = {}) {
     const url = endpoint();
     if (!url) throw Error('The minutes service is awaiting activation.');
-    if (reader && !readerLink) throw Error('Open the private minutes link from your email.');
+    if (reader && !readerLink) throw Error('Open the private link from your email.');
     if (!reader && !guest && !accessToken) throw Error('Sign in to the portal to view meeting minutes.');
     const response = await fetch(url, {
       method: 'POST',
       headers: {'Content-Type': 'text/plain;charset=UTF-8'},
-      body: JSON.stringify({action, ...data, ...(reader ? {id: readerLink[1], minutesToken: readerLink[2]} : guest ? {id: guestLink[1], reviewToken: guestLink[2]} : {token: accessToken})}),
+      body: JSON.stringify({action, ...data, ...(reader ? {id: readerLink[1], minutesToken: readerLink[2], clubEmail: emailReader} : guest ? {id: guestLink[1], reviewToken: guestLink[2]} : {token: accessToken})}),
       signal: AbortSignal.timeout(45000)
     });
     if (!response.ok) throw Error('The minutes service is temporarily unavailable.');
@@ -717,13 +718,13 @@
         ? anchor.bottom + 7 : Math.max(8, anchor.top - height - 7)) + 'px';
     };
     const definitions = {
-      'Emails sent': 'Emails we sent with a tracked link to the minutes.',
+      'Emails sent': 'Emails sent with a tracked link.',
       'Links opened': 'How many links were opened at least once.',
       'Links still unopened': 'How many links have no recorded visit yet.',
       'Open rate': 'The percent of sent links that were opened.',
       'Link open rate': 'The percent of sent links that were opened.',
       'Opened': 'How many links sent to this address were opened.',
-      'How far down people got': 'How far down the minutes page the screen reached, on average.',
+      'How far down people got': 'How far down the ' + subject + ' page the screen reached, on average.',
       'PDF downloads': 'How many times people clicked to download the PDF.',
       'Repeat visits': 'Visits after the first visit to each link.',
       'Typical wait to open': 'Half the waits were shorter and half were longer.',
@@ -1061,26 +1062,26 @@
     });
   }
 
-  function dashboardCards(rows) {
+  function dashboardCards(rows, subject = 'minutes') {
     const opened = rows.filter(row => row.firstOpenedAt);
     const viewed = rows.filter(row => row.visits > 0);
     const latest = viewed.map(row => row.lastViewedAt).filter(Boolean).sort().pop();
     const cards = element('div', '', 'minutes-kpi-grid');
     const values = viewingValues(rows);
     const metrics = [
-      ['Emails sent', rows.length, 'Emails we sent with a tracked link to the minutes.', rows],
+      ['Emails sent', rows.length, 'Emails sent with a tracked link.', rows],
       ['Links opened', opened.length, 'How many of those links were opened at least once.', opened],
       ['Link open rate', rate(opened.length, rows.length), 'The percent of sent links that were opened.', rows,
         row => row.firstOpenedAt ? 'Opened' : 'Still unopened'],
       ['Typical wait to open', durationLabel(openingSpread(rows).median), 'Time from sending to opening. Half the waits were shorter and half were longer.',
         rows.filter(row => openingDelay(row) !== null), row => durationLabel(openingDelay(row))],
-      ['Average time on page', values[0], 'About how long the minutes page was open and in use per visit.', viewed,
+      ['Average time on page', values[0], 'About how long the ' + subject + ' page was open and in use per visit.', viewed,
         row => durationLabel(1000 * row.viewingSeconds / row.visits)],
       ['Last viewed', values[1], 'The most recent visit we recorded, in Eastern Time.',
         viewed.filter(row => latest && row.lastViewedAt === latest), row => shownTime(row.lastViewedAt) + ' ET'],
       ['Repeat visits', values[2], 'How many visits came after the first visit to each link.',
         viewed.filter(row => row.visits > 1), row => (row.visits - 1) + ' repeat'],
-      [viewingHeaders[3], values[3], 'How far down the minutes page the screen reached, on average.', viewed,
+      [viewingHeaders[3], values[3], 'How far down the ' + subject + ' page the screen reached, on average.', viewed,
         row => Math.round(row.scrollDepth) + '%'],
       ['PDF downloads', values[4], 'How many times people clicked to download the PDF.',
         rows.filter(row => row.pdfDownloads > 0), row => row.pdfDownloads + (row.pdfDownloads === 1 ? ' download' : ' downloads')],
@@ -1544,7 +1545,7 @@
   }
 
   function publishedMinutesPage(record, allowDownload = true) {
-    const page = element('article', '', 'minutes-member-page');
+    const page = element('article', '', record.sender ? 'minutes-member-page club-email-reader' : 'minutes-member-page');
     const masthead = element('header', '', 'minutes-member-masthead');
     const logo = element('img');
     logo.src = 'assets/club-skull.webp';
@@ -1554,7 +1555,7 @@
     const date = new Intl.DateTimeFormat('en-US', {dateStyle: 'long', timeZone: 'America/New_York'})
       .format(new Date(record.date + 'T12:00:00Z'));
     heading.append(element('p', 'BoneShakers Social Club', 'minutes-member-brand'),
-      element('h2', record.title), element('p', types[record.type] + ' meeting · ' + date + (record.testRun ? ' · Test copy' : ''), 'minutes-member-meta'));
+      element('h2', record.title), element('p', (record.sender || types[record.type] + ' meeting') + ' · ' + date + (record.testRun ? ' · Test copy' : ''), 'minutes-member-meta'));
     const programLogo = element('img');
     programLogo.src = 'assets/bft-logo.webp';
     programLogo.alt = 'Bikes for Tykes';
@@ -1738,7 +1739,188 @@
     drawRecord(result.record);
   }
 
-  function open(id, emailLink) {
+  async function drawClubEmail(draft = {}) {
+    const setup = await request('clubEmailSetup');
+    const body = screen('Email', 'Compose a club message, preview recipients, and review readership.');
+    const senders = select({'': 'Select a club mailbox'});
+    for (const item of setup.senders) {
+      senders.add(new Option(item.name + ' · ' + item.address + (item.connected ? '' : ' (connect to send)'), item.address));
+    }
+    senders.value = draft.sender || setup.senders.find(item => item.connected)?.address || '';
+    const audience = select({self: 'Send to myself', individual: 'Select roster contacts',
+      roster: 'Entire roster', board: 'Board of Directors', prospects: 'Prospects', members: 'All active members'});
+    for (const group of setup.groups) audience.add(new Option(group.name, group.id));
+    audience.value = draft.audience || 'self';
+    const selected = new Set(draft.people || []);
+    const search = input('search', 120);
+    search.placeholder = 'Search roster names or email addresses';
+    const choices = element('div');
+    choices.style.cssText = 'max-height:14rem;overflow:auto';
+    const selectedCount = element('p');
+    const groupName = input('text', 60);
+    const contacts = panel('Roster contacts');
+    contacts.append(field('Find a person', search), selectedCount, choices, field('Save selection as a group', groupName),
+      actions(button('Save group', run(async () => {
+        const {id} = await request('clubEmailSaveGroup', {name: groupName.value, people: [...selected]});
+        await drawClubEmail({...values(), audience: id});
+        message('Group saved.', false, true);
+      }))));
+    const people = Array.from(new Map(setup.directory.map(person => [person.email, person])).values())
+      .sort((a, b) => a.name.localeCompare(b.name));
+    function paintContacts() {
+      const term = search.value.trim().toLowerCase();
+      const matches = people.filter(person => (person.name + ' ' + person.email).toLowerCase().includes(term));
+      selectedCount.textContent = selected.size + ' selected';
+      choices.replaceChildren(...matches.map(person => {
+        const check = input('checkbox');
+        check.checked = selected.has(person.email);
+        check.onchange = () => {
+          if (check.checked) selected.add(person.email);
+          else selected.delete(person.email);
+          selectedCount.textContent = selected.size + ' selected';
+        };
+        return field(person.name + ' · ' + person.email, check);
+      }));
+    }
+    search.oninput = paintContacts;
+    paintContacts();
+    audience.onchange = () => { contacts.hidden = audience.value !== 'individual'; };
+    audience.onchange();
+    const subject = input('text', 180);
+    const note = textarea(9, 25000);
+    subject.value = draft.subject || '';
+    note.value = draft.body || '';
+    const values = () => ({id: draft.id || crypto.randomUUID(), sender: senders.value, audience: audience.value,
+      people: [...selected], subject: subject.value.trim(), body: note.value.trim()});
+    const mailboxActions = actions();
+    const additional = input('email', 120);
+    additional.placeholder = 'role@boneshakerssocialclub.com';
+    const newMailbox = element('details');
+    newMailbox.append(element('summary', 'Connect another club address'), field('Club email address', additional),
+      actions(button('Connect address', run(async () => {
+        const sender = additional.value.trim().toLowerCase();
+        await drawClubEmailConnection(setup.client, {address: sender}, {...values(), sender});
+      }))));
+    function paintMailbox() {
+      const mailbox = setup.senders.find(item => item.address === senders.value);
+      mailboxActions.replaceChildren();
+      if (setup.configured && mailbox) {
+        mailboxActions.append(button(mailbox.connected ? 'Reconnect mailbox' : 'Connect mailbox',
+          run(() => drawClubEmailConnection(setup.client, mailbox, values()))));
+      }
+    }
+    senders.onchange = paintMailbox;
+    paintMailbox();
+    const compose = panel('Compose');
+    compose.append(field('From', senders), mailboxActions, ...(setup.configured ? [newMailbox] : []), field('To', audience), contacts, field('Subject', subject),
+      field('Message', note), actions(button('Preview recipients', run(async () => {
+        const data = values();
+        if (!data.sender || !data.subject || !data.body) throw Error('Choose a sender, subject, and message.');
+        const preview = await request('clubEmailPreview', data);
+        drawClubEmailPreview(data, preview, setup.senders.find(item => item.address === data.sender));
+      }), true)));
+    body.append(actions(button('Sent email & stats', run(drawClubEmailHistory))), compose);
+  }
+
+  async function drawClubEmailConnection(clientId, mailbox, draft) {
+    const {state: connectionState} = await request('clubEmailBeginConnection', {sender: mailbox.address});
+    const owner = dialog;
+    const body = screen('Connect mailbox', mailbox.address);
+    body.append(actions(button('Back to compose', run(() => drawClubEmail(draft))),
+      button('Authorize Gmail sending', () => {
+        if (!window.google?.accounts?.oauth2?.initCodeClient) return message('Google sign-in is still loading.', true);
+        window.google.accounts.oauth2.initCodeClient({
+          client_id: clientId, ux_mode: 'popup', select_account: true, login_hint: mailbox.address,
+          include_granted_scopes: false, scope: 'openid email https://www.googleapis.com/auth/gmail.send',
+          callback: response => {
+            if (dialog !== owner || !owner.open) return;
+            return run(async () => {
+            if (!response.code) throw Error('Google did not grant Gmail send access.');
+            await request('clubEmailConnect', {sender: mailbox.address, code: response.code, state: connectionState});
+            await drawClubEmail(draft);
+            message('Mailbox connected.', false, true);
+            })();
+          },
+          error_callback: () => message('The Google approval window closed before connecting.', true)
+        }).requestCode();
+      }, true)));
+  }
+
+  function drawClubEmailPreview(data, preview, mailbox) {
+    const body = screen('Confirm email', data.sender);
+    const copy = panel(data.subject);
+    copy.append(element('p', data.body, 'club-email-copy'));
+    const count = preview.recipients.length;
+    const recipients = panel(count + (count === 1 ? ' recipient' : ' recipients'));
+    recipients.append(count ? engagementTable(['Name', 'Email'], preview.recipients.map(row => [row.name, row.email])) :
+      element('p', 'This selection has no email addresses.'));
+    const controls = actions(button('Back to compose', run(() => drawClubEmail(data))));
+    if (count && mailbox.connected) {
+      controls.append(button(count === 1 ? 'Send to 1 recipient' : 'Confirm and send to ' + count, run(async () => {
+        const saved = await request('clubEmailCreate', {...data, fingerprint: preview.fingerprint});
+        await sendClubEmail(saved);
+      }), true));
+    }
+    if (!mailbox.connected) controls.append(element('p', 'Connect this mailbox before sending.'));
+    body.append(copy, recipients, controls);
+  }
+
+  async function sendClubEmail(record) {
+    let current = record;
+    try {
+      while (current.recipients.some(row => ['queued', 'rejected'].includes(row.deliveryState))) {
+        const sent = current.recipients.filter(row => row.deliveryState === 'sent').length;
+        message('Sending… ' + sent + ' of ' + current.recipients.length);
+        current = await request('clubEmailSendBatch', {id: record.id});
+        if (current.sendError || !current.processed) break;
+      }
+    } catch (error) {
+      drawClubEmailStats(current);
+      throw error;
+    }
+    drawClubEmailStats(current);
+    if (current.sendError) message(current.sendError, true);
+    else if (current.recipients.every(row => row.deliveryState === 'sent')) message('Gmail accepted the email for all selected recipients.', false, true);
+  }
+
+  async function drawClubEmailHistory() {
+    const {history} = await request('clubEmailHistory');
+    const body = screen('Sent email & stats', 'Select a message to review sends and link activity.');
+    body.append(actions(button('Compose', run(drawClubEmail))));
+    if (!history.length) body.append(element('p', 'No email distributions yet.'));
+    for (const item of history) {
+      const card = panel(item.title);
+      card.append(element('p', item.sender + ' · ' + shownTime(item.createdAt) + ' ET'),
+        button('View stats', run(async () => drawClubEmailStats(await request('clubEmailStats', {id: item.id})))));
+      body.append(card);
+    }
+  }
+
+  function drawClubEmailStats(record) {
+    const body = screen(record.title, record.sender + ' · ' + shownTime(record.createdAt) + ' ET');
+    const refresh = run(async () => drawClubEmailStats(await request('clubEmailStats', {id: record.id})));
+    const controls = actions(button('Email history', run(drawClubEmailHistory)), button('Refresh stats', refresh));
+    if (record.recipients.some(row => ['queued', 'rejected'].includes(row.deliveryState))) {
+      controls.append(button('Continue sending', run(() => sendClubEmail(record)), true));
+    }
+    const rows = sentWithTracking(record.recipients);
+    const timeline = panel('When recipients opened the message');
+    if (rows.length) timeline.append(responseChart(rows), openingTimeline(rows, false, row => row.name || row.email));
+    else timeline.append(element('p', 'No sent links to track yet.'));
+    const details = panel('Recipient activity');
+    const states = {sent: 'Accepted by Gmail', queued: 'Queued', rejected: 'Rejected by Gmail',
+      sending: 'Confirmation pending', uncertain: 'Send unconfirmed'};
+    details.append(engagementTable(['Name', 'Email', 'Send status', 'Sent (ET)', 'First opened (ET)', 'Time to open',
+      'Last viewed (ET)', 'Visits', 'Return visits', 'Active time', 'Scroll depth', 'PDF downloads'],
+    record.recipients.map(row => [row.name, row.email, states[row.deliveryState] || row.deliveryState,
+      shownTime(row.sentAt), shownTime(row.firstOpenedAt), durationLabel(openingDelay(row)), shownTime(row.lastViewedAt),
+      row.visits || 0, Math.max(0, (row.visits || 0) - 1), durationLabel(row.viewingSeconds == null ? null : 1000 * row.viewingSeconds),
+      row.scrollDepth == null ? '—' : row.scrollDepth + '%', row.pdfDownloads || 0])));
+    body.append(controls, element('p', 'Opens are recorded when recipients follow their private message link.'),
+      dashboardCards(rows, 'message'), timeline, details);
+  }
+
+  function open(id, emailLink, isMail = false) {
     if (dialog?.dataset.busy) return;
     const opening = ++openRequest;
     if (dialog?.open) dialog.close();
@@ -1768,8 +1950,9 @@
       }
     }, {once: true});
     owner.showModal();
-    screen('Meeting minutes', 'Loading the minutes workspace…');
+    screen(isMail ? 'Email' : 'Meeting minutes', 'Loading…');
     run(async () => {
+      if (isMail) return drawClubEmail();
       if (guest) {
         if (!guestLink) throw Error('Open the private review link from your email.');
         state = {actor: {secretary: true}};
@@ -1828,6 +2011,7 @@
 
   if (reader) {
     const status = document.getElementById('minutes-reader-status');
+    if (emailReader) status.textContent = 'Loading your message…';
     request('get').then(({record}) => {
       document.title = record.title + ' | BoneShakers Social Club';
       status.textContent = '';
@@ -1842,7 +2026,7 @@
         const rect = page.getBoundingClientRect();
         if (!document.hidden && rect.top < innerHeight) depth = Math.max(depth,Math.min(100,Math.max(0,Math.round(100*(innerHeight-rect.top)/Math.max(1,rect.height)))));
       };
-      const payload = () => ({action:'viewMetrics',id:readerLink[1],minutesToken:readerLink[2],session,seconds:Math.floor(seconds),depth});
+      const payload = () => ({action:'viewMetrics',id:readerLink[1],minutesToken:readerLink[2],clubEmail:emailReader,session,seconds:Math.floor(seconds),depth});
       const send = () => { measure(); request('viewMetrics',payload()).catch(()=>{}); };
       for (const event of ['scroll','pointerdown','keydown','touchstart']) window.addEventListener(event,()=>{activity=performance.now();measure();},{passive:true});
       setInterval(measure,1000);
@@ -1851,7 +2035,7 @@
       function flush(){measure();navigator.sendBeacon?.(endpoint(),new Blob([JSON.stringify(payload())],{type:'text/plain;charset=UTF-8'}));}
       window.addEventListener('pagehide',flush);
       send();
-    }).catch(() => { status.textContent = 'This minutes link is unavailable. Open the link from your email.'; });
+    }).catch(() => { status.textContent = 'This private link is unavailable. Open the link from your email.'; });
     return;
   }
   if (guest) open(guestLink?.[1]);
@@ -1859,9 +2043,17 @@
   window.bsscMinutesWorkflow = {attach, restore, renderEngagement};
   const authGate = document.getElementById('authGate');
   if (authGate) {
+    const emailButton = document.getElementById('clubEmailButton');
+    if (emailButton) emailButton.onclick = () => open(undefined, undefined, true);
     const syncReadership = () => {
-      if (authGate.classList.contains('hidden')) prepareReadership();
+      if (authGate.classList.contains('hidden')) {
+        const token = accessToken;
+        prepareReadership().then(allowed => {
+          if (emailButton && token === accessToken) emailButton.hidden = !allowed;
+        });
+      }
       else {
+        if (emailButton) emailButton.hidden = true;
         readershipPermission = undefined;
         overviewRequest = undefined;
         document.querySelector('#recordsWorkspace .minutes-executive')?.remove();
