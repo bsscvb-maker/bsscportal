@@ -34,8 +34,15 @@ function setupMinutesWorkflow() {
   minutesRoster_();
 }
 
-function doGet() {
-  return minutesOutput_({service: 'bssc-minutes', version: 19});
+function doGet(event) {
+  const query = event?.parameter || {};
+  try {
+    if (query.catalogPlacements === '1') return minutesOutput_({ok: true, placements: catalogPublishedPlacements_()});
+    if (query.catalogArtwork) return minutesOutput_({ok: true, ...catalogPublishedArtwork_(query.catalogArtwork)});
+    return minutesOutput_({service: 'bssc-minutes', version: 20});
+  } catch (error) {
+    return minutesOutput_({ok: false, error: error.message || 'Catalog data could not load.'});
+  }
 }
 
 function doPost(event) {
@@ -197,6 +204,9 @@ function minutesView_(record, actor) {
 
 function minutesRequest_(request, actor, roster) {
   const {action} = request;
+  if (['catalogPlacementPermission', 'catalogPlacementSave', 'catalogPlacementReset'].includes(action)) {
+    return catalogPlacementRequest_(request, actor);
+  }
   if (String(action).startsWith('clubEmail')) return clubEmailRequest_(request, actor, roster);
   if (['senderStatus','beginSenderConnection','connectSender'].includes(action)) {
     minutesRequire_(actor.president, 'Only the President can connect the distribution mailbox.');
@@ -1132,4 +1142,89 @@ function clubEmailSendBatch_(file, record) {
     processed++;
   }
   return {...clubEmailStats_(record), processed};
+}
+
+function catalogPlacementFolder_(create) {
+  const properties = PropertiesService.getScriptProperties();
+  const id = properties.getProperty('BSSC_CATALOG_PLACEMENT_FOLDER');
+  if (id) return DriveApp.getFolderById(id);
+  if (!create) return null;
+  const folder = minutesStorage_().createFolder('Catalog Published Artwork');
+  properties.setProperty('BSSC_CATALOG_PLACEMENT_FOLDER', folder.getId());
+  return folder;
+}
+
+function catalogFile_(folder, name) {
+  if (!folder) return null;
+  const files = folder.getFilesByName(name);
+  return files.hasNext() ? files.next() : null;
+}
+
+function catalogPublishedPlacements_() {
+  const file = catalogFile_(catalogPlacementFolder_(false), 'placements.json');
+  return file ? JSON.parse(file.getBlob().getDataAsString()) : {};
+}
+
+function catalogPublishedArtwork_(id) {
+  minutesRequire_(/^[a-f0-9]{64}$/.test(id), 'Invalid artwork identifier.');
+  const file = catalogFile_(catalogPlacementFolder_(false), id + '.json');
+  minutesRequire_(file, 'Catalog artwork was not found.');
+  return JSON.parse(file.getBlob().getDataAsString());
+}
+
+function catalogArtworkReference_(folder, url) {
+  minutesRequire_(typeof url === 'string', 'Choose catalog artwork.');
+  if (['../assets/club-skull.webp', '../assets/bft-pocket-artwork.webp'].includes(url)) return url;
+  if (/^asset:[a-f0-9]{64}$/.test(url)) {
+    minutesRequire_(catalogFile_(folder, url.slice(6) + '.json'), 'Choose the replacement artwork again.');
+    return url;
+  }
+  minutesRequire_(url.length <= 3000000 && /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(url),
+    'Choose a PNG, JPG, WebP, or GIF under 2 MB.');
+  const id = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, url)
+    .map(byte => (byte & 255).toString(16).padStart(2, '0')).join('');
+  if (!catalogFile_(folder, id + '.json')) {
+    folder.createFile(id + '.json', JSON.stringify({url}), 'application/json');
+  }
+  return 'asset:' + id;
+}
+
+function catalogPlacementRequest_(request, actor) {
+  minutesRequire_(actor.president, 'Only the President or portal administrator can publish catalog placements.');
+  if (request.action === 'catalogPlacementPermission') return {canEdit: true};
+  const key = String(request.key || '');
+  minutesRequire_(/^[A-Za-z0-9_.-]{1,50}:(?:front|back)$/.test(key), 'Invalid catalog style or side.');
+  const reset = request.action === 'catalogPlacementReset';
+  minutesRequire_(reset || request.action === 'catalogPlacementSave', 'Unknown catalog action.');
+  const layers = request.layers;
+  const coordinate = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
+  const position = row => row && coordinate(row.x, 0, 100) &&
+    coordinate(row.y, 0, 100) && coordinate(row.size, 5, 45);
+  const reference = request.reference;
+  minutesRequire_(reset || Array.isArray(layers) && layers.length >= 1 && layers.length <= 2 && layers.every(position),
+    'Choose valid positions for one or two logos.');
+  minutesRequire_(reset || reference == null || Array.isArray(reference) && reference.length === 3 &&
+    coordinate(reference[0], 0, 100) && coordinate(reference[1], 0, 100) && coordinate(reference[2], 1, 60),
+    'Invalid product placement reference.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const folder = catalogPlacementFolder_(!reset);
+    if (!folder) return {key, placement: null};
+    const file = catalogFile_(folder, 'placements.json');
+    const placements = file ? JSON.parse(file.getBlob().getDataAsString()) : {};
+    if (reset) delete placements[key];
+    else {
+      placements[key] = {
+        layers: layers.map(({x, y, size, url}) => ({x, y, size, url: catalogArtworkReference_(folder, url)})),
+        reference: reference || null
+      };
+    }
+    const body = JSON.stringify(placements);
+    if (file) file.setContent(body);
+    else folder.createFile('placements.json', body, 'application/json');
+    return {key, placement: placements[key] || null};
+  } finally {
+    lock.releaseLock();
+  }
 }

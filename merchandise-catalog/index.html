@@ -99,7 +99,21 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
 .shared-photo-stage img{height:100%;width:100%;object-fit:contain}
 #feedbackText{width:100%;margin:0 0 10px;padding:9px;background:#fff;color:#101010;font:inherit;border-radius:5px}
 @media(max-width:560px){.catalog-share main{padding-inline:12px}.catalog-share .tools input{min-width:0}.catalog-share nav{justify-content:flex-start}}
-</style><header><small style="color:#b7cbbf">BONESHAKERS SOCIAL CLUB</small><h1>Merchandise possibilities</h1><p id="catalogTotal"></p></header><main><div class="tools"><input id="search" type="search" placeholder="Search products or style numbers" aria-label="Search products"><select id="view" aria-label="Choose selection"><option value="shortlist">Review list</option><option value="show-all">Browse all eligible styles</option><option value="selected">Selected items</option><option value="ruled-out">Ruled-out items</option></select><select id="color" aria-label="Filter by available color"><option value="">All colors</option><option>Black</option><option>White</option><option>Heather Gray</option><option>Red</option><option>Pink</option></select><a class="catalog-download" href="BSSC-Merchandise-Catalog.pdf" download>Download catalog PDF</a><button id="print">Print / Save PDF</button><button id="export">Export selected CSV</button><a class="catalog-download catalog-share-link" href="?view=share" target="_blank" rel="noopener">Open shareable catalog</a><button id="showFeedback" type="button" hidden>Share choices</button></div><nav id="categories" aria-label="Product categories"></nav><div id="status" aria-live="polite"></div><div id="grid" class="grid"></div><button id="more" class="more">Show more products</button></main>
+
+#sharedPhoto{width:min(950px,calc(100% - 22px));overflow:auto}
+.product-details-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(210px,1fr);gap:18px}
+.product-details-layout section{align-self:start;padding:8px 10px}
+.product-details-layout section h3{font-size:1rem;margin:0 0 8px}
+.product-details-layout .shared-photo-stage{max-width:min(100%,455px)}
+.gallery-angles{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:10px}
+.gallery-angles button{min-height:38px;padding:4px 9px;font-size:.84rem}
+.gallery-angles button[aria-pressed="true"]{background:#421b23;border-color:#ec7990}
+#supplierDescription:empty,#supplierFeatures:empty,#detailStatus:empty{display:none}
+#supplierFeatures dt{font-weight:700}
+#supplierFeatures dd{margin:0 0 8px;color:#ddd}
+#detailStatus{color:#ccc;font-size:.86rem}
+@media(max-width:650px){.product-details-layout{grid-template-columns:1fr;gap:8px}}
+</style><header><small style="color:#b7cbbf">BONESHAKERS SOCIAL CLUB</small><h1>Merchandise possibilities</h1><p id="catalogTotal"></p></header><main><div class="tools"><input id="search" type="search" placeholder="Search products or style numbers" aria-label="Search products"><select id="view" aria-label="Choose selection"><option value="shortlist">Review list</option><option value="show-all">Browse all eligible styles</option><option value="selected">Selected items</option><option value="ruled-out">Ruled-out items</option></select><select id="color" aria-label="Filter by available color"><option value="">All colors</option><option>Black</option><option>White</option><option>Heather Gray</option><option>Red</option><option>Pink</option></select><a class="catalog-download" href="BSSC-Merchandise-Catalog.pdf" download>Download catalog PDF</a><button id="print">Print / Save PDF</button><button id="export">Export selected CSV</button><a class="catalog-download catalog-share-link" href="?view=share" target="_blank" rel="noopener">Open shareable catalog</a><button id="showFeedback" type="button" hidden>Share choices</button></div><nav id="categories" aria-label="Product categories"></nav><p id="catalogPublishStatus" role="status" hidden></p><div id="status" aria-live="polite"></div><div id="grid" class="grid"></div><button id="more" class="more">Show more products</button></main>
 <svg class="filter-definitions" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <filter id="photo-backdrop" color-interpolation-filters="sRGB">
     <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -.3333 -.3333 -.3334 0 1"/>
@@ -137,17 +151,31 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
     </div>
   </div>
   <form id="placementSaveForm" class="placement-footer">
-    <button id="applyPlacement" type="submit">Save for all colors</button>
+    <button id="applyPlacement" type="submit">Publish for all colors</button>
     <button id="clearPlacement" type="button">Reset placement</button>
     <p id="placementStatus" role="status"></p>
   </form>
 </dialog>
 <dialog id="sharedPhoto" aria-labelledby="sharedPhotoTitle">
-  <form method="dialog" class="placement-actions"><button>Close</button></form>
+  <form method="dialog" class="placement-actions"><button autofocus>Close</button></form>
   <h2 id="sharedPhotoTitle"></h2>
-  <div class="imgwrap shared-photo-stage">
-    <img id="sharedProduct" class="product-photo" alt="">
-    <img id="sharedArtwork" class="artwork" alt="" hidden>
+  <div class="product-details-layout">
+    <div>
+      <div class="imgwrap shared-photo-stage">
+        <img id="sharedProduct" class="product-photo" alt="" hidden>
+        <img id="sharedArtwork" class="artwork" alt="" hidden>
+        <img id="sharedArtworkSecond" class="artwork" alt="" hidden>
+        <span id="galleryUnavailable" class="photo-missing" hidden>Product-only photo unavailable</span>
+      </div>
+      <div id="galleryAngles" class="gallery-angles" role="group" aria-label="Product photos"></div>
+    </div>
+    <section aria-labelledby="supplierDetailsTitle">
+      <h3 id="supplierDetailsTitle">SanMar product details</h3>
+      <p id="supplierDescription"></p>
+      <dl id="supplierFeatures"></dl>
+      <a id="supplierPage" target="_blank" rel="noopener noreferrer">Full details on SanMar</a>
+      <p id="detailStatus" role="status"></p>
+    </section>
   </div>
 </dialog>
 <dialog id="feedbackDialog" aria-labelledby="feedbackTitle">
@@ -2364,20 +2392,51 @@ function catalogCategories(product){
 }
 const bsscArtwork='../assets/club-skull.webp';
 const bikesForTykesArtwork='../assets/bft-pocket-artwork.webp';
-const placementStorageKey='bssc-merchandise-placements';
+const catalogService='https://script.google.com/macros/s/AKfycbzAkoUyAVCPnJFgezze-XyYfSdm1OZpJXOCSuryp1-_h1wZVXA9w_dWZJvPJG6h6go1Aw/exec';
 const supportedArtwork=/^data:image\/(?:png|jpeg|webp|gif);base64,/i;
-function validSavedLogo(logo){
-  return logo&&typeof logo.url==='string'&&(logo.url===bsscArtwork||logo.url===bikesForTykesArtwork||supportedArtwork.test(logo.url))&&
-    [logo.x,logo.y,logo.size].every(Number.isFinite);
-}
+const publishedAsset=/^asset:[a-f0-9]{64}$/;
 const artPlacements=new Map();
-if(!shareView){
-  for(const entry of readChoices(placementStorageKey)){
-    if(!Array.isArray(entry)||entry.length!==2||typeof entry[0]!=='string')continue;
-    const [key,saved]=entry;
-    const layers=(Array.isArray(saved?.layers)?saved.layers:[saved]).filter(validSavedLogo).slice(0,2);
-    if(layers.length)artPlacements.set(key.split(':').slice(0,2).join(':'),{layers,reference:saved.reference});
+const artworkRequests=new Map();
+let canEditCatalog=false;
+let catalogPublishedReady=false;
+function validSavedLogo(logo){
+  return logo&&typeof logo.url==='string'&&(logo.url===bsscArtwork||logo.url===bikesForTykesArtwork||
+    supportedArtwork.test(logo.url)||publishedAsset.test(logo.url))&&[logo.x,logo.y,logo.size].every(Number.isFinite);
+}
+async function readCatalogService(params){
+  const response=await fetch(catalogService+'?'+new URLSearchParams(params),{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(20000)});
+  if(!response.ok)throw Error('Published catalog data is unavailable.');
+  const result=await response.json();
+  if(!result.ok)throw Error(result.error||'Published catalog data is unavailable.');
+  return result;
+}
+function fetchPublishedArtwork(ref){
+  if(!artworkRequests.has(ref)){
+    const request=readCatalogService({catalogArtwork:ref.slice(6)}).then(({url})=>{
+      if(typeof url!=='string'||!supportedArtwork.test(url))throw Error('Invalid published artwork.');
+      return url;
+    }).catch(error=>{artworkRequests.delete(ref);throw error;});
+    artworkRequests.set(ref,request);
   }
+  return artworkRequests.get(ref);
+}
+async function loadPublishedPlacements(){
+  const status=$('catalogPublishStatus');
+  status.hidden=false;
+  status.textContent='Loading published logo placements…';
+  try{
+    const {placements}=await readCatalogService({catalogPlacements:'1'});
+    for(const [key,entry] of Object.entries(placements||{})){
+      const layers=Array.isArray(entry.layers)?entry.layers.filter(validSavedLogo).slice(0,2):[];
+      if(layers.length)artPlacements.set(key,{layers,reference:entry.reference});
+    }
+    catalogPublishedReady=true;
+    status.hidden=true;
+  }catch(error){
+    status.hidden=false;
+    status.textContent='Published logo placements are temporarily unavailable.';
+  }
+  render();
 }
 // Percent coordinates are measured against each product-only photo in a square frame.
 const frontPlacements={
@@ -2715,6 +2774,7 @@ function artworkKey(product,side){
   return product.style+':'+side;
 }
 function artworksFor(product,side){
+  if(!catalogPublishedReady)return [];
   const saved=artPlacements.get(artworkKey(product,side));
   const position=surfaceFor(product,side).position;
   if(saved){
@@ -2745,17 +2805,25 @@ function placementFeedback(text,error=false,saved=false){
   status.toggleAttribute('data-error',error);
   status.toggleAttribute('data-saved',saved);
   save.toggleAttribute('data-saved',saved);
-  save.textContent=saved?'✓ Saved for all colors':'Save for all colors';
+  save.textContent=saved?'✓ Published for all colors':'Publish for all colors';
   status.textContent=text;
 }
 let activePlacement;
 function placeArtwork(image,placement){
-  image.hidden=!placement?.url;
-  if(!placement?.url)return;
-  image.src=placement.url;
+  const url=placement?.url;
+  image.dataset.artSource=url||'';
+  image.hidden=!url;
+  if(!url)return;
   image.style.left=placement.x+'%';
   image.style.top=placement.y+'%';
   image.style.width=placement.size+'%';
+  if(!publishedAsset.test(url)){image.src=url;return;}
+  image.hidden=true;
+  fetchPublishedArtwork(url).then(source=>{
+    if(image.dataset.artSource!==url)return;
+    image.src=source;
+    image.hidden=false;
+  }).catch(()=>{});
 }
 function activeLogo(){
   return activePlacement.layers[activePlacement.selectedIndex];
@@ -2789,7 +2857,7 @@ function selectLogo(index){
 }
 function openPlacement(product,side){
   const surface=surfaceFor(product,side);
-  if(!surface.image)return;
+  if(!canEditCatalog||!catalogPublishedReady||!surface.image)return;
   const pirate=product.style==='J407';
   const layers=artworksFor(product,side).map(logo=>({...logo}));
   if(!layers.length)layers.push({x:pirate?39:50,y:pirate?42:48,size:pirate?10:16,url:pirate?undefined:bsscArtwork});
@@ -2826,25 +2894,45 @@ $('removeLogo').onclick=()=>{
   selectLogo(0);
   placementFeedback('Logo removed from this draft. Save to keep the change.');
 };
-$('artFile').onchange=()=>{
-  const file=$('artFile').files[0], placement=activePlacement, logo=activeLogo();
+async function artworkDataUrl(file){
+  if(!/^image\/(?:png|jpeg|webp|gif)$/i.test(file.type))throw Error('Choose a PNG, JPG, WebP, or GIF image.');
+  if(file.size>450000&&typeof createImageBitmap==='function'){
+    const image=await createImageBitmap(file);
+    try{
+      const scale=Math.min(1,1000/Math.max(image.width,image.height));
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.max(1,Math.round(image.width*scale));
+      canvas.height=Math.max(1,Math.round(image.height*scale));
+      canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+      return canvas.toDataURL('image/webp',.94);
+    }finally{image.close();}
+  }
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result);
+    reader.onerror=()=>reject(Error('This image could not be read.'));
+    reader.readAsDataURL(file);
+  });
+}
+$('artFile').onchange=async()=>{
+  const file=$('artFile').files[0],placement=activePlacement,logo=activeLogo();
   if(!file)return;
-  const reader=new FileReader();
   placementFeedback('Reading artwork…');
   placement.readingArtwork=true;
   $('applyPlacement').disabled=true;
-  function finish(error){
-    if(activePlacement!==placement||!$('placement').open)return;
-    placement.readingArtwork=false;
-    $('applyPlacement').disabled=false;
-    if(error)placementFeedback(error,true);
-    else if(placement.layers.includes(logo))logo.url=reader.result;
+  try{
+    const url=await artworkDataUrl(file);
+    if(activePlacement!==placement||!$('placement').open||!placement.layers.includes(logo))return;
+    if(typeof url!=='string'||!supportedArtwork.test(url)||url.length>3000000)throw Error('Choose a smaller artwork image.');
+    logo.url=url;
     paintEditorArt();
-    if(!error)placementFeedback('Artwork ready. Save to keep the change.');
+    placementFeedback('Artwork ready to publish.');
+  }catch(error){
+    if(activePlacement===placement&&$('placement').open)placementFeedback(error.message,true);
+  }finally{
+    placement.readingArtwork=false;
+    if(activePlacement===placement)$('applyPlacement').disabled=false;
   }
-  reader.onload=()=>finish(typeof reader.result==='string'&&supportedArtwork.test(reader.result)?'':'Choose a PNG, JPG, WebP, or GIF image.');
-  reader.onerror=()=>finish('This image could not be read.');
-  reader.readAsDataURL(file);
 };
 for(const id of ['placementX','placementY','placementSize'])$(id).oninput=updatePlacement;
 $('placementStage').onclick=event=>{
@@ -2853,56 +2941,146 @@ $('placementStage').onclick=event=>{
   $('placementY').value=Math.round(100*(event.clientY-bounds.top)/bounds.height);
   updatePlacement();
 };
-function finishPlacement(change){
-  const updated=new Map(artPlacements);
-  change(updated);
-  try {
-    const data=JSON.stringify([...updated]);
-    localStorage.setItem(placementStorageKey,data);
-    if(localStorage.getItem(placementStorageKey)!==data)throw Error('Saved placement could not be read back.');
-  } catch(error) {
-    placementFeedback(error?.name==='QuotaExceededError'?
-      'This browser is out of room for saved artwork. Try a smaller image or reset an older placement.':
-      'This browser could not save the placement. Check whether site storage is enabled.',true);
-    return false;
-  }
-  artPlacements.clear();
-  for(const [key,value] of updated)artPlacements.set(key,value);
-  return true;
-}
-$('placementSaveForm').onsubmit=event=>{
-  event.preventDefault();
-  if(!activePlacement||activePlacement.readingArtwork)return;
-  const {key,reference}=activePlacement;
-  const layers=activePlacement.layers.filter(validSavedLogo).map(logo=>({...logo}));
-  if(!layers.length){
-    placementFeedback('Choose artwork for at least one logo before saving.',true);
+async function publishPlacement(reset=false){
+  const draft=activePlacement;
+  if(!canEditCatalog||!draft||draft.readingArtwork||draft.saving)return;
+  const {key,reference,product,side}=draft;
+  const layers=draft.layers.filter(validSavedLogo).map(logo=>({...logo}));
+  if(!reset&&!layers.length){
+    placementFeedback('Choose artwork for at least one logo before publishing.',true);
     return;
   }
-  if(finishPlacement(updated=>updated.set(key,{layers,reference}))){
-    placementFeedback(layers.length===2?'Both logos saved for all colors on this side.':'Logo saved for all colors on this side.',false,true);
+  const dialog=$('placement');
+  const close=dialog.querySelector('.placement-actions button');
+  const body=dialog.querySelector('.placement-body');
+  body.inert=true;
+  draft.saving=true;
+  for(const control of [$('applyPlacement'),$('clearPlacement'),close])control.disabled=true;
+  placementFeedback(reset?'Restoring the catalog placement…':'Publishing to the shared catalog…');
+  try{
+    const result=await window.parent.bsscCatalogWrite(reset?'catalogPlacementReset':'catalogPlacementSave',{key,reference,layers});
+    if(result.key!==key||(!reset&&!Array.isArray(result.placement?.layers)))throw Error('The catalog did not confirm the update.');
+    if(result.placement)artPlacements.set(key,result.placement);
+    else artPlacements.delete(key);
     render();
+    if(reset)openPlacement(product,side);
+    placementFeedback(reset?'Default placement restored for everyone.':'Published for everyone who opens the catalog.',false,true);
+  }catch(error){
+    placementFeedback(error.message||'The placement could not be published.',true);
+  }finally{
+    draft.saving=false;
+    body.inert=false;
+    for(const control of [$('applyPlacement'),$('clearPlacement'),close])control.disabled=false;
   }
-};
-$('clearPlacement').onclick=()=>{
-  const {key,product,side}=activePlacement;
-  if(finishPlacement(updated=>updated.delete(key))){
-    openPlacement(product,side);
-    placementFeedback('Placement reset for all colors on this side.');
-    render();
+}
+$('placement').addEventListener('cancel',event=>{if(activePlacement?.saving)event.preventDefault();});
+$('placementSaveForm').onsubmit=event=>{event.preventDefault();publishPlacement()};
+$('clearPlacement').onclick=()=>publishPlacement(true);
+const detailsRequests=new Map();
+let galleryRequest=0;
+function detailsShard(style){
+  return [...style].reduce((sum,char)=>sum+char.charCodeAt(0),0)%8;
+}
+function fetchProductDetails(style){
+  const shard=detailsShard(style);
+  if(!detailsRequests.has(shard)){
+    const request=fetch('details-'+shard+'.json?v=20261213-supplier-gallery')
+      .then(response=>{if(!response.ok)throw Error('Product details unavailable');return response.json();})
+      .catch(error=>{detailsRequests.delete(shard);throw error;});
+    detailsRequests.set(shard,request);
   }
-};
+  return detailsRequests.get(shard).then(data=>data[style]);
+}
 function openSharedPhoto(product,side){
+  const token=++galleryRequest;
+  const dialog=$('sharedPhoto');
   const surface=surfaceFor(product,side);
-  if(!surface.image)return;
+  const selected=selectedColor(product);
+  const option=colorOptions(product)[selected];
+  const gallery=$('galleryAngles');
   const image=$('sharedProduct');
-  image.src=surface.image;
-  image.alt=product.name+(side==='back'?' back':'');
-  styleProductPhoto(image,surface);
-  image.style.transform='translateY('+photoOffset(product)+'%)';
-  $('sharedPhotoTitle').textContent=product.name+' · '+surface.color+(side==='back'?' · Back':'');
-  placeArtwork($('sharedArtwork'),artworksFor(product,side)[0]);
-  $('sharedPhoto').showModal();
+  const status=$('detailStatus');
+  const seed=[];
+  const fromSide=(name)=>({name:name==='back'?'Back':'Front',side:name,surface:surfaceFor(product,name)});
+  if(surface.image)seed.push(fromSide(side));
+  if(canShowBack(product)){
+    const opposite=fromSide(side==='back'?'front':'back');
+    if(opposite.surface.image)seed.push(opposite);
+  }
+  let angle=seed[0];
+  function paint(chosen){
+    angle=chosen;
+    const current=chosen?.surface;
+    image.hidden=!current?.image;
+    $('galleryUnavailable').hidden=Boolean(current?.image);
+    if(current?.image){
+      image.src=current.image;
+      image.alt=product.name+' · '+chosen.name;
+      styleProductPhoto(image,current);
+      image.style.transform='translateY('+(chosen.side?photoOffset(product):0)+'%)';
+    }else{
+      image.removeAttribute('src');
+      styleProductPhoto(image,{});
+    }
+    const logos=chosen?.side?artworksFor(product,chosen.side):[];
+    placeArtwork($('sharedArtwork'),logos[0]);
+    placeArtwork($('sharedArtworkSecond'),logos[1]);
+    $('sharedPhotoTitle').textContent=product.name+' · '+surface.color+(chosen?' · '+chosen.name:'');
+    for(const button of gallery.children)button.setAttribute('aria-pressed',String(button.photo===chosen));
+  }
+  function showAngles(rows){
+    gallery.replaceChildren();
+    const offered=[...seed];
+    const matched=new Set();
+    for(const [name,url] of rows){
+      if(!/^https:\/\/cdnp\.sanmar\.com\/medias\//.test(url))continue;
+      const exact=offered.some(entry=>entry.surface.image===url);
+      if(exact){matched.add(name);continue;}
+      if((name==='Front'||name==='Back')&&!matched.has(name)&&seed.some(entry=>entry.name===name&&entry.surface.imageKind!=='sketch')){
+        matched.add(name);
+        continue;
+      }
+      offered.push({name,surface:{...surface,image:url,imageKind:undefined}});
+    }
+    const labelCounts={};
+    if(offered.length>1){
+      for(const photo of offered){
+        const i=(labelCounts[photo.name]||0)+1;
+        labelCounts[photo.name]=i;
+        const control=el('button',photo.name+(i>1?' '+i:''));
+        control.type='button';
+        control.photo=photo;
+        control.onclick=()=>paint(photo);
+        gallery.append(control);
+      }
+    }
+    paint(offered.includes(angle)?angle:offered[0]);
+  }
+  image.onerror=()=>{
+    if(token!==galleryRequest)return;
+    image.hidden=true;
+    $('galleryUnavailable').hidden=false;
+    placeArtwork($('sharedArtwork'),null);
+    placeArtwork($('sharedArtworkSecond'),null);
+  };
+  $('supplierPage').href=option?.url||product.url;
+  $('supplierDescription').textContent='';
+  $('supplierFeatures').replaceChildren();
+  status.textContent='Loading supplier details…';
+  showAngles([]);
+  dialog.showModal();
+  fetchProductDetails(product.style).then(record=>{
+    if(token!==galleryRequest||!dialog.open)return;
+    if(!record){status.textContent='Use the SanMar link for the supplier description.';return;}
+    $('supplierDescription').textContent=record.d||'';
+    const features=$('supplierFeatures');
+    for(const [label,value] of record.f||[])features.append(el('dt',label),el('dd',value));
+    const angles=selected?record.c?.[selected]:record.a;
+    showAngles(angles||[]);
+    status.textContent=record.d||features.children.length?'':'Use the SanMar link for the supplier description.';
+  }).catch(()=>{
+    if(token===galleryRequest&&dialog.open)status.textContent='Supplier details could not load. You can still open SanMar.';
+  });
 }
 function voteControls(product,list){
   const box=el('div','','share-votes');
@@ -3001,10 +3179,11 @@ const setSide=side=>{
   else img.removeAttribute('src');
   placeArtwork(artwork,surface.image?placements[0]:null);
   placeArtwork(artworkSecond,surface.image?placements[1]:null);
-  preview.disabled=!surface.image;
+  preview.disabled=!surface.image&&!shareView;
+  preview.hidden=!shareView&&!(canEditCatalog&&catalogPublishedReady);
   preview.textContent=shareView?'View larger':placements.length?'Adjust logo placement':p.style==='J407'?'Add pirate artwork':'Place logo';
   preview.setAttribute('aria-label',preview.textContent+' on '+p.name+(backMockups[p.style]?' '+side:''));
-  preview.onclick=()=>shareView?openSharedPhoto(p,side):openPlacement(p,side);
+  preview.onclick=()=>shareView||!canEditCatalog?openSharedPhoto(p,side):openPlacement(p,side);
   colorLabel.textContent=surface.imageKind==='sketch'?'Supplier product sketch':surface.image?'Shown in '+surface.color:'Catalog color: '+surface.color;
   for(const button of sides.children){
     button.setAttribute('aria-pressed',String(button.dataset.side===side));
@@ -3046,7 +3225,7 @@ for(const [family,option,key] of availableChoices){
   };
   swatches.append(chip);
 }
-img.onerror=()=>{img.hidden=true;artwork.hidden=true;artworkSecond.hidden=true;unavailable.hidden=false;preview.disabled=true};
+img.onerror=()=>{img.hidden=true;artwork.hidden=true;artworkSecond.hidden=true;unavailable.hidden=false;preview.disabled=!shareView};
 setSide(mockupSide(p));
 card.append(photo);
 if(backMockups[p.style])card.append(sides);
@@ -3076,10 +3255,24 @@ if(displayedPrice){
   price.setAttribute('aria-label',p.name+' — SanMar listed price '+displayedPrice);
   actions.append(price);
 }
-if(shareView)card.append(actions,preview,voteControls(p,list));else card.append(row,actions,preview);$('grid').append(card)}$('more').hidden=limit>=list.length;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===category))}function renderCategories(){
+if(shareView)card.append(actions,preview,voteControls(p,list));
+else{
+  const details=el('button','Details & photos','preview-button');
+  details.type='button';
+  details.setAttribute('aria-label','Details & photos for '+p.name);
+  details.onclick=()=>openSharedPhoto(p,mockupSide(p));
+  card.append(row,actions,details,preview);
+}$('grid').append(card)}$('more').hidden=limit>=list.length;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===category))}function renderCategories(){
   const base=viewProducts();
   const visible=new Set(['Footwear','Socks',...base.flatMap(catalogCategories)]);
   if(!visible.has(category))category='All';
   $('categories').replaceChildren();
-  for(const c of ['All',...categories.filter(c=>visible.has(c))]){const b=el('button',c);b.onclick=()=>{category=c;limit=defaultLimit();render()};$('categories').append(b)}};renderCategories();$('search').oninput=$('color').onchange=()=>{limit=defaultLimit();render()};$('view').onchange=()=>{limit=defaultLimit();renderCategories();render()};$('more').onclick=()=>{limit+=80;render()};$('print').onclick=async()=>{limit=allProducts.length;render();document.querySelectorAll('img').forEach(i=>i.loading='eager');await Promise.all([...document.images].map(i=>i.decode().catch(()=>{})));window.print()};$('export').onclick=()=>{const rows=[['Style','Product','Categories','Product link'],...allProducts.filter(p=>selected.has(p.style)).map(p=>[p.style,p.name,catalogCategories(p).join(' / '),p.url])];const blob=new Blob(['\ufeff'+rows.map(r=>r.map(v=>'"'+v.replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const a=el('a');a.href=URL.createObjectURL(blob);a.download='BoneShakers_Merchandise_Selections.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};render();
+  for(const c of ['All',...categories.filter(c=>visible.has(c))]){const b=el('button',c);b.onclick=()=>{category=c;limit=defaultLimit();render()};$('categories').append(b)}};renderCategories();$('search').oninput=$('color').onchange=()=>{limit=defaultLimit();render()};$('view').onchange=()=>{limit=defaultLimit();renderCategories();render()};$('more').onclick=()=>{limit+=80;render()};$('print').onclick=async()=>{limit=allProducts.length;render();document.querySelectorAll('img').forEach(i=>i.loading='eager');await Promise.all([...document.images].map(i=>i.decode().catch(()=>{})));window.print()};$('export').onclick=()=>{const rows=[['Style','Product','Categories','Product link'],...allProducts.filter(p=>selected.has(p.style)).map(p=>[p.style,p.name,catalogCategories(p).join(' / '),p.url])];const blob=new Blob(['\ufeff'+rows.map(r=>r.map(v=>'"'+v.replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const a=el('a');a.href=URL.createObjectURL(blob);a.download='BoneShakers_Merchandise_Selections.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+loadPublishedPlacements();
+if(!shareView&&window.frameElement?.id==='merchandiseCatalogFrame'&&typeof window.parent.bsscCatalogWrite==='function'){
+  window.parent.bsscCatalogWrite('catalogPlacementPermission').then(result=>{
+    canEditCatalog=result.canEdit===true;
+    render();
+  }).catch(()=>{});
+}
 </script></html>

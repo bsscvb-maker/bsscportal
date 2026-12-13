@@ -10329,6 +10329,20 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       trackerFrame.contentWindow.postMessage('bssc:portal-follow-up', location.origin);
     });
 
+    window.bsscCatalogWrite=async (action,data={})=>{
+      if(!['catalogPlacementPermission','catalogPlacementSave','catalogPlacementReset'].includes(action))throw Error('Unsupported catalog action.');
+      if(!accessToken)throw Error('Sign in to the management portal to publish catalog placements.');
+      const url=document.querySelector('meta[name="bssc-minutes-service"]').content;
+      const response=await fetch(url,{
+        method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},
+        body:JSON.stringify({...data,action,token:accessToken}),signal:AbortSignal.timeout(45000)
+      });
+      if(!response.ok)throw Error('The catalog publishing service could not be reached.');
+      const result=await response.json();
+      if(!result.ok)throw Error(result.error||'The placement could not be published.');
+      return result;
+    };
+
     function showModule(key) {
       followUpButton.hidden = !Object.hasOwn(modules, key) || key === 'home' || key === 'tracker' || key === 'shipments';
       moduleLoadingKey=key;renderModuleLoading();
@@ -10363,7 +10377,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
             moduleLoadingStates.set(key, {pending:0,loaded:true,error:false});
             if (moduleLoadingKey === key) renderModuleLoading();
           }, {once:true});
-          frame.src = 'merchandise-catalog/index.html?v=20261213-white-shirt-photos';
+          frame.src = 'merchandise-catalog/index.html?v=20261213-catalog-published-gallery';
           renderModuleLoading();
         }
       } else if (key === 'websiteAnalytics') { window.BSSCWebsiteAnalytics.render(taskGrid); }
