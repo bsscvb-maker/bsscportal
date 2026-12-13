@@ -1352,10 +1352,20 @@ function portalBikeRequest_(request, email) {
     const permissions = portalControlState_().accounts[email] || {};
     minutesRequire_(portalBikeAuthorized_(permissions, tab, write), 'Bike Nights access denied.');
   };
-  const sheet = () => SpreadsheetApp.openById('1rXMHIVq52X3kqj_ICz7g8oZoD_eXR_0qHP7bZ9jhU0k').getSheetByName(name);
+  const accessSheet = (a1, change) => {
+    const book = '1rXMHIVq52X3kqj_ICz7g8oZoD_eXR_0qHP7bZ9jhU0k';
+    const base = 'https://sheets.googleapis.com/v4/spreadsheets/' + book + '/values/';
+    const url = base + encodeURIComponent("'" + name + "'!" + a1);
+    const options = {headers: {Authorization: 'Bearer ' + ScriptApp.getOAuthToken()}, muteHttpExceptions: true};
+    if (change) Object.assign(options, {method:'put', contentType:'application/json', payload:JSON.stringify({values:[[value]]})});
+    const response = UrlFetchApp.fetch(url + (change ? '?valueInputOption=RAW' : '?valueRenderOption=FORMATTED_VALUE'), options);
+    const status = response.getResponseCode();
+    minutesRequire_(status >= 200 && status < 300, 'Bike Nights workbook request failed (Google Sheets ' + status + ').');
+    return JSON.parse(response.getContentText());
+  };
   if (!write) {
     authorize();
-    return {values: sheet().getRange(range).getDisplayValues()};
+    return {values: accessSheet(range, false).values || []};
   }
   minutesRequire_(tab === 'raw' && Number.isInteger(row) && row >= 2 && row <= 220 &&
     Number.isInteger(column) && column >= 1 && column <= 8, 'Choose an editable Bike Nights data cell.');
