@@ -481,7 +481,7 @@
   document.head.append(style);
 
   const accountNames = {
-    'bsscvb@boneshakerssocialclub.com': 'Todd Humphrey',
+    'bsscvb@boneshakerssocialclub.com': 'Web Administrator',
     'president@boneshakerssocialclub.com': 'Todd Humphrey',
     'treasurer@boneshakerssocialclub.com': 'Tracy Hatfield',
     'secretary@boneshakerssocialclub.com': 'Amy Melfy',
@@ -674,6 +674,7 @@
     const undo = form.querySelector('[data-undo]');
     const body = form.querySelector('tbody');
     const directory = {
+      [administrator]:'Web Administrator',
       'president@boneshakerssocialclub.com':'Todd Humphrey · President',
       'secretary@boneshakerssocialclub.com':'Amy Melfy · Secretary',
       'treasurer@boneshakerssocialclub.com':'Tracy Hatfield · Treasurer',
@@ -686,7 +687,7 @@
     let readCatalog;
     let writeCatalog;
     const accountEmail = () => (picker.value || address.value).trim().toLowerCase();
-    const savedLevel = () => accounts[accountEmail()]?.[catalog] || 'none';
+    const savedLevel = () => accountEmail() === administrator ? 'write' : accounts[accountEmail()]?.[catalog] || 'none';
     const draftLevel = () => writeCatalog.checked ? 'write' : readCatalog.checked ? 'read' : 'none';
 
     function drawRow(name, active, children = []) {
@@ -744,7 +745,7 @@
       updateButtons();
     }
     picker.onchange = address.oninput = () => {
-      status.textContent = '';
+      status.textContent = accountEmail() === administrator ? 'The Web Administrator has full catalog access.' : '';
       restoreSaved();
     };
     readCatalog.onchange = () => {
