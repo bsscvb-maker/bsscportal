@@ -1578,8 +1578,10 @@
     else lines.forEach(line => paper.append(element(line.heading ? 'h3' : 'p', line.text || ' ')));
     page.append(masthead);
     if (allowDownload) {
+      const pdfStatus = emailReader ? element('span') : null;
+      if (pdfStatus) pdfStatus.setAttribute('role', 'status');
       const bar = actions(button('Download PDF', reader ? async () => {
-        const status = document.getElementById('minutes-reader-status');
+        const status = pdfStatus || document.getElementById('minutes-reader-status');
         try {
           status.textContent = 'Preparing the PDF…';
           await downloadApprovedPdf(record);
@@ -1589,6 +1591,7 @@
         }
       } : run(() => downloadApprovedPdf(record)), true));
       bar.classList.add('minutes-member-actions');
+      if (pdfStatus) bar.append(pdfStatus);
       page.append(bar);
     }
     page.append(paper);
@@ -2558,7 +2561,12 @@
       document.title = record.title + ' | BoneShakers Social Club';
       status.textContent = '';
       const page = publishedMinutesPage(record, true);
-      document.querySelector('main').append(element('p','This private link records visits, estimated active viewing time, scroll progress and PDF requests for club leadership.'), page);
+      const notice = element('p', 'This private link records visits, estimated active viewing time, scroll progress and PDF requests for club leadership.');
+      const main = document.querySelector('main');
+      if (emailReader) {
+        status.hidden = true;
+        main.append(page, notice);
+      } else main.append(notice, page);
       const session = crypto.randomUUID();
       let seconds = 0, depth = 0, last = performance.now(), activity = last;
       const measure = () => {
@@ -2577,7 +2585,10 @@
       function flush(){measure();navigator.sendBeacon?.(endpoint(),new Blob([JSON.stringify(payload())],{type:'text/plain;charset=UTF-8'}));}
       window.addEventListener('pagehide',flush);
       send();
-    }).catch(() => { status.textContent = 'This private link is unavailable. Open the link from your email.'; });
+    }).catch(() => {
+      status.hidden = false;
+      status.textContent = 'This private link is unavailable. Open the link from your email.';
+    });
     return;
   }
   if (guest) open(guestLink?.[1]);
