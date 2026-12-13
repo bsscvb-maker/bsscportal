@@ -1296,18 +1296,28 @@ function portalControlRequest_(request, email) {
     const event = {actor: email, at: new Date().toISOString()};
     if (action === 'portalSetPermission') {
       const account = minutesEmail_(request.email);
-      const {tab, level} = request;
       minutesRequire_(account && account !== PORTAL_WEB_ADMIN, 'Choose a non-admin Google account.');
-      minutesRequire_(typeof tab === 'string' && /^[a-z][a-z0-9-]*(?:\/[a-z0-9-]+)?$/i.test(tab) &&
-        !['constructor', 'prototype'].includes(tab) && !/^admin(?:istration)?(?:\/|$)/i.test(tab), 'Choose a non-admin portal tab.');
-      minutesRequire_(PORTAL_ACCESS_LEVELS.includes(level), 'Choose a valid access level.');
+      const changes = Array.isArray(request.changes) ? request.changes : [request];
+      minutesRequire_(changes.length > 0 && changes.length <= 250, 'Choose between 1 and 250 permissions.');
+      for (const {tab, level} of changes) {
+        minutesRequire_(typeof tab === 'string' && /^[a-z][a-z0-9-]*(?:\/[a-z0-9-]+)?$/i.test(tab) &&
+          !['constructor', 'prototype'].includes(tab) && !/^admin(?:istration)?(?:\/|$)/i.test(tab), 'Choose a non-admin portal tab.');
+        minutesRequire_(PORTAL_ACCESS_LEVELS.includes(level), 'Choose a valid access level.');
+      }
       const permissions = state.accounts[account] || {};
-      const previous = Object.hasOwn(permissions, tab) ? permissions[tab] : 'none';
-      if (previous === level) return {permissions};
-      permissions[tab] = level;
-      state.accounts[account] = permissions;
-      state.audit.push({...event, action: 'Change permission', account, tab, previous, level});
-      portalControlSave_(state);
+      let changed = false;
+      for (const {tab, level} of changes) {
+        const exists = Object.hasOwn(permissions,tab);
+        const previous = exists ? permissions[tab] : 'none';
+        if (exists && previous === level) continue;
+        permissions[tab] = level;
+        state.audit.push({...event, action:'Change permission', account, tab, previous, level});
+        changed = true;
+      }
+      if (changed) {
+        state.accounts[account] = permissions;
+        portalControlSave_(state);
+      }
       return {permissions};
     }
 
