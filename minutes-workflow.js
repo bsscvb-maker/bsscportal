@@ -2418,21 +2418,40 @@
     showClubEmailSendResult(current, problem || current.sendError);
   }
 
-  async function drawClubEmailHistory() {
-    const {history} = await request('clubEmailHistory');
-    const body = screen('Sent Items', 'Select a message to review delivery and readership.');
+
+  async function drawClubEmailHistory(showRemoved = false) {
+    const {history, canRemoveSent} = await request('clubEmailHistory', {includeRemoved: showRemoved});
+    const body = screen(showRemoved ? 'Removed Sent Items' : 'Sent Items',
+      showRemoved ? 'Restore a message to the portal Sent Items list.' : 'Select a message to review delivery and readership.');
     const toolbar = actions(button('New message', run(() => drawClubEmail()), true));
+    if (canRemoveSent) toolbar.append(button(showRemoved ? 'Sent Items' : 'View removed',
+      run(() => drawClubEmailHistory(!showRemoved))));
     toolbar.classList.add('club-mail-toolbar');
     body.append(toolbar);
-    if (!history.length) {
-      const empty = panel('No sent messages');
-      body.append(empty);
+    const visible = history.filter(item => Boolean(item.removed) === showRemoved);
+    if (!visible.length) {
+      body.append(panel(showRemoved ? 'No removed messages' : 'No sent messages'));
       return;
     }
-    const list = engagementTable(['Subject', 'From', 'Sent (ET)'], history.map(item => [
-      button(item.title, run(async () => drawClubEmailStats(await request('clubEmailStats', {id: item.id})))),
-      item.sender, shownTime(item.createdAt)
-    ]));
+    const columns = ['Subject', 'From', 'Sent (ET)'];
+    if (canRemoveSent) columns.push('Actions');
+    const list = engagementTable(columns, visible.map(item => {
+      const cells = [
+        button(item.title, run(async () => drawClubEmailStats(await request('clubEmailStats', {id: item.id})))),
+        item.sender, shownTime(item.createdAt)
+      ];
+      if (canRemoveSent) {
+        const action = showRemoved ? 'Restore' : 'Remove';
+        const control = button(action, run(async () => {
+          if (!showRemoved && !window.confirm('Remove this message from the portal Sent Items list? You can restore it later.')) return;
+          await request(showRemoved ? 'clubEmailRestoreToSent' : 'clubEmailRemoveFromSent', {id:item.id});
+          await drawClubEmailHistory(showRemoved);
+        }));
+        control.setAttribute('aria-label', action + ' ' + item.title);
+        cells.push(control);
+      }
+      return cells;
+    }));
     list.classList.add('club-mail-sent-list');
     body.append(list);
   }
