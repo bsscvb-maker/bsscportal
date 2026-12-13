@@ -760,19 +760,51 @@
     return portalDataFetch.call(this,input,options);
   };
   function allowed(user, key) {
+    if (key === 'home') return true;
     if (key === 'admin' || key === 'websiteAnalytics') return user.isAdmin && user.email === administrator;
     if (key === catalog) return canReadCatalog(user);
     if (key === bikeKey && (isLimited(user) || Object.hasOwn(user.permissions,bikeKey))) return canBike(user);
     return !isLimited(user) || canUse(user,key);
   }
+
+  const originalOverview = loadOperationsOverview;
+  loadOperationsOverview = function(...args) {
+    if (!sessionUser?.isAdmin) return Promise.resolve();
+    return originalOverview(...args);
+  };
+  function showAccountHome(user) {
+    moduleLoadingKey = 'home';
+    renderModuleLoading();
+    const dashboard = document.getElementById('dashboard');
+    dashboard.classList.remove('hidden');
+    document.getElementById('detail').classList.remove('active');
+    setActive('home');
+    if (location.hash) {
+      const url = new URL(location.href);
+      url.hash = '';
+      history.replaceState(history.state,'',url);
+    }
+    window.scrollTo({top:0});
+    document.getElementById('sidebar')?.classList.remove('open');
+    if (user.isAdmin) {
+      void loadAdminSystemStatus();
+      void loadOperationsOverview();
+    }
+  }
   function updateLinks(user) {
     sessionUser = user;
+    const dashboard = document.getElementById('dashboard');
+    for (const node of dashboard.querySelectorAll('#operationsOverviewCards, #commandGoal, .operations-overview-meta, .operations-lower')) {
+      node.style.setProperty('display',user.isAdmin ? '' : 'none',user.isAdmin ? '' : 'important');
+    }
     document.getElementById('portalNoModuleAccess')?.remove();
     const search = document.querySelector('.portal-search');
     if (search) search.style.display = isLimited(user) ? 'none' : '';
     document.querySelectorAll('[data-module], [data-module-card]').forEach(node => {
       const key = node.dataset.module || node.dataset.moduleCard;
-      node.style.setProperty('display', allowed(user,key) ? '' : 'none', allowed(user,key) ? '' : 'important');
+      const visible = allowed(user,key) &&
+        (!node.dataset.moduleCard || user.isAdmin || readable(user.permissions[moduleId(key)]));
+      node.style.setProperty('display',visible ? '' : 'none',visible ? '' : 'important');
     });
   }
   showModule = async function(key) {
@@ -780,9 +812,9 @@
       const user = await identity();
       updateLinks(user);
       if (!allowed(user,key)) {
-        if (isLimited(user) && canReadCatalog(user)) return openModule(catalog);
-        return;
+        return showAccountHome(user);
       }
+      if (key === 'home') return showAccountHome(user);
       restrictTabs(user,key);
       openModule(key);
       restrictTabs(user,key);
@@ -798,27 +830,6 @@
   startPortalSession = async function() {
     const user = await identity();
     updateLinks(user);
-    if (isLimited(user)) {
-      if (canReadCatalog(user)) openModule(catalog);
-      else if (canBike(user)) openModule(bikeKey);
-      else {
-        const first = [...document.querySelectorAll('.sidebar [data-module]')].find(node => allowed(user,node.dataset.module));
-        if (first) await showModule(first.dataset.module);
-        else {
-          document.getElementById('dashboard').classList.add('hidden');
-          document.getElementById('detail').classList.remove('active');
-          const notice = document.createElement('p');
-          notice.textContent = 'No portal modules have been assigned to your account.';
-          const host = document.querySelector('main.main');
-          if (host && !document.getElementById('portalNoModuleAccess')) {
-            notice.id = 'portalNoModuleAccess';
-            notice.setAttribute('role','status');
-            host.append(notice);
-          }
-        }
-      }
-      return;
-    }
     if (user.isAdmin) return startSession();
   };
   window.bsscSharedCatalog = async (caller, action, data) => {
