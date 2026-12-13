@@ -1008,10 +1008,10 @@
       updateButtons();
       status.textContent = 'Saving access…';
       try {
-        for (const [tab,level] of changes) {
-          const result = await request('portalSetPermission',{email,tab,level});
-          accounts[email] = result.permissions;
-        }
+        const result = await request('portalSetPermission',{
+          email, changes: changes.map(([tab,level]) => ({tab,level}))
+        });
+        accounts[email] = result.permissions;
         status.textContent = 'Access saved.';
         try { await refresh(); }
         catch (error) { status.textContent = 'Access saved. Activity could not be refreshed.'; }
