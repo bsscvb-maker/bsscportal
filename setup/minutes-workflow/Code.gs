@@ -35,7 +35,7 @@ function setupMinutesWorkflow() {
 }
 
 function doGet() {
-  return minutesOutput_({service: 'bssc-minutes', version: 15});
+  return minutesOutput_({service: 'bssc-minutes', version: 16});
 }
 
 function doPost(event) {
@@ -799,7 +799,8 @@ function minutesSendFromSecretary_(accessToken, message, sender = MINUTES.distri
   minutesRequire_(minutesEmail_(message.to) === message.to, 'Invalid minutes recipient.');
   const head = [
     'From: BoneShakers Social Club ' + name + ' <' + sender + '>',
-    'To: ' + message.to,
+    ...(message.recipientType === 'cc' ? ['To: undisclosed-recipients:;', 'Cc: ' + message.to] :
+      message.recipientType === 'bcc' ? ['To: undisclosed-recipients:;', 'Bcc: ' + message.to] : ['To: ' + message.to]),
     'Subject: =?UTF-8?B?' + Utilities.base64Encode(message.subject, Utilities.Charset.UTF_8) + '?=',
     'MIME-Version: 1.0', 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
     Utilities.base64Encode(message.htmlBody, Utilities.Charset.UTF_8).match(/.{1,76}/g).join('\r\n')
@@ -901,6 +902,24 @@ function clubEmailRecipients_(request, roster, actor, groups = clubEmailGroups_(
     [person.email, {name: person.name, email: person.email}])).values()].sort((a, b) => a.email.localeCompare(b.email));
 }
 
+function clubEmailDistributionRecipients_(request, roster, actor) {
+  const to = clubEmailRecipients_(request, roster, actor);
+  minutesRequire_(to.length, 'Choose at least one To recipient.');
+  const recipients = new Map(to.map(person => [person.email, {...person, recipientType: 'to'}]));
+  for (const type of ['cc', 'bcc']) {
+    const value = request[type] ?? '';
+    const label = type === 'cc' ? 'Cc' : 'Bcc';
+    minutesRequire_(typeof value === 'string' && value.length <= 5000, 'Invalid ' + label + ' addresses.');
+    const addresses = [...new Set(value.split(/[,;\n]/).map(email => email.trim().toLowerCase()).filter(Boolean))];
+    const people = clubEmailRecipients_({audience: 'individual', people: addresses}, roster, actor, {});
+    minutesRequire_(people.length === addresses.length, 'Enter valid email addresses in ' + label + '.');
+    for (const person of people) {
+      if (!recipients.has(person.email)) recipients.set(person.email, {...person, recipientType: type});
+    }
+  }
+  return [...recipients.values()];
+}
+
 function clubEmailRequest_(request, actor, roster) {
   minutesRequire_(actor.president, 'Only the President or portal administrator can manage club email.');
   const {action} = request;
@@ -931,7 +950,7 @@ function clubEmailRequest_(request, actor, roster) {
   }
 
   if (action === 'clubEmailPreview') {
-    const recipients = clubEmailRecipients_(request, roster, actor);
+    const recipients = clubEmailDistributionRecipients_(request, roster, actor);
     return {recipients, fingerprint: minutesFingerprint_(recipients)};
   }
 
@@ -982,8 +1001,8 @@ function clubEmailRequest_(request, actor, roster) {
       }
       const sender = clubEmailSenders_().find(item => item.address === request.sender && item.connected);
       minutesRequire_(sender, 'Connect the selected mailbox before sending.');
-      const recipients = clubEmailRecipients_(request, roster, actor);
-      minutesRequire_(recipients.length && request.fingerprint === minutesFingerprint_(recipients),
+      const recipients = clubEmailDistributionRecipients_(request, roster, actor);
+      minutesRequire_(request.fingerprint === minutesFingerprint_(recipients),
         'The recipient list changed. Preview it again.');
       const now = new Date();
       const record = {id: request.id, title: minutesText_(request.subject, 180, 'Subject').replace(/[\r\n]+/g, ' '),
@@ -1007,7 +1026,7 @@ function clubEmailRequest_(request, actor, roster) {
 function clubEmailStats_(record) {
   const tracked = new Map(minutesEngagementReport_(record).map(row => [row.email, row]));
   return {id: record.id, title: record.title, sender: record.sender, createdAt: record.createdAt,
-    recipients: record.recipients.map(person => tracked.get(person.email) || {...person, deliveryState: 'queued'})};
+    recipients: record.recipients.map(person => ({...person, deliveryState: 'queued', ...tracked.get(person.email)}))};
 }
 
 function clubEmailSendBatch_(file, record) {
@@ -1032,7 +1051,7 @@ function clubEmailSendBatch_(file, record) {
     let confirmed;
     try {
       const senderName = /^[a-z0-9 ()-]+$/i.test(record.senderName) ? record.senderName : '';
-      confirmed = minutesSendFromSecretary_(accessToken, message, record.sender, senderName);
+      confirmed = minutesSendFromSecretary_(accessToken, {...message, recipientType: person.recipientType}, record.sender, senderName);
     } catch (error) {
       entries[person.email] = 'uncertain';
       file.setContent(JSON.stringify(record));

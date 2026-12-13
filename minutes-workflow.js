@@ -1945,12 +1945,23 @@
       if (!recipientField.contains(event.relatedTarget)) closeRecipients();
     };
     paintSelected();
+    const cc = input('text', 5000);
+    const bcc = input('text', 5000);
+    for (const control of [cc, bcc]) {
+      control.inputMode = 'email';
+      control.placeholder = 'Email addresses, separated by commas';
+    }
+    cc.value = draft.cc || '';
+    bcc.value = draft.bcc || '';
     const subject = input('text', 180);
     const note = textarea(9, 25000);
+    senders.required = subject.required = note.required = true;
+    search.setAttribute('aria-required', 'true');
     subject.value = draft.subject || '';
     note.value = draft.body || '';
     const values = () => ({id: draft.id || crypto.randomUUID(), sender: senders.value, audience,
-      people: [...selected], subject: subject.value.trim(), body: note.value.trim()});
+      people: [...selected], cc: cc.value.trim(), bcc: bcc.value.trim(),
+      subject: subject.value.trim(), body: note.value.trim()});
     const mailboxActions = actions();
     const additional = input('email', 120);
     additional.placeholder = 'role@boneshakerssocialclub.com';
@@ -1979,9 +1990,10 @@
     }
     const addresses = element('div', '', 'club-mail-addresses');
     const toRow = element('div', '', 'club-mail-address-row');
-    toRow.append(element('span', 'To'), recipientField);
-    addresses.append(addressRow('From', senders), toRow, addressRow('Subject', subject));
-    const messageField = field('Message', note);
+    toRow.append(element('span', 'To *'), recipientField);
+    addresses.append(addressRow('From *', senders), toRow, addressRow('Cc', cc), addressRow('Bcc', bcc),
+      addressRow('Subject *', subject));
+    const messageField = field('Message *', note);
     messageField.classList.add('club-mail-message');
     const settings = element('details', '', 'club-mail-settings');
     settings.append(element('summary', 'Sender settings'), mailboxActions, newMailbox);
@@ -1996,6 +2008,13 @@
       if (incomplete) {
         incomplete[1].focus();
         throw Error(incomplete[2]);
+      }
+      for (const [label, control] of [['Cc', cc], ['Bcc', bcc]]) {
+        const addresses = control.value.split(/[,;\n]/).map(email => email.trim()).filter(Boolean);
+        if (addresses.some(email => !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email))) {
+          control.focus();
+          throw Error('Enter valid email addresses in ' + label + '.');
+        }
       }
       const result = await request('clubEmailPreview', data);
       drawClubEmailPreview(data, result, setup.senders.find(item => item.address === data.sender));
@@ -2040,7 +2059,9 @@
     copy.append(element('p', data.body, 'club-email-copy'));
     const count = preview.recipients.length;
     const recipients = panel(count + (count === 1 ? ' recipient' : ' recipients'));
-    recipients.append(count ? engagementTable(['Name', 'Email'], preview.recipients.map(row => [row.name, row.email])) :
+    const types = {to: 'To', cc: 'Cc', bcc: 'Bcc'};
+    recipients.append(count ? engagementTable(['Field', 'Name', 'Email'], preview.recipients.map(row =>
+      [types[row.recipientType] || 'To', row.name, row.email])) :
       element('p', 'This selection has no email addresses.'));
     const controls = actions(button('Back to compose', run(() => drawClubEmail(data))));
     if (count && mailbox.connected) {
@@ -2050,6 +2071,9 @@
       }), true));
     }
     if (!mailbox.connected) controls.append(element('p', 'Connect this mailbox before sending.'));
+    if (preview.recipients.some(row => row.recipientType && row.recipientType !== 'to')) {
+      recipients.append(element('p', 'Each recipient gets a separate copy with their own tracking link.'));
+    }
     body.append(copy, recipients, controls);
     body.firstElementChild.tabIndex = -1;
     body.firstElementChild.focus();
@@ -2106,9 +2130,9 @@
     const details = panel('Recipient activity');
     const states = {sent: 'Accepted by Gmail', queued: 'Queued', rejected: 'Rejected by Gmail',
       sending: 'Confirmation pending', uncertain: 'Send unconfirmed'};
-    details.append(engagementTable(['Name', 'Email', 'Send status', 'Sent (ET)', 'First opened (ET)', 'Time to open',
+    details.append(engagementTable(['Name', 'Email', 'Field', 'Send status', 'Sent (ET)', 'First opened (ET)', 'Time to open',
       'Last viewed (ET)', 'Visits', 'Return visits', 'Active time', 'Scroll depth', 'PDF downloads'],
-    record.recipients.map(row => [row.name, row.email, states[row.deliveryState] || row.deliveryState,
+    record.recipients.map(row => [row.name, row.email, {cc: 'Cc', bcc: 'Bcc'}[row.recipientType] || 'To', states[row.deliveryState] || row.deliveryState,
       shownTime(row.sentAt), shownTime(row.firstOpenedAt), durationLabel(openingDelay(row)), shownTime(row.lastViewedAt),
       row.visits || 0, Math.max(0, (row.visits || 0) - 1), durationLabel(row.viewingSeconds == null ? null : 1000 * row.viewingSeconds),
       row.scrollDepth == null ? '—' : row.scrollDepth + '%', row.pdfDownloads || 0])));
