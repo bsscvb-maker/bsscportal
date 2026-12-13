@@ -102,9 +102,15 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
 #feedbackText{width:100%;margin:0 0 10px;padding:9px;background:#fff;color:#101010;font:inherit;border-radius:5px}
 @media(max-width:560px){.catalog-share main{padding-inline:12px}.catalog-share .tools input{min-width:0}.catalog-share nav{justify-content:flex-start}}
 
-#sharedPhoto{width:min(950px,calc(100% - 22px));overflow:auto}
+#sharedPhoto{width:min(1100px,calc(100% - 22px));padding:0;overflow:hidden}
+#sharedPhoto[open]{display:flex;flex-direction:column}
+.product-details-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-bottom:1px solid #383838}
+#sharedPhotoTitle{margin:0;font-size:clamp(.95rem,2vw,1.2rem);overflow-wrap:anywhere}
+.product-details-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px 18px 20px}
+#productMeasurements:empty{display:none}
+#productMeasurements{margin-top:18px;padding-top:4px;border-top:1px solid #383838}
 .product-details-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(210px,1fr);gap:18px}
-.product-details-layout section{align-self:start;padding:8px 10px}
+.product-details-layout section{align-self:start;min-width:0;padding:4px 0}
 .product-details-layout section h3{font-size:1rem;margin:0 0 8px}
 .product-details-layout .shared-photo-stage{max-width:min(100%,455px)}
 .gallery-angles{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:10px}
@@ -112,14 +118,17 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
 .gallery-angles button[aria-pressed="true"]{background:#421b23;border-color:#ec7990}
 #productDescription:empty,#productQuickFacts:empty,#productSpecifications:empty,#detailStatus:empty{display:none}
 .product-spec-list{padding-left:1.2em;line-height:1.5}
-.product-spec-table{overflow-x:auto}
-.product-spec-table table{border-collapse:collapse;width:100%;font-size:.88rem}
-.product-spec-table th,.product-spec-table td{border-bottom:1px solid #444;padding:.45em .55em;text-align:left}
-.product-spec-table td{white-space:nowrap}
+.product-spec-table{overflow-x:auto;margin-bottom:16px;border:1px solid #424242;border-radius:8px}
+.product-spec-table table{border-collapse:collapse;width:100%;min-width:max-content;font-size:.9rem}
+.product-spec-table th,.product-spec-table td{border-bottom:1px solid #383838;padding:9px 12px;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.product-spec-table thead th{background:#232323}
+.product-spec-table tbody tr:nth-child(even){background:#1a1a1a}
+.product-spec-table tr > :first-child{text-align:left}
+.product-spec-table tbody tr:last-child > *{border-bottom:0}
 #productQuickFacts dt{font-weight:700}
 #productQuickFacts dd{margin:0 0 8px;color:#ddd}
 #detailStatus{color:#ccc;font-size:.86rem}
-@media(max-width:650px){.product-details-layout{grid-template-columns:1fr;gap:8px}}
+@media(max-width:650px){.product-details-layout{grid-template-columns:1fr;gap:14px}.product-details-body,.product-details-header{padding-inline:12px}}
 </style><header><small style="color:#b7cbbf">BONESHAKERS SOCIAL CLUB</small><h1>Merchandise possibilities</h1><p id="catalogTotal"></p></header><main><div class="tools"><input id="search" type="search" placeholder="Search products or style numbers" aria-label="Search products"><select id="view" aria-label="Choose selection"><option value="shortlist">Review list</option><option value="show-all">Browse all eligible styles</option><option value="selected">Selected items</option><option value="ruled-out">Ruled-out items</option></select><select id="color" aria-label="Filter by available color"><option value="">All colors</option><option>Black</option><option>White</option><option>Heather Gray</option><option>Red</option><option>Pink</option></select><a class="catalog-download" href="BSSC-Merchandise-Catalog.pdf?v=20261213-catalog-download" download="BSSC-Merchandise-Catalog.pdf">Download catalog PDF</a><button id="print">Print / Save PDF</button><button id="export">Export selected CSV</button><a class="catalog-download catalog-share-link" href="?view=share" target="_blank" rel="noopener">Open shareable catalog</a><button id="showFeedback" type="button" hidden>Share choices</button></div><nav id="categories" aria-label="Product categories"></nav><p id="catalogPublishStatus" role="status" hidden></p><div id="status" aria-live="polite"></div><div id="grid" class="grid"></div><button id="more" class="more">Show more products</button></main>
 <svg class="filter-definitions" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <filter id="photo-backdrop" color-interpolation-filters="sRGB">
@@ -165,8 +174,11 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
   </form>
 </dialog>
 <dialog id="sharedPhoto" aria-labelledby="sharedPhotoTitle">
-  <form method="dialog" class="placement-actions"><button autofocus>Close</button></form>
-  <h2 id="sharedPhotoTitle"></h2>
+  <div class="product-details-header">
+    <h2 id="sharedPhotoTitle"></h2>
+    <form method="dialog" class="placement-actions"><button autofocus>Close</button></form>
+  </div>
+  <div class="product-details-body">
   <div class="product-details-layout">
     <div>
       <div class="imgwrap shared-photo-stage">
@@ -185,6 +197,8 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
       <div id="productSpecifications"></div>
       <p id="detailStatus" role="status"></p>
     </section>
+  </div>
+  <section id="productMeasurements" aria-label="Measurements and size charts"></section>
   </div>
 </dialog>
 <dialog id="feedbackDialog" aria-labelledby="feedbackTitle">
@@ -2876,6 +2890,7 @@ function expandPlacementFrame(expand){
   frame.classList.toggle('catalog-placement-expanded',expand);
 }
 $('placement').addEventListener('close',()=>expandPlacementFrame(false));
+$('sharedPhoto').addEventListener('close',()=>expandPlacementFrame(false));
 function placementFeedback(text,error=false,saved=false){
   const status=$('placementStatus');
   const save=$('applyPlacement');
@@ -3106,10 +3121,10 @@ function renderProductSpecifications(record){
       const label=el('th',name);
       label.scope='row';
       row.append(label);
-      for(const value of values)row.append(el('td',value));
+        for(const value of values)row.append(el('td',value.replaceAll(' ','\u00a0').replaceAll('-','‑')));
     }
     wrapper.append(table);
-    details.append(heading,wrapper);
+    $('productMeasurements').append(heading,wrapper);
   }
 }
 function openSharedPhoto(product,side){
@@ -3187,9 +3202,13 @@ function openSharedPhoto(product,side){
   const features=$('productQuickFacts');
   features.replaceChildren(el('dt','Item number'),el('dd',product.style));
   $('productSpecifications').replaceChildren();
+  $('productMeasurements').replaceChildren();
   status.textContent='Loading product details…';
   showAngles([]);
-  dialog.showModal();
+  expandPlacementFrame(true);
+  try{dialog.showModal();}
+  catch(error){expandPlacementFrame(false);throw error;}
+  dialog.querySelector('.product-details-body').scrollTop=0;
   fetchProductDetails(product.style).then(record=>{
     if(token!==galleryRequest||!dialog.open)return;
     if(!record){status.textContent='Specifications are unavailable for this style.';return;}
@@ -3198,7 +3217,7 @@ function openSharedPhoto(product,side){
     renderProductSpecifications(record);
     const angles=selected?record.c?.[selected]:record.a;
     showAngles(angles||[]);
-    status.textContent=record.d||record.f?.length||$('productSpecifications').children.length?'':'Specifications are unavailable for this style.';
+    status.textContent=record.d||record.f?.length||$('productSpecifications').children.length||$('productMeasurements').children.length?'':'Specifications are unavailable for this style.';
   }).catch(()=>{
     if(token===galleryRequest&&dialog.open)status.textContent='Product details could not load. Please try again.';
   });
