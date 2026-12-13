@@ -44,13 +44,25 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
 .card-actions .review-decision{margin-top:0}
 .listed-price{display:inline-flex;align-items:center;min-height:36px;padding:6px 10px;border:1px solid #3a3a3a;border-radius:10px;background:#0a0a0a;color:#fff;font-size:.875rem;font-weight:700;text-decoration:none}.listed-price:hover{border-color:#c1352e}
 .preview-button{width:100%;min-height:36px;padding:6px 10px}
-#placement{width:min(540px,calc(100% - 26px));max-height:calc(100% - 26px);background:var(--market-panel);color:white;border:1px solid var(--market-line);border-radius:18px;padding:0;overflow:hidden}
-#placement[open]{display:flex;flex-direction:column;max-height:calc(100dvh - 24px)}
-#placement .placement-actions{flex:none;padding:8px 12px;border-bottom:1px solid var(--market-line)}
-.placement-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 14px 8px}
+#placement{position:fixed;inset:0;margin:0;width:100%;max-width:none;height:100dvh;max-height:none;background:var(--market-panel);color:white;border:0;border-radius:0;padding:0;overflow:hidden}
+#placement[open]{display:flex;flex-direction:column}
+#placement .placement-actions{flex:none;padding:8px 16px;border-bottom:1px solid var(--market-line)}
+.placement-body{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:0 16px 16px;width:min(100%,1100px);margin-inline:auto;display:grid;align-content:start;align-items:start;gap:12px;grid-template-columns:minmax(0,1fr) minmax(220px,300px);grid-template-rows:auto auto auto 1fr}
+#placementTitle{grid-column:1/-1;margin:12px 0 0;min-height:0}
+#placementStage.placement-stage{grid-column:1;grid-row:2/span 3;max-width:min(680px,100%,max(175px,calc(100dvh - 190px)));margin:0 auto}
+.placement-body>label{grid-column:2;grid-row:2}
+#placementHint{grid-column:2;grid-row:3;margin:0}
+#placement .placement-controls{grid-column:2;grid-row:4;flex-direction:column;margin:0}
+@media(max-width:620px){
+  .placement-body{display:block}
+  #placementTitle{margin:12px 0}
+  #placementStage.placement-stage{margin:8px auto;max-width:min(100%,max(180px,calc(100dvh - 220px)))}
+  #placement .placement-controls{display:flex;flex-direction:row}
+}
 .placement-footer{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 12px;border-top:1px solid var(--market-line);background:var(--market-panel)}
 .placement-footer #applyPlacement{background:#a6192e;border-color:#cd4e65;font-weight:700}
-#placementStatus{flex-basis:100%;margin:0;font-size:.82rem;color:#ffb0bc}
+#placementStatus{flex:1 1 190px;margin:0;font-size:.82rem;color:#bfe8ce}
+#placementStatus[data-error]{color:#ffb0bc}
 #placementStatus:empty{display:none}
 #placement::backdrop{background:#000b}
 .placement-stage{cursor:crosshair;max-width:min(425px,max(150px,calc(100dvh - 228px)));margin:10px auto}
@@ -110,7 +122,7 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
     </div>
   </div>
   <div class="placement-footer">
-    <button id="applyPlacement" type="button">Save placement</button>
+    <button id="applyPlacement" type="button">Save for all colors</button>
     <button id="clearPlacement" type="button">Reset placement</button>
     <p id="placementStatus" role="status"></p>
   </div>
@@ -2342,7 +2354,7 @@ const artPlacements=new Map(shareView?[]:readChoices(placementStorageKey).filter
   const saved=entry[1];
   return saved&&typeof saved.url==='string'&&(saved.url===bsscArtwork||supportedArtwork.test(saved.url))&&
     [saved.x,saved.y,saved.size].every(Number.isFinite);
-}));
+}).map(([key, saved])=>[key.split(':').slice(0,2).join(':'), saved]));
 // Percent coordinates are measured against each product-only photo in a square frame.
 const frontPlacements={
   "LPC54V":[40,35,10],
@@ -2667,15 +2679,45 @@ function surfaceFor(product,side){
   return {image:product.image,imageKind:product.imageKind,position:frontPlacements[product.style],color:product.color,family:baseFamily(product)};
 }
 function artworkKey(product,side){
-  return [product.style,side,selectedColor(product)||'base'].join(':');
+  return product.style+':'+side;
 }
 function artworkFor(product,side){
   const saved=artPlacements.get(artworkKey(product,side));
-  if(saved)return saved;
   const position=surfaceFor(product,side).position;
+  if(saved){
+    if(!position||!Array.isArray(saved.reference)||saved.reference.length!==3||!saved.reference.every(Number.isFinite))return saved;
+    const [x,y,size]=position;
+    const [refX,refY,refSize]=saved.reference;
+    const bounded=(value,min,max)=>Math.round(Math.max(min,Math.min(max,value))*10)/10;
+    return {
+      url:saved.url,
+      x:bounded(x+saved.x-refX,0,100),
+      y:bounded(y+saved.y-refY,0,100),
+      size:bounded(refSize>0?size*saved.size/refSize:saved.size,5,45)
+    };
+  }
   if(!position)return null;
   const [x,y,size]=position;
   return {x,y,size,url:bsscArtwork};
+}
+function expandPlacementFrame(expand){
+  const frame=window.frameElement;
+  if(!frame||frame.id!=='merchandiseCatalogFrame')return;
+  frame.classList.toggle('catalog-placement-expanded',expand);
+  if(expand&&typeof frame.showPopover==='function'&&!frame.matches(':popover-open')){
+    frame.setAttribute('popover','manual');
+    try {frame.showPopover();} catch(error){frame.removeAttribute('popover');}
+  }
+  if(!expand&&frame.hasAttribute('popover')){
+    if(frame.matches(':popover-open'))frame.hidePopover();
+    frame.removeAttribute('popover');
+  }
+}
+$('placement').addEventListener('close',()=>expandPlacementFrame(false));
+function placementFeedback(text,error=false){
+  const status=$('placementStatus');
+  status.toggleAttribute('data-error',error);
+  status.textContent=text;
 }
 let activePlacement;
 function placeArtwork(image,placement){
@@ -2691,13 +2733,14 @@ function updatePlacement(){
   activePlacement.y=Number($('placementY').value);
   activePlacement.size=Number($('placementSize').value);
   placeArtwork($('placementArt'),activePlacement);
-  $('applyPlacement').disabled=!activePlacement.url;
+  $('applyPlacement').disabled=!activePlacement.url||activePlacement.readingArtwork;
 }
 function openPlacement(product,side){
   const surface=surfaceFor(product,side);
   if(!surface.image)return;
   const pirate=product.style==='J407';
-  activePlacement={key:artworkKey(product,side),x:pirate?39:50,y:pirate?42:48,size:pirate?10:16,url:pirate?undefined:bsscArtwork,...artworkFor(product,side)};
+  activePlacement={key:artworkKey(product,side),product,side,reference:surface.position,x:pirate?39:50,y:pirate?42:48,size:pirate?10:16,url:pirate?undefined:bsscArtwork,...artworkFor(product,side)};
+  activePlacement.reference=surface.position;
   $('placementTitle').textContent=product.name+(backMockups[product.style]?' · '+(side==='back'?'Back':'Front'):'');
   $('placementProduct').classList.toggle('sketch',surface.imageKind==='sketch');
   $('placementProduct').classList.toggle('light',['White','Heather Gray','Pink'].includes(surface.family));
@@ -2707,29 +2750,35 @@ function openPlacement(product,side){
   $('placementProduct').style.transform='translateY('+photoOffset(product)+'%)';
   $('placementProduct').alt=product.name+' '+side;
   $('artFile').value='';
-  $('placementStatus').textContent='';
+  placementFeedback('');
   $('placementX').value=activePlacement.x;
   $('placementY').value=activePlacement.y;
   $('placementSize').value=activePlacement.size;
   updatePlacement();
-  $('placement').showModal();
+  if(!$('placement').open){
+    expandPlacementFrame(true);
+    $('placement').showModal();
+  }
   $('placement').querySelector('.placement-body').scrollTop=0;
 }
 $('artFile').onchange=()=>{
   const file=$('artFile').files[0], placement=activePlacement;
   if(!file)return;
   const reader=new FileReader();
-  $('placementStatus').textContent='';
+  placementFeedback('');
+  placement.readingArtwork=true;
   $('applyPlacement').disabled=true;
   reader.onload=()=>{
     if(activePlacement!==placement||!$('placement').open)return;
+    placement.readingArtwork=false;
     if(typeof reader.result==='string'&&supportedArtwork.test(reader.result))placement.url=reader.result;
-    else $('placementStatus').textContent='Choose a PNG, JPG, WebP, or GIF image.';
+    else placementFeedback('Choose a PNG, JPG, WebP, or GIF image.',true);
     updatePlacement();
   };
   reader.onerror=()=>{
     if(activePlacement!==placement||!$('placement').open)return;
-    $('placementStatus').textContent='This image could not be read.';
+    placement.readingArtwork=false;
+    placementFeedback('This image could not be read.',true);
     updatePlacement();
   };
   reader.readAsDataURL(file);
@@ -2747,23 +2796,29 @@ function finishPlacement(change){
   try {
     localStorage.setItem(placementStorageKey,JSON.stringify([...updated]));
   } catch(error) {
-    $('placementStatus').textContent=error?.name==='QuotaExceededError'?
+    placementFeedback(error?.name==='QuotaExceededError'?
       'This browser is out of room for saved artwork. Try a smaller image or reset an older placement.':
-      'This browser could not save the placement. Check whether site storage is enabled.';
-    return;
+      'This browser could not save the placement. Check whether site storage is enabled.',true);
+    return false;
   }
   artPlacements.clear();
   for(const [key,value] of updated)artPlacements.set(key,value);
-  $('placement').close();
   render();
+  return true;
 }
 $('applyPlacement').onclick=()=>{
-  if(!activePlacement.url)return;
-  const {key,x,y,size,url}=activePlacement;
-  finishPlacement(updated=>updated.set(key,{x,y,size,url}));
+  if(!activePlacement.url||activePlacement.readingArtwork)return;
+  const {key,x,y,size,url,reference}=activePlacement;
+  if(finishPlacement(updated=>updated.set(key,{x,y,size,url,reference}))){
+    placementFeedback('Saved for all colors on this side.');
+  }
 };
 $('clearPlacement').onclick=()=>{
-  finishPlacement(updated=>updated.delete(activePlacement.key));
+  const {key,product,side}=activePlacement;
+  if(finishPlacement(updated=>updated.delete(key))){
+    openPlacement(product,side);
+    placementFeedback('Placement reset for all colors on this side.');
+  }
 };
 function openSharedPhoto(product,side){
   const surface=surfaceFor(product,side);

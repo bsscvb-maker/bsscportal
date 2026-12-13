@@ -2171,6 +2171,9 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
 }
 </style>
 <meta name="bssc-minutes-service" content="https://script.google.com/macros/s/AKfycbzAkoUyAVCPnJFgezze-XyYfSdm1OZpJXOCSuryp1-_h1wZVXA9w_dWZJvPJG6h6go1Aw/exec">
+<style>
+#merchandiseCatalogFrame.catalog-placement-expanded{position:fixed!important;inset:0!important;margin:0!important;width:100vw!important;height:100dvh!important;min-height:0!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important;z-index:2147483000}
+</style>
 </head>
 <body>
   <section class="auth-gate" id="authGate">
@@ -10360,7 +10363,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
             moduleLoadingStates.set(key, {pending:0,loaded:true,error:false});
             if (moduleLoadingKey === key) renderModuleLoading();
           }, {once:true});
-          frame.src = 'merchandise-catalog/index.html?v=20261213-catalog-saved-placement';
+          frame.src = 'merchandise-catalog/index.html?v=20261213-catalog-full-window';
           renderModuleLoading();
         }
       } else if (key === 'websiteAnalytics') { window.BSSCWebsiteAnalytics.render(taskGrid); }
