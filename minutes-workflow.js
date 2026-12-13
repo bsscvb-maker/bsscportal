@@ -1789,7 +1789,7 @@
     }
     senders.value = connectedSenders.some(item => item.address === draft.sender) ?
       draft.sender : connectedSenders[0]?.address || '';
-    const groups = new Map(Object.entries({self: 'Send to myself', roster: 'Entire roster',
+    const groups = new Map(Object.entries({roster: 'Entire roster',
       board: 'Board of Directors', prospects: 'Prospects', members: 'All active members'}));
     for (const group of setup.groups) groups.set(group.id, group.name);
     let audience = draft.audience || '';
@@ -1914,13 +1914,9 @@
         paintSelected();
         search.focus();
         closeRecipients();
-      });
+      }, true);
       groupButton.onpointerenter = groupButton.onfocus = () => showAudience(key, name);
-      const viewGroup = button('ⓘ', () => showAudience(key, name));
-      viewGroup.setAttribute('aria-label', 'View recipients in ' + name);
-      const group = element('span', '', 'club-mail-audience-choice');
-      group.append(groupButton, viewGroup);
-      audienceButtons.append(group);
+      audienceButtons.append(groupButton);
     }
     search.onfocus = search.onclick = search.oninput = showRecipients;
     search.onkeydown = event => {

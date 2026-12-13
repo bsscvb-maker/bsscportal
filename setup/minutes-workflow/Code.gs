@@ -35,7 +35,7 @@ function setupMinutesWorkflow() {
 }
 
 function doGet() {
-  return minutesOutput_({service: 'bssc-minutes', version: 14});
+  return minutesOutput_({service: 'bssc-minutes', version: 15});
 }
 
 function doPost(event) {
@@ -878,7 +878,9 @@ function clubEmailRecipients_(request, roster, actor, groups = clubEmailGroups_(
   const audiences = {
     roster: directory,
     members: roster.members,
-    board: minutesBoardDirectory_(roster),
+    board: minutesBoardDirectory_(roster).map((officer, index) => ({
+      ...officer, email: officer.email || roster.board[index].email
+    })),
     prospects: directory.filter(person => person.status === 'prospect'),
     self: [{name: 'My signed-in account', email: actor.email}]
   };
@@ -905,7 +907,7 @@ function clubEmailRequest_(request, actor, roster) {
   if (action === 'clubEmailSetup') {
     const {client, configured} = minutesSenderStatus_();
     const groups = clubEmailGroups_();
-    const previews = Object.keys({self: true, roster: true, members: true, board: true, prospects: true, ...groups});
+    const previews = Object.keys({roster: true, members: true, board: true, prospects: true, ...groups});
     return {client, configured, manualRecipients: true, senders: clubEmailSenders_(), directory: roster.directory,
       groups: Object.entries(groups).map(([id, group]) => ({id, name: group.name})),
       audienceRecipients: Object.fromEntries(previews.map(audience =>
