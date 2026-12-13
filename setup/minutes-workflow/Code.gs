@@ -1016,9 +1016,12 @@ function clubEmailRequest_(request, actor, roster) {
       const file = files.next();
       if (!/^email-[a-f0-9-]{36}\.json$/.test(file.getName())) continue;
       const record = JSON.parse(file.getBlob().getDataAsString());
-      history.push({id: record.id, title: record.title, sender: record.sender, createdAt: record.createdAt});
+      if (!record.removedFromSentAt || request.includeRemoved === true) {
+        history.push({id: record.id, title: record.title, sender: record.sender, createdAt: record.createdAt,
+          removed: Boolean(record.removedFromSentAt)});
+      }
     }
-    return {history: history.sort((a, b) => b.createdAt.localeCompare(a.createdAt))};
+    return {canRemoveSent: true, history: history.sort((a, b) => b.createdAt.localeCompare(a.createdAt))};
   }
 
   if (action === 'clubEmailStats') {
@@ -1035,6 +1038,20 @@ function clubEmailRequest_(request, actor, roster) {
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
+    if (action === 'clubEmailRemoveFromSent' || action === 'clubEmailRestoreToSent') {
+      const {file, record} = minutesRecord_(minutesStorage_(), request.id, 'email-');
+      const removing = action === 'clubEmailRemoveFromSent';
+      if (removing && !record.removedFromSentAt) {
+        record.removedFromSentAt = new Date().toISOString();
+        record.removedFromSentBy = actor.email;
+        file.setContent(JSON.stringify(record));
+      } else if (!removing && record.removedFromSentAt) {
+        delete record.removedFromSentAt;
+        delete record.removedFromSentBy;
+        file.setContent(JSON.stringify(record));
+      }
+      return {removed: removing};
+    }
     if (action === 'clubEmailSaveGroup') {
       const name = minutesText_(request.name, 60, 'Group name');
       const people = clubEmailRecipients_({...request, audience: 'individual'}, roster, actor, {}, false).map(person => person.email);
