@@ -179,6 +179,7 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
     <section aria-labelledby="productDetailsTitle">
       <h3 id="productDetailsTitle">Product details</h3>
       <p id="productDescription"></p>
+      <h4>Quick details</h4>
       <dl id="productQuickFacts"></dl>
       <div id="productSpecifications"></div>
       <p id="detailStatus" role="status"></p>
@@ -232,7 +233,7 @@ const products=[
   {"style": "BG700", "name": "Port Authority\u00ae Hanging Toiletry Kit", "image": "product-photos/250179a571730f25a9935ea7.webp", "categories": ["Bags"], "color": "Black", "palette": ["Black"], "variants": [{"style": "BG700", "name": "Port Authority\u00ae Hanging Toiletry Kit"}]},
   {"style": "LPST890", "name": "Sport-Tek\u00ae Women's 7/8 Legging", "image": "product-photos/ab5aa17b89b2ae346de78ebd.webp", "categories": ["Bottoms"], "color": "Black", "palette": ["Black"], "variants": [{"style": "LPST890", "name": "Sport-Tek\u00ae Women's 7/8 Legging"}]},
   {"style": "LST486", "name": "Sport-Tek\u00ae Women's Repeat Skort", "image": "product-photos/732ea206d4434f57943a752e.webp", "categories": ["Bottoms"], "color": "Black", "palette": ["Black", "White"], "variants": [{"style": "LST486", "name": "Sport-Tek\u00ae Women's Repeat Skort"}]},
-  {"style": "R103", "name": "Port Authority\u00ae Checkered Terry Shawl Collar Robe", "image": "product-photos/r103-front.webp", "categories": ["Accessories"], "color": "White", "palette": ["White"], "variants": [{"style": "R103", "name": "Port Authority\u00ae Checkered Terry Shawl Collar Robe"}]},
+  {"style": "R103", "name": "Port Authority\u00ae Checkered Terry Shawl Collar Robe", "image": "product-photos/r103-white-front.webp", "categories": ["Accessories"], "color": "White", "palette": ["White"], "variants": [{"style": "R103", "name": "Port Authority\u00ae Checkered Terry Shawl Collar Robe"}]},
   {"style": "PT42", "name": "Port Authority\u00ae Beach Towel", "image": "product-photos/067ebb84854bb4fa05e0a79d.webp", "categories": ["Accessories"], "color": "Black", "palette": ["Black", "Red", "White"], "variants": [{"style": "PT42", "name": "Port Authority\u00ae Beach Towel"}]},
   {"style": "C910", "name": "Port Authority\u00ae R-Tek\u00ae Stretch Fleece Headband", "image": "product-photos/91cbe47f951b1f7f1bd31421.webp", "categories": ["Accessories"], "color": "Black", "palette": ["Black", "Red"], "variants": [{"style": "C910", "name": "Port Authority\u00ae R-Tek\u00ae Stretch Fleece Headband"}]},
   {"style": "CTGF0622", "name": "Carhartt\u00ae Thermal-Lined Fleece Touch-Sensitive Glove", "image": "product-photos/71b1da43e84373d439e19c07.webp", "categories": ["Accessories"], "color": "Black", "palette": ["Black"], "variants": [{"style": "CTGF0622", "name": "Carhartt\u00ae Thermal-Lined Fleece Touch-Sensitive Glove"}]},
@@ -2610,6 +2611,7 @@ const frontPlacements={
   "G100":[50,44,18]
 };
 const backMockups={
+  "R103": {"image":"product-photos/r103-white-back.webp"},
   "J325": {
     "image": "product-photos/4a72254dd434635085d9edf5.webp",
     "position": [
@@ -3169,7 +3171,8 @@ function openSharedPhoto(product,side){
     placeArtwork($('sharedArtworkSecond'),null);
   };
   $('productDescription').textContent='';
-  $('productQuickFacts').replaceChildren();
+  const features=$('productQuickFacts');
+  features.replaceChildren(el('dt','Item number'),el('dd',product.style));
   $('productSpecifications').replaceChildren();
   status.textContent='Loading product details…';
   showAngles([]);
@@ -3178,12 +3181,11 @@ function openSharedPhoto(product,side){
     if(token!==galleryRequest||!dialog.open)return;
     if(!record){status.textContent='Specifications are unavailable for this style.';return;}
     $('productDescription').textContent=record.d||'';
-    const features=$('productQuickFacts');
     if(!record.s?.length)for(const [label,value] of record.f||[])features.append(el('dt',label),el('dd',value));
     renderProductSpecifications(record);
     const angles=selected?record.c?.[selected]:record.a;
     showAngles(angles||[]);
-    status.textContent=record.d||features.children.length||$('productSpecifications').children.length?'':'Specifications are unavailable for this style.';
+    status.textContent=record.d||record.f?.length||$('productSpecifications').children.length?'':'Specifications are unavailable for this style.';
   }).catch(()=>{
     if(token===galleryRequest&&dialog.open)status.textContent='Product details could not load. Please try again.';
   });
