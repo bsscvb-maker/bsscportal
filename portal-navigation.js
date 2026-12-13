@@ -556,6 +556,35 @@
     const child = tab ? user.permissions[bikeKey+'/'+tab] ?? parent : parent;
     return user.isAdmin || (write ? parent === 'write' && child === 'write' : readable(parent) && readable(child));
   };
+
+  const secretaryEmail = 'secretary@boneshakerssocialclub.com';
+  const scopedMembershipRead = getSheetValues;
+  const scopedMembershipWrite = writePortalSheetRequest;
+  const secretaryReadCache = new Map();
+  getSheetValues = async function(range, spreadsheetId, ...options) {
+    if (spreadsheetId !== MEMBERSHIP_SPREADSHEET_ID || sessionUser?.email !== secretaryEmail) {
+      return scopedMembershipRead(range,spreadsheetId,...options);
+    }
+    const match = /^'([^']+)'!A(\d+):[A-Z]+(\d+)$/i.exec(range);
+    if (!match) throw Error('This workbook section is restricted.');
+    const [,sheet,start,end] = match;
+    const row = start === end && Number(start)>1 ? Number(start) : undefined;
+    const result = await request('portalSecretaryRead',{sheet,row});
+    if (row) secretaryReadCache.set(sheet+'/'+row,result.values[0] || []);
+    return result.values;
+  };
+  writePortalSheetRequest = async function(url, options, ...details) {
+    if (sessionUser?.email !== secretaryEmail || !String(url).includes('/'+MEMBERSHIP_SPREADSHEET_ID+'/values/')) {
+      return scopedMembershipWrite(url,options,...details);
+    }
+    const range = decodeURIComponent(new URL(url).pathname.split('/values/')[1]);
+    const match = /^'([^']+)'!A(\d*):[A-Z]+\d*(?::append)?$/i.exec(range);
+    if (!match) throw Error('This workbook section is restricted.');
+    const [,sheet,number] = match;
+    const row = number ? Number(number) : undefined;
+    return request('portalSecretaryWrite',{sheet,row,values:JSON.parse(options.body).values[0],
+      expected:row ? secretaryReadCache.get(sheet+'/'+row) : undefined});
+  };
   const previousBikeLoader = loadBikeNightData;
   const previousCellUpdate = updateSheetCell;
   function applyBikeTabs(user) {
@@ -711,7 +740,7 @@
     if (user && !user.isAdmin && isLimited(user) && !['GET','HEAD','OPTIONS'].includes(method)) {
       const url = new URL(typeof input === 'string' ? input : input?.url || input,location.href);
       const safeRead = url.origin === new URL(endpoint).origin &&
-        /"action":"(?:portalAccess|portalBikeRead)"/.test(typeof options?.body === 'string' ? options.body : '');
+        /"action":"(?:portalAccess|portalBikeRead|portalSecretaryRead|portalSecretaryWrite)"/.test(typeof options?.body === 'string' ? options.body : '');
       if (!safeRead && !canUse(user,moduleLoadingKey,tabKey(moduleLoadingKey,activeTab(moduleLoadingKey)),true)) {
         return Promise.reject(Error('This portal section is read only for your account.'));
       }
