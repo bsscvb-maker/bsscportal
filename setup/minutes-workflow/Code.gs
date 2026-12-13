@@ -35,7 +35,7 @@ function setupMinutesWorkflow() {
 }
 
 function doGet() {
-  return minutesOutput_({service: 'bssc-minutes', version: 16});
+  return minutesOutput_({service: 'bssc-minutes', version: 17});
 }
 
 function doPost(event) {
@@ -542,7 +542,7 @@ function minutesReadLink_(request) {
     return {data: Utilities.base64Encode(pdf.getBytes()), filename: pdf.getName()};
   }
   return {record: {id: record.id, title: record.title, date: record.date, type: record.type,
-    testRun: record.testRun, sender: record.sender,
+    testRun: record.testRun, sender: record.sender, bodyHtml: isEmail ? record.bodyHtml : undefined,
     publishedLayout: isEmail ? clubEmailLayout_(record.publishedText) : minutesPublishedLayout_(record.publishedText)}};
 }
 
@@ -601,7 +601,7 @@ function minutesApprovedPdf_(record) {
     });
   const date = Utilities.formatDate(new Date(record.date + 'T12:00:00Z'), 'America/New_York', 'MMMM d, yyyy');
   const layout = record.sender ? clubEmailLayout_(record.publishedText) : minutesPublishedLayout_(record.publishedText);
-  const content = layout.map(line => {
+  const content = (record.sender && record.bodyHtml) || layout.map(line => {
     const value = minutesHtml_(line.text);
     if (!value.trim()) return '<div style="height:7pt"></div>';
     return line.heading ? '<h2>' + value + '</h2>' : '<p>' + value + '</p>';
@@ -902,6 +902,59 @@ function clubEmailRecipients_(request, roster, actor, groups = clubEmailGroups_(
     [person.email, {name: person.name, email: person.email}])).values()].sort((a, b) => a.email.localeCompare(b.email));
 }
 
+const CLUB_EMAIL_RICH_TAGS = new Set([
+  'a', 'b', 'blockquote', 'br', 'caption', 'code', 'del', 'div', 'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+  'hr', 'i', 'li', 'ol', 'p', 'pre', 's', 'span', 'strong', 'sub', 'sup', 'table', 'tbody', 'td', 'th', 'thead', 'tfoot', 'tr', 'u', 'ul'
+]);
+const CLUB_EMAIL_VOID_TAGS = new Set(['br', 'hr']);
+const CLUB_EMAIL_INLINE_STYLES = new Set([
+  'background-color', 'color', 'font-family', 'font-size', 'font-style', 'font-weight', 'line-height',
+  'margin', 'margin-top', 'margin-bottom', 'margin-left', 'margin-right', 'padding', 'padding-top', 'padding-bottom',
+  'padding-left', 'padding-right', 'text-align', 'text-decoration', 'white-space', 'border-collapse'
+]);
+const CLUB_EMAIL_BODY_STYLE = 'font-family:Arial,sans-serif;font-size:15px;line-height:1.55;color:#182432;overflow-wrap:anywhere';
+const CLUB_EMAIL_DEFAULT_STYLES = {
+  p: 'margin:0 0 12px', h1: 'font-size:28px;margin:0 0 12px', h2: 'font-size:22px;margin:0 0 10px',
+  h3: 'font-size:18px;margin:0 0 8px', ul: 'margin:0 0 12px;padding-left:24px',
+  ol: 'margin:0 0 12px;padding-left:24px', li: 'margin:0 0 4px',
+  blockquote: 'margin:0 0 12px;padding-left:12px;border-left:3px solid #a6b6c0',
+  pre: 'white-space:pre-wrap;margin:0 0 12px', table: 'border-collapse:collapse;margin:0 0 12px',
+  td: 'padding:5px 8px;border:1px solid #a6b6c0', th: 'padding:5px 8px;border:1px solid #a6b6c0'
+};
+
+function clubEmailRichHtml_(text, content) {
+  const wrap = html => '<div style="' + CLUB_EMAIL_BODY_STYLE + '">' + html + '</div>';
+  if (content == null) return wrap('<div style="white-space:pre-wrap">' + minutesHtml_(text).replace(/\n/g, '<br>') + '</div>');
+  minutesRequire_(Array.isArray(content) && JSON.stringify(content).length <= 250000, 'The formatted message is too large.');
+  let nodes = 0;
+  function render(entries, depth) {
+    minutesRequire_(depth <= 35, 'The message formatting is nested too deeply.');
+    return entries.map(entry => {
+      minutesRequire_(++nodes <= 6000, 'The message has too many formatted elements.');
+      if (typeof entry === 'string') return minutesHtml_(entry);
+      minutesRequire_(entry && CLUB_EMAIL_RICH_TAGS.has(entry.tag) && Array.isArray(entry.children), 'Invalid message formatting.');
+      const tag = entry.tag;
+      const styles = [CLUB_EMAIL_DEFAULT_STYLES[tag]].filter(Boolean);
+      for (const [key, value] of Object.entries(entry.styles || {})) {
+        if (!CLUB_EMAIL_INLINE_STYLES.has(key) || typeof value !== 'string' || value.length > 120) continue;
+        if (!/^[\w\s#.,%()'"-]+$/.test(value) || /(?:url|expression|var|attr)\s*\(/i.test(value)) continue;
+        styles.push(key + ':' + value);
+      }
+      const attrs = styles.length ? [' style="' + minutesHtml_(styles.join(';')) + '"'] : [];
+      if (tag === 'a' && typeof entry.href === 'string' && entry.href.length <= 2000 &&
+          /^(https?:\/\/[^\s<>"']+|mailto:[^\s<>"']+)$/i.test(entry.href)) {
+        attrs.push(' href="' + minutesHtml_(entry.href) + '"');
+      }
+      for (const key of (tag === 'ol' ? ['start'] : tag === 'td' || tag === 'th' ? ['colspan', 'rowspan'] : [])) {
+        if (/^[1-9]\d{0,2}$/.test(String(entry[key] || ''))) attrs.push(' ' + key + '="' + entry[key] + '"');
+      }
+      const open = '<' + tag + attrs.join('') + '>';
+      return CLUB_EMAIL_VOID_TAGS.has(tag) ? open : open + render(entry.children, depth + 1) + '</' + tag + '>';
+    }).join('');
+  }
+  return wrap(render(content, 0));
+}
+
 function clubEmailDistributionRecipients_(request, roster, actor) {
   const to = clubEmailRecipients_(request, roster, actor);
   minutesRequire_(to.length, 'Choose at least one To recipient.');
@@ -951,7 +1004,9 @@ function clubEmailRequest_(request, actor, roster) {
 
   if (action === 'clubEmailPreview') {
     const recipients = clubEmailDistributionRecipients_(request, roster, actor);
-    return {recipients, fingerprint: minutesFingerprint_(recipients)};
+    const bodyHtml = request.body == null ? undefined :
+      clubEmailRichHtml_(minutesText_(request.body, 25000, 'Message'), request.bodyRich);
+    return {recipients, fingerprint: minutesFingerprint_(recipients), bodyHtml};
   }
 
   const lock = LockService.getScriptLock();
@@ -1005,8 +1060,9 @@ function clubEmailRequest_(request, actor, roster) {
       minutesRequire_(request.fingerprint === minutesFingerprint_(recipients),
         'The recipient list changed. Preview it again.');
       const now = new Date();
+      const content = minutesText_(request.body, 25000, 'Message');
       const record = {id: request.id, title: minutesText_(request.subject, 180, 'Subject').replace(/[\r\n]+/g, ' '),
-        publishedText: minutesText_(request.body, 25000, 'Message'), type: 'email', status: 'published',
+        publishedText: content, bodyHtml: clubEmailRichHtml_(content, request.bodyRich), type: 'email', status: 'published',
         date: Utilities.formatDate(now, 'America/New_York', 'yyyy-MM-dd'), createdAt: now.toISOString(),
         sender: sender.address, senderName: sender.name, recipients, delivery: {entries: {}, engagement: {}}};
       folder.createFile('email-' + record.id + '.json', JSON.stringify(record), MimeType.PLAIN_TEXT);
@@ -1044,7 +1100,12 @@ function clubEmailSendBatch_(file, record) {
     entries[person.email] = 'sending';
     file.setContent(JSON.stringify(record));
     const url = MINUTES.portal + 'minutes-read.html#email-' + record.id + '.' + row.link;
-    const message = minutesMessage_(record, person.email, record.title,
+    const message = record.bodyHtml ? {
+      to: person.email, subject: record.title,
+      htmlBody: '<!doctype html><html><body>' + record.bodyHtml +
+        '<p style="margin:24px 0 0;font:13px Arial,sans-serif;color:#52616b"><a href="' + minutesHtml_(url) +
+        '">Open private web copy</a> · The link records viewing activity for club leadership.</p></body></html>'
+    } : minutesMessage_(record, person.email, record.title,
       'You have a message from BoneShakers Social Club.', 'Read the message', url,
       {text: 'Your private link records viewing activity for club leadership.',
         html: '<p>Your private link records viewing activity for club leadership.</p>'});

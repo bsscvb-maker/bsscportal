@@ -998,11 +998,12 @@
     return box;
   }
 
-  function attachKpiPeople(card, label, contributors, detail) {
+  function attachKpiPeople(card, label, contributors, detail, definition) {
     const popup = element('div', '', 'minutes-kpi-people');
     popup.setAttribute('popover', 'auto');
     popup.setAttribute('aria-label', label);
     popup.append(element('h4', label));
+    if (definition) popup.append(element('p', definition));
     const people = new Map();
     for (const row of contributors) {
       const key = row.email || row.name;
@@ -1088,14 +1089,19 @@
       ['Links still unopened', rows.length - opened.length, 'How many sent links have no recorded visit yet.',
         rows.filter(row => !row.firstOpenedAt)]
     ];
-    for (const [label, value, definition, contributors, detail] of metrics) {
+    const email = subject === 'message';
+    const emailLabels = ['Recipients', 'Opened link', 'Open rate', 'Median time to open', 'Avg. active time',
+      'Latest visit', 'Return visits', 'Avg. scroll depth', 'PDF downloads', 'Unopened'];
+    const positions = email ? [0, 1, 9, 2, 3, 4, 5, 6, 7, 8] : metrics.map((_, index) => index);
+    if (email) cards.classList.add('club-mail-stats-grid');
+    for (const index of positions) {
+      const [metric, value, definition, contributors, detail] = metrics[index];
+      const label = email ? emailLabels[index] : metric;
       const card = panel(label);
       card.classList.add('minutes-kpi');
-      card.append(
-        element('strong', String(value === 'Not tracked' ? '—' : value), 'minutes-kpi-value'),
-        element('p', definition, 'minutes-kpi-definition')
-      );
-      attachKpiPeople(card, label, contributors, detail);
+      card.append(element('strong', String(value === 'Not tracked' ? '—' : value), 'minutes-kpi-value'));
+      if (!email) card.append(element('p', definition, 'minutes-kpi-definition'));
+      attachKpiPeople(card, label, contributors, detail, email ? definition : undefined);
       cards.append(card);
     }
     return cards;
@@ -1568,7 +1574,8 @@
     masthead.append(logos, heading);
     const paper = element('section', '', 'minutes-member-content');
     const lines = record.publishedLayout || record.publishedText.split('\n').map(text => text.trim()).filter(Boolean).map(text => ({text}));
-    lines.forEach(line => paper.append(element(line.heading ? 'h3' : 'p', line.text || ' ')));
+    if (record.sender && record.bodyHtml) paper.append(emailRichFragment(parseEmailRich(record.bodyHtml)));
+    else lines.forEach(line => paper.append(element(line.heading ? 'h3' : 'p', line.text || ' ')));
     page.append(masthead);
     if (allowDownload) {
       const bar = actions(button('Download PDF', reader ? async () => {
@@ -1776,6 +1783,116 @@
     }
   }
 
+  const emailRichTags = new Set([
+    'a', 'b', 'blockquote', 'br', 'caption', 'code', 'del', 'div', 'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+    'hr', 'i', 'li', 'ol', 'p', 'pre', 's', 'span', 'strong', 'sub', 'sup', 'table', 'tbody', 'td', 'th', 'thead', 'tfoot', 'tr', 'u', 'ul'
+  ]);
+  const emailRichSkip = new Set(['script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'template', 'form', 'input', 'button', 'noscript']);
+  const emailRichStyles = [
+    'background-color', 'color', 'font-family', 'font-size', 'font-style', 'font-weight', 'line-height',
+    'margin', 'margin-top', 'margin-bottom', 'margin-left', 'margin-right', 'padding', 'padding-top', 'padding-bottom',
+    'padding-left', 'padding-right', 'text-align', 'text-decoration', 'white-space', 'border-collapse'
+  ];
+
+  function readEmailRich(nodes, depth = 0) {
+    if (depth > 35) return [];
+    return [...nodes].flatMap(node => {
+      if (node.nodeType === 3) return [node.nodeValue];
+      if (node.nodeType !== 1) return [];
+      const tag = node.localName;
+      if (emailRichSkip.has(tag)) return [];
+      if (tag === 'img') return node.alt ? [node.alt] : [];
+      const children = readEmailRich(node.childNodes, depth + 1);
+      if (!emailRichTags.has(tag)) return children;
+      const entry = {tag, children};
+      for (const key of emailRichStyles) {
+        const value = node.style?.getPropertyValue(key).trim();
+        if (value && value.length <= 120 && /^[\w\s#.,%()'"-]+$/.test(value) &&
+            !/(?:url|expression|var|attr)\s*\(/i.test(value)) (entry.styles ||= {})[key] = value;
+      }
+      const href = node.getAttribute('href');
+      if (tag === 'a' && href && href.length <= 2000 && /^(https?:\/\/[^\s<>"']+|mailto:[^\s<>"']+)$/i.test(href)) entry.href = href;
+      for (const key of (tag === 'ol' ? ['start'] : tag === 'td' || tag === 'th' ? ['colspan', 'rowspan'] : [])) {
+        const value = node.getAttribute(key);
+        if (/^[1-9]\d{0,2}$/.test(value || '')) entry[key] = value;
+      }
+      return [entry];
+    });
+  }
+
+  function emailRichFragment(entries) {
+    const fragment = document.createDocumentFragment();
+    for (const entry of entries) {
+      if (typeof entry === 'string') {
+        fragment.append(document.createTextNode(entry));
+        continue;
+      }
+      const node = element(entry.tag);
+      for (const [key, value] of Object.entries(entry.styles || {})) node.style.setProperty(key, value);
+      if (entry.href) {
+        node.href = entry.href;
+        node.target = '_blank';
+        node.rel = 'noopener noreferrer';
+      }
+      for (const key of ['start', 'colspan', 'rowspan']) {
+        if (entry[key]) node.setAttribute(key, entry[key]);
+      }
+      node.append(emailRichFragment(entry.children));
+      fragment.append(node);
+    }
+    return fragment;
+  }
+
+  function parseEmailRich(html) {
+    const template = element('template');
+    template.innerHTML = html;
+    return readEmailRich(template.content.childNodes);
+  }
+
+  function insertEmailRich(editor, content) {
+    const container = element('div');
+    container.append(emailRichFragment(content));
+    if (document.execCommand?.('insertHTML', false, container.innerHTML)) return;
+    const selection = window.getSelection();
+    if (!selection?.rangeCount || !editor.contains(selection.anchorNode) || !editor.contains(selection.focusNode)) {
+      editor.append(...container.childNodes);
+      return;
+    }
+    const range = selection.getRangeAt(0);
+    const last = container.lastChild;
+    if (!last) return;
+    const fragment = document.createDocumentFragment();
+    fragment.append(...container.childNodes);
+    range.deleteContents();
+    range.insertNode(fragment);
+    range.setStartAfter(last);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  function clubEmailEditor(draft) {
+    const editor = element('div', '', 'club-mail-rich-editor');
+    editor.contentEditable = 'true';
+    editor.setAttribute('role', 'textbox');
+    editor.setAttribute('aria-multiline', 'true');
+    editor.setAttribute('aria-required', 'true');
+    editor.setAttribute('aria-label', 'Message');
+    if (draft.bodyRich) editor.append(emailRichFragment(draft.bodyRich));
+    else editor.textContent = draft.body || '';
+    editor.addEventListener('paste', event => {
+      event.preventDefault();
+      const html = event.clipboardData?.getData('text/html');
+      const plain = event.clipboardData?.getData('text/plain') || '';
+      const content = html ? parseEmailRich(html) : [];
+      insertEmailRich(editor, content.length ? content : plain.split(/\r?\n/).flatMap((line, index) =>
+        index ? [{tag:'br', children:[]}, line] : [line]));
+    });
+    editor.addEventListener('drop', event => event.preventDefault());
+    return editor;
+  }
+
+
   async function drawClubEmail(draft = {}) {
     const owner = dialog;
     const token = accessToken;
@@ -1954,14 +2071,14 @@
     cc.value = draft.cc || '';
     bcc.value = draft.bcc || '';
     const subject = input('text', 180);
-    const note = textarea(9, 25000);
-    senders.required = subject.required = note.required = true;
+    const note = clubEmailEditor(draft);
+    senders.required = subject.required = true;
     search.setAttribute('aria-required', 'true');
     subject.value = draft.subject || '';
-    note.value = draft.body || '';
     const values = () => ({id: draft.id || crypto.randomUUID(), sender: senders.value, audience,
       people: [...selected], cc: cc.value.trim(), bcc: bcc.value.trim(),
-      subject: subject.value.trim(), body: note.value.trim()});
+      subject: subject.value.trim(), body: note.innerText.replace(/\u00a0/g, ' ').trim(),
+      bodyRich: readEmailRich(note.childNodes)});
     const mailboxActions = actions();
     const additional = input('email', 120);
     additional.placeholder = 'role@boneshakerssocialclub.com';
@@ -2003,9 +2120,8 @@
     toRow.append(emailFieldLabel('To', true), recipientField);
     addresses.append(addressRow('From', senders), toRow, addressRow('Cc', cc), addressRow('Bcc', bcc),
       addressRow('Subject', subject));
-    const messageField = field('', note);
-    messageField.prepend(emailFieldLabel('Message', note.required));
-    messageField.classList.add('club-mail-message');
+    const messageField = element('div', '', 'club-mail-message');
+    messageField.append(emailFieldLabel('Message', true), note);
     const settings = element('details', '', 'club-mail-settings');
     settings.append(element('summary', 'Sender settings'), mailboxActions, newMailbox);
     const review = run(async () => {
@@ -2067,7 +2183,11 @@
   function drawClubEmailPreview(data, preview, mailbox) {
     const body = screen('Confirm email', data.sender);
     const copy = panel(data.subject);
-    copy.append(element('p', data.body, 'club-email-copy'));
+    if (preview.bodyHtml) {
+      const formatted = element('div', '', 'club-mail-rich-preview');
+      formatted.append(emailRichFragment(parseEmailRich(preview.bodyHtml)));
+      copy.append(formatted);
+    } else copy.append(element('p', data.body, 'club-email-copy'));
     const count = preview.recipients.length;
     const recipients = panel(count + (count === 1 ? ' recipient' : ' recipients'));
     const types = {to: 'To', cc: 'Cc', bcc: 'Bcc'};
@@ -2147,7 +2267,7 @@
       shownTime(row.sentAt), shownTime(row.firstOpenedAt), durationLabel(openingDelay(row)), shownTime(row.lastViewedAt),
       row.visits || 0, Math.max(0, (row.visits || 0) - 1), durationLabel(row.viewingSeconds == null ? null : 1000 * row.viewingSeconds),
       row.scrollDepth == null ? '—' : row.scrollDepth + '%', row.pdfDownloads || 0])));
-    body.append(controls, element('p', 'Opens are recorded when recipients follow their private message link.'),
+    body.append(controls, element('p', 'Stats reflect activity on the private web link.'),
       dashboardCards(rows, 'message'), timeline, details);
   }
 
