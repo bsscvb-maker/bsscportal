@@ -461,6 +461,11 @@
     .topbar .user > .portal-account-email {
       display: block !important;
       max-width: 22ch;
+      color: #166534;
+      background: #e3f7e9;
+      padding: 5px 8px;
+      border-radius: 6px;
+      font-weight: 700;
       overflow-wrap: anywhere;
       font-size: .8rem;
       line-height: 1.25;
