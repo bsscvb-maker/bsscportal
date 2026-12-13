@@ -1743,10 +1743,12 @@
     const setup = await request('clubEmailSetup');
     const body = screen('Email', 'Compose a club message, preview recipients, and review readership.');
     const senders = select({'': 'Select a club mailbox'});
-    for (const item of setup.senders) {
-      senders.add(new Option(item.name + ' · ' + item.address + (item.connected ? '' : ' (connect to send)'), item.address));
+    const connectedSenders = setup.senders.filter(item => item.connected);
+    for (const item of connectedSenders) {
+      senders.add(new Option(item.name + ' · ' + item.address, item.address));
     }
-    senders.value = draft.sender || setup.senders.find(item => item.connected)?.address || '';
+    senders.value = connectedSenders.some(item => item.address === draft.sender) ?
+      draft.sender : connectedSenders[0]?.address || '';
     const audience = select({self: 'Send to myself', individual: 'Select roster contacts',
       roster: 'Entire roster', board: 'Board of Directors', prospects: 'Prospects', members: 'All active members'});
     for (const group of setup.groups) audience.add(new Option(group.name, group.id));
