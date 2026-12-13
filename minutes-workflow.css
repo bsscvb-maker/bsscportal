@@ -493,3 +493,141 @@ body[data-minutes-guest]{background:#111113}
 #clubEmailButton[hidden], .minutes-flow-card[hidden] {
   display: none;
 }
+
+.club-mail-dialog {
+  width: min(1060px, calc(100% - 24px));
+  background: #edf1f3;
+  border-color: #23363e;
+  border-radius: 12px;
+}
+
+.club-mail-dialog .minutes-flow-header {
+  background: #17262e;
+  border-bottom: 3px solid #b71938;
+}
+
+.club-mail-dialog [data-flow-status]:empty {
+  display: none;
+}
+
+.club-mail-dialog [data-flow-body] {
+  margin-top: 16px;
+}
+
+.club-mail-dialog .club-mail-toolbar {
+  align-items: center;
+  margin: 0 0 14px;
+  padding: 9px;
+  background: #263b45;
+  border: 1px solid #17262e;
+  border-radius: 8px;
+}
+
+.club-mail-dialog .club-mail-toolbar > button:not(.minutes-flow-primary) {
+  background: #324b57;
+  color: #fff;
+  border-color: #718894;
+}
+
+.club-mail-settings {
+  margin-inline-start: auto;
+  color: #fff;
+}
+
+.club-mail-settings summary {
+  padding: 7px 9px;
+  cursor: pointer;
+}
+
+.club-mail-settings details {
+  margin-top: 5px;
+}
+
+.club-mail-settings label {
+  padding: 5px 9px;
+}
+
+.club-mail-dialog .club-mail-compose {
+  margin: 0;
+  padding: clamp(12px, 2.4vw, 24px);
+  border-color: #c3cdd2;
+}
+
+.club-mail-address-row {
+  grid-template-columns: 5rem minmax(0, 1fr);
+  align-items: center;
+  padding-block: 8px;
+  border-bottom: 1px solid #dce3e7;
+}
+
+.club-mail-dialog .club-mail-address-row > select,
+.club-mail-dialog .club-mail-address-row > input {
+  background: #f7f9fa;
+}
+
+.club-mail-dialog .club-mail-roster {
+  min-width: 0;
+  margin: 10px 0 4px 5rem;
+  background: #f6f9fa;
+  border-color: #c7d3d8;
+}
+
+.club-mail-contacts {
+  max-height: 14rem;
+  overflow: auto;
+  border: 1px solid #c7d3d8;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.club-mail-dialog .club-mail-contact {
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 11px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.club-mail-contact + .club-mail-contact { border-top: 1px solid #e4eaed; }
+.club-mail-contact:hover, .club-mail-contact:has(:checked) { background: #e3eff1; }
+
+.club-mail-dialog .club-mail-contact input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: #9e1531;
+}
+
+.club-mail-contact-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.club-mail-contact-identity span, .club-mail-selection {
+  color: #455e6a;
+  font-size: .875rem;
+  font-weight: 400;
+}
+
+.club-mail-selection { margin: 7px 11px; }
+.club-mail-dialog .club-mail-message > textarea { min-height: 15rem; }
+.club-mail-dialog .club-mail-sent-list button { text-align: start; }
+.club-mail-dialog :focus-visible { outline: 2px solid #168390; outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .club-mail-dialog { width: 100%; border-radius: 0; }
+}
+
+@media (max-width: 520px) {
+  .club-mail-address-row { grid-template-columns: 3.5rem minmax(0, 1fr); }
+  .club-mail-dialog .club-mail-roster { margin-inline-start: 0; }
+  .club-mail-settings { margin-inline-start: 0; }
+}

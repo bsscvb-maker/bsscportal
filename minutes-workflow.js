@@ -1756,11 +1756,12 @@
     const selected = new Set(draft.people || []);
     const search = input('search', 120);
     search.placeholder = 'Search roster names or email addresses';
-    const choices = element('div');
-    choices.style.cssText = 'max-height:14rem;overflow:auto';
-    const selectedCount = element('p');
+    const choices = element('div', '', 'club-mail-contacts');
+    const selectedCount = element('p', '', 'club-mail-selection');
+    selectedCount.setAttribute('aria-live', 'polite');
     const groupName = input('text', 60);
     const contacts = panel('Roster contacts');
+    contacts.classList.add('club-mail-roster');
     contacts.append(field('Find a person', search), selectedCount, choices, field('Save selection as a group', groupName),
       actions(button('Save group', run(async () => {
         const {id} = await request('clubEmailSaveGroup', {name: groupName.value, people: [...selected]});
@@ -1781,8 +1782,13 @@
           else selected.delete(person.email);
           selectedCount.textContent = selected.size + ' selected';
         };
-        return field(person.name + ' · ' + person.email, check);
+        const row = element('label', '', 'club-mail-contact');
+        const identity = element('span', '', 'club-mail-contact-identity');
+        identity.append(element('strong', person.name || person.email), element('span', person.name ? person.email : ''));
+        row.append(check, identity);
+        return row;
       }));
+      if (!matches.length) choices.append(element('p', 'No matching roster contacts.', 'club-mail-selection'));
     }
     search.oninput = paintContacts;
     paintContacts();
@@ -1813,15 +1819,31 @@
     }
     senders.onchange = paintMailbox;
     paintMailbox();
-    const compose = panel('Compose');
-    compose.append(field('From', senders), mailboxActions, ...(setup.configured ? [newMailbox] : []), field('To', audience), contacts, field('Subject', subject),
-      field('Message', note), actions(button('Preview recipients', run(async () => {
-        const data = values();
-        if (!data.sender || !data.subject || !data.body) throw Error('Choose a sender, subject, and message.');
-        const preview = await request('clubEmailPreview', data);
-        drawClubEmailPreview(data, preview, setup.senders.find(item => item.address === data.sender));
-      }), true)));
-    body.append(actions(button('Sent email & stats', run(drawClubEmailHistory))), compose);
+    const compose = panel('New message');
+    compose.classList.add('club-mail-compose');
+    function addressRow(label, control) {
+      const row = element('label', '', 'club-mail-address-row');
+      row.append(element('span', label), control);
+      return row;
+    }
+    const addresses = element('div', '', 'club-mail-addresses');
+    addresses.append(addressRow('From', senders), addressRow('To', audience), contacts,
+      addressRow('Subject', subject));
+    const messageField = field('Message', note);
+    messageField.classList.add('club-mail-message');
+    const settings = element('details', '', 'club-mail-settings');
+    settings.append(element('summary', 'Sender settings'), mailboxActions, newMailbox);
+    const preview = button('Preview recipients', run(async () => {
+      const data = values();
+      if (!data.sender || !data.subject || !data.body) throw Error('Choose a sender, subject, and message.');
+      const result = await request('clubEmailPreview', data);
+      drawClubEmailPreview(data, result, setup.senders.find(item => item.address === data.sender));
+    }), true);
+    const toolbar = actions(preview, button('Sent Items', run(drawClubEmailHistory)));
+    toolbar.classList.add('club-mail-toolbar');
+    if (setup.configured) toolbar.append(settings);
+    compose.append(addresses, messageField);
+    body.append(toolbar, compose);
   }
 
   async function drawClubEmailConnection(clientId, mailbox, draft) {
@@ -1887,21 +1909,27 @@
 
   async function drawClubEmailHistory() {
     const {history} = await request('clubEmailHistory');
-    const body = screen('Sent email & stats', 'Select a message to review sends and link activity.');
-    body.append(actions(button('Compose', run(drawClubEmail))));
-    if (!history.length) body.append(element('p', 'No email distributions yet.'));
-    for (const item of history) {
-      const card = panel(item.title);
-      card.append(element('p', item.sender + ' · ' + shownTime(item.createdAt) + ' ET'),
-        button('View stats', run(async () => drawClubEmailStats(await request('clubEmailStats', {id: item.id})))));
-      body.append(card);
+    const body = screen('Sent Items', 'Select a message to review delivery and readership.');
+    const toolbar = actions(button('New message', run(() => drawClubEmail()), true));
+    toolbar.classList.add('club-mail-toolbar');
+    body.append(toolbar);
+    if (!history.length) {
+      const empty = panel('No sent messages');
+      body.append(empty);
+      return;
     }
+    const list = engagementTable(['Subject', 'From', 'Sent (ET)'], history.map(item => [
+      button(item.title, run(async () => drawClubEmailStats(await request('clubEmailStats', {id: item.id})))),
+      item.sender, shownTime(item.createdAt)
+    ]));
+    list.classList.add('club-mail-sent-list');
+    body.append(list);
   }
 
   function drawClubEmailStats(record) {
     const body = screen(record.title, record.sender + ' · ' + shownTime(record.createdAt) + ' ET');
     const refresh = run(async () => drawClubEmailStats(await request('clubEmailStats', {id: record.id})));
-    const controls = actions(button('Email history', run(drawClubEmailHistory)), button('Refresh stats', refresh));
+    const controls = actions(button('Sent Items', run(drawClubEmailHistory)), button('Refresh stats', refresh));
     if (record.recipients.some(row => ['queued', 'rejected'].includes(row.deliveryState))) {
       controls.append(button('Continue sending', run(() => sendClubEmail(record)), true));
     }
@@ -1931,6 +1959,7 @@
     owner.setAttribute('aria-labelledby', 'minutes-flow-title');
     const top = element('header', '', 'minutes-flow-header');
     owner.classList.add('minutes-document-dialog');
+    if (isMail) owner.classList.add('club-mail-dialog');
     top.append(element('span', 'BONESHAKERS SOCIAL CLUB'));
     if (!guest) top.append(button('Close', () => { if (!owner.dataset.busy) owner.close(); }));
     const status = element('p', '');
