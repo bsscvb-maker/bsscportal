@@ -1933,8 +1933,9 @@
     const groups = new Map(Object.entries({roster: 'Entire roster',
       board: 'Board of Directors', prospects: 'Prospects', members: 'All active members'}));
     for (const group of setup.groups) groups.set(group.id, group.name);
-    let audience = draft.audience || '';
-    const selected = new Set(audience === 'individual' ? draft.people || [] : []);
+    const audiences = new Set(draft.audiences || (groups.has(draft.audience) ? [draft.audience] : []));
+    const selected = new Set(draft.people || []);
+    const excluded = new Set(draft.excluded || []);
     const search = input('text', 254);
     search.autocomplete = 'off';
     search.setAttribute('aria-label', 'To');
@@ -1958,7 +1959,7 @@
         if ([...selected].some(email => !byEmail.has(email))) throw Error('Saved groups require roster contacts. Remove manually added addresses to save this group.');
         const {id} = await request('clubEmailSaveGroup', {name: groupName.value, people: [...selected]});
         clubEmailSetupCache = undefined;
-        await drawClubEmail({...values(), audience: id});
+        await drawClubEmail({...values(), audiences: [...audiences, id], people: []});
         message('Group saved.', false, true);
       }))));
     popup.append(audienceButtons, audiencePreview, choices, groupSettings);
@@ -1970,15 +1971,11 @@
     }
 
     function paintSelected() {
-      const labels = audience === 'individual' ?
-        [...selected].map(email => [email, byEmail.get(email)?.name || email]) :
-        groups.has(audience) ? [[audience, groups.get(audience)]] : [];
-      chips.replaceChildren(...labels.map(([value, label]) => {
+      const labels = [...audiences].map(value => [audiences, value, groups.get(value) || value])
+        .concat([...selected].map(email => [selected, email, byEmail.get(email)?.name || email]));
+      chips.replaceChildren(...labels.map(([collection, value, label]) => {
         const remove = button(label + ' ×', () => {
-          if (audience === 'individual') {
-            selected.delete(value);
-            if (!selected.size) audience = '';
-          } else audience = '';
+          collection.delete(value);
           paintSelected();
           search.focus();
         });
@@ -1986,6 +1983,9 @@
         return remove;
       }));
       chips.hidden = !labels.length;
+      for (const control of audienceButtons.children) {
+        control.setAttribute('aria-pressed', String(audiences.has(control.dataset.audience)));
+      }
     }
 
     function matchingContacts() {
@@ -1997,8 +1997,8 @@
     }
 
     function addRecipient(person) {
-      audience = 'individual';
       selected.add(person.email);
+      excluded.delete(person.email);
       search.value = '';
       paintSelected();
       search.focus();
@@ -2026,7 +2026,7 @@
     function showRecipients() {
       audiencePreview.hidden = true;
       audienceButtons.hidden = Boolean(search.value.trim());
-      groupSettings.hidden = audience !== 'individual' || !selected.size;
+      groupSettings.hidden = !selected.size;
       const matches = matchingContacts();
       choices.replaceChildren(...matches.map(person => {
         const row = button('', () => addRecipient(person));
@@ -2049,14 +2049,21 @@
 
     for (const [key, name] of groups) {
       const groupButton = button(name, () => {
-        audience = key;
-        selected.clear();
+        if (audiences.has(key)) audiences.delete(key);
+        else {
+          if (!setup.combinedRecipients) {
+            audiences.clear();
+            selected.clear();
+          }
+          audiences.add(key);
+        }
         search.value = '';
         paintSelected();
         search.focus();
         closeRecipients();
       }, true);
       groupButton.onpointerenter = groupButton.onfocus = () => showAudience(key, name);
+      groupButton.dataset.audience = key;
       audienceButtons.append(groupButton);
     }
     search.onfocus = search.onclick = search.oninput = showRecipients;
@@ -2099,7 +2106,9 @@
     senders.required = subject.required = true;
     search.setAttribute('aria-required', 'true');
     if (!fields) subject.value = draft.subject || '';
-    const values = () => ({id: draft.id || crypto.randomUUID(), sender: senders.value, audience,
+    const values = () => ({id: draft.id || crypto.randomUUID(), sender: senders.value,
+      audience: [...audiences][0] || (selected.size ? 'individual' : ''),
+      ...(setup.combinedRecipients ? {audiences: [...audiences], excluded: [...excluded]} : {}),
       people: [...selected], cc: cc.value.trim(), bcc: bcc.value.trim(),
       subject: subject.value.trim(), body: note.innerText.replace(/\u00a0/g, ' ').trim(),
       bodyRich: readEmailRich(note.childNodes)});
@@ -2153,7 +2162,6 @@
       const incomplete = [[data.sender, senders, 'Choose a sender.'],
         [!search.value.trim(), search, 'Select a matching name or clear the search before reviewing.'],
         [data.audience, search, 'Choose a recipient or group.'],
-        [data.audience !== 'individual' || data.people.length, search, 'Select at least one roster contact.'],
         [data.subject, subject, 'Enter a subject.'], [data.body, note, 'Enter a message.']]
         .find(([valid]) => !valid);
       if (incomplete) {
@@ -2223,9 +2231,40 @@
     const count = preview.recipients.length;
     const recipients = panel(count + (count === 1 ? ' recipient' : ' recipients'));
     const types = {to: 'To', cc: 'Cc', bcc: 'Bcc'};
-    recipients.append(count ? engagementTable(['Field', 'Name', 'Email'], preview.recipients.map(row =>
-      [types[row.recipientType] || 'To', row.name, row.email])) :
-      element('p', 'This selection has no email addresses.'));
+    const canEditRecipients = Array.isArray(data.excluded);
+    const toCount = preview.recipients.filter(row => !row.recipientType || row.recipientType === 'to').length;
+    async function changeExclusions(excluded) {
+      const revised = {...data, excluded};
+      const owner = dialog;
+      const updated = await request('clubEmailPreview', revised);
+      if (dialog !== owner || !owner.open) return;
+      const scrollTop = owner.scrollTop;
+      drawClubEmailPreview(revised, updated, mailbox);
+      owner.scrollTop = scrollTop;
+    }
+    recipients.append(count ? engagementTable(['Field', 'Name', 'Email', ...(canEditRecipients ? [''] : [])],
+      preview.recipients.map(row => {
+        const values = [types[row.recipientType] || 'To', row.name, row.email];
+        if (!canEditRecipients) return values;
+        const remove = button('Remove', run(() => changeExclusions([...data.excluded, row.email])));
+        remove.setAttribute('aria-label', 'Remove ' + (row.name || row.email) + ' from this email');
+        remove.disabled = (!row.recipientType || row.recipientType === 'to') && toCount === 1;
+        return [...values, remove];
+      })) : element('p', 'This selection has no email addresses.'));
+    if (data.excluded?.length) {
+      const removed = element('details');
+      removed.append(element('summary', 'Removed from this email (' + data.excluded.length + ')'));
+      const list = element('ul');
+      for (const email of data.excluded) {
+        const item = element('li', email + ' ');
+        const restore = button('Restore', run(() => changeExclusions(data.excluded.filter(address => address !== email))));
+        restore.setAttribute('aria-label', 'Restore ' + email);
+        item.append(restore);
+        list.append(item);
+      }
+      removed.append(list);
+      recipients.append(removed);
+    }
     const controls = actions(button('Back to compose', run(() => drawClubEmail(data))));
     if (count && mailbox.connected) {
       controls.append(button('Send to ' + count + (count === 1 ? ' recipient' : ' recipients'), run(async () => {

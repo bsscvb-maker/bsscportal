@@ -35,7 +35,7 @@ function setupMinutesWorkflow() {
 }
 
 function doGet() {
-  return minutesOutput_({service: 'bssc-minutes', version: 18});
+  return minutesOutput_({service: 'bssc-minutes', version: 19});
 }
 
 function doPost(event) {
@@ -956,9 +956,19 @@ function clubEmailRichHtml_(text, content) {
 }
 
 function clubEmailDistributionRecipients_(request, roster, actor) {
-  const to = clubEmailRecipients_(request, roster, actor);
-  minutesRequire_(to.length, 'Choose at least one To recipient.');
-  const recipients = new Map(to.map(person => [person.email, {...person, recipientType: 'to'}]));
+  const excluded = new Set((Array.isArray(request.excluded) ? request.excluded : []).map(minutesEmail_).filter(Boolean));
+  const groups = clubEmailGroups_();
+  const sources = Array.isArray(request.audiences) ? [...new Set(request.audiences)] : [request.audience];
+  if (Array.isArray(request.people) && request.people.length && Array.isArray(request.audiences)) sources.push('individual');
+  const recipients = new Map();
+  for (const audience of sources) {
+    for (const person of clubEmailRecipients_({...request, audience}, roster, actor, groups)) {
+      if (!excluded.has(person.email) && !recipients.has(person.email)) {
+        recipients.set(person.email, {...person, recipientType: 'to'});
+      }
+    }
+  }
+  minutesRequire_(recipients.size, 'Keep at least one To recipient.');
   for (const type of ['cc', 'bcc']) {
     const value = request[type] ?? '';
     const label = type === 'cc' ? 'Cc' : 'Bcc';
@@ -967,7 +977,7 @@ function clubEmailDistributionRecipients_(request, roster, actor) {
     const people = clubEmailRecipients_({audience: 'individual', people: addresses}, roster, actor, {});
     minutesRequire_(people.length === addresses.length, 'Enter valid email addresses in ' + label + '.');
     for (const person of people) {
-      if (!recipients.has(person.email)) recipients.set(person.email, {...person, recipientType: type});
+      if (!excluded.has(person.email) && !recipients.has(person.email)) recipients.set(person.email, {...person, recipientType: type});
     }
   }
   return [...recipients.values()];
@@ -980,7 +990,7 @@ function clubEmailRequest_(request, actor, roster) {
     const {client, configured} = minutesSenderStatus_();
     const groups = clubEmailGroups_();
     const previews = Object.keys({roster: true, members: true, board: true, prospects: true, ...groups});
-    return {client, configured, manualRecipients: true, senders: clubEmailSenders_(), directory: roster.directory,
+    return {client, configured, manualRecipients: true, combinedRecipients: true, senders: clubEmailSenders_(), directory: roster.directory,
       groups: Object.entries(groups).map(([id, group]) => ({id, name: group.name})),
       audienceRecipients: Object.fromEntries(previews.map(audience =>
         [audience, clubEmailRecipients_({audience}, roster, actor, groups)]))};
