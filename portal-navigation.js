@@ -617,14 +617,65 @@
     if (user.isAdmin) return true;
     if (!isLimited(user)) return !write;
     const moduleLevel = user.permissions[moduleId(key)];
-    const level = tab ? user.permissions[tab] ?? moduleLevel : moduleLevel;
+    const hasMembershipRules = key === 'membership' &&
+      Object.keys(user.permissions).some(rule => rule.startsWith('membership/'));
+    const level = tab ? user.permissions[tab] ?? (hasMembershipRules ? 'none' : moduleLevel) : moduleLevel;
     return write ? moduleLevel === 'write' && level === 'write' : readable(moduleLevel) && readable(level);
   }
   let sessionUser;
   new MutationObserver(() => {
     if (!gate.classList.contains('hidden')) sessionUser = null;
   }).observe(gate,{attributes:true,attributeFilter:['class']});
+
+  const membershipSections = () => [
+    ...annualGroups,
+    ...Object.keys(membershipSheetConfig).filter(name => !annualMembershipGroup(name))
+  ];
+  const membershipPermission = name => 'membership/' + tabSlug(annualMembershipGroup(name) || name);
+  const membershipLabel = name => name.replace(/^Membership /,'');
+  const previousMembershipLoad = loadMembershipSheet;
+  const previousMembershipSource = loadMembershipSheetSource;
+  const previousMembershipPicker = initializeMembershipPicker;
+  function restrictMembershipPicker() {
+    const user = sessionUser;
+    if (!user || user.isAdmin || !isLimited(user)) return;
+    const picker = document.getElementById('membershipSectionPicker');
+    if (!picker) return;
+    for (const option of picker.options) {
+      if (!option.value) continue;
+      option.disabled = option.hidden = !canUse(user,'membership',membershipPermission(option.value));
+    }
+    for (const button of document.querySelectorAll('button[data-membership-sheet]')) {
+      const show = canUse(user,'membership',membershipPermission(button.dataset.membershipSheet));
+      button.style.setProperty('display',show ? '' : 'none',show ? '' : 'important');
+    }
+  }
+  initializeMembershipPicker = function() {
+    previousMembershipPicker();
+    restrictMembershipPicker();
+  };
+  loadMembershipSheet = async function(name, force) {
+    const user = await identity();
+    if (!user.isAdmin && isLimited(user) && !canUse(user,'membership',membershipPermission(name))) {
+      const first = membershipSections().find(section => canUse(user,'membership',membershipPermission(section)));
+      if (!first) {
+        document.getElementById('membershipContent').textContent = 'No Membership sections are assigned to your account.';
+        restrictMembershipPicker();
+        return;
+      }
+      name = first;
+    }
+    const result = await previousMembershipLoad(name,force);
+    restrictMembershipPicker();
+    return result;
+  };
+  loadMembershipSheetSource = async function(name, force) {
+    const user = await identity();
+    if (!user.isAdmin && isLimited(user) && !canUse(user,'membership',membershipPermission(name))) return;
+    return previousMembershipSource(name,force);
+  };
   function activeTab(key) {
+    if (key === 'membership') return {getAttribute:() => annualMembershipGroup(currentMembershipSheet) || currentMembershipSheet};
     const attribute = portalTabAttributes[key];
     return attribute ? document.querySelector('['+attribute+'].active') : null;
   }
@@ -830,7 +881,8 @@
     const editors = new Map();
     const accountEmail = () => (picker.value || address.value).trim().toLowerCase();
     const savedLevel = key => accountEmail() === administrator ? 'write' : accounts[accountEmail()]?.[key] ??
-      (key.includes('/') ? accounts[accountEmail()]?.[key.split('/')[0]] : 'none') ?? 'none';
+      (key.startsWith('membership/') && Object.keys(accounts[accountEmail()] || {}).some(rule => rule.startsWith('membership/'))
+        ? 'none' : key.includes('/') ? accounts[accountEmail()]?.[key.split('/')[0]] : 'none') ?? 'none';
     const draftLevel = ([read,write]) => write.checked ? 'write' : read.checked ? 'read' : 'none';
     const changedRows = () => [...editors].filter(([key,boxes]) => draftLevel(boxes) !== savedLevel(key));
 
@@ -874,6 +926,8 @@
     for (const {key,name,tabs} of modules) {
       if (key === bikeKey) {
         drawRow(name,key,Object.entries(bikeTabs).map(([tab,label]) => ({name:label,key:bikeKey+'/'+tab})));
+      } else if (key === 'membership') {
+        drawRow(name,key,membershipSections().map(section => ({name:membershipLabel(section),key:membershipPermission(section)})));
       } else {
         const attribute = portalTabAttributes[key];
         const controls = attribute ? [...document.querySelectorAll('button['+attribute+']')] : [];
