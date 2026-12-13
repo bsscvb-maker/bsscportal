@@ -35,7 +35,7 @@ function setupMinutesWorkflow() {
 }
 
 function doGet() {
-  return minutesOutput_({service: 'bssc-minutes', version: 17});
+  return minutesOutput_({service: 'bssc-minutes', version: 18});
 }
 
 function doPost(event) {
@@ -1104,11 +1104,9 @@ function clubEmailSendBatch_(file, record) {
       to: person.email, subject: record.title,
       htmlBody: '<!doctype html><html><body>' + record.bodyHtml +
         '<p style="margin:24px 0 0;font:13px Arial,sans-serif;color:#52616b"><a href="' + minutesHtml_(url) +
-        '">Open private web copy</a> · The link records viewing activity for club leadership.</p></body></html>'
+        '">Open on the web</a></p></body></html>'
     } : minutesMessage_(record, person.email, record.title,
-      'You have a message from BoneShakers Social Club.', 'Read the message', url,
-      {text: 'Your private link records viewing activity for club leadership.',
-        html: '<p>Your private link records viewing activity for club leadership.</p>'});
+      'You have a message from BoneShakers Social Club.', 'Open on the web', url);
     let confirmed;
     try {
       const senderName = /^[a-z0-9 ()-]+$/i.test(record.senderName) ? record.senderName : '';
