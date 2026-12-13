@@ -591,6 +591,30 @@
     if (action === 'portalSetCatalogRemoval') return request(action,data);
     throw Error('Unknown catalog action.');
   };
+
+  function permissionMenu() {
+    const tabAttributes = {
+      bikenights:'data-bike-tab', bft:'data-bft-tab', finance:'data-finance-tab',
+      marketplace:'data-market-tab', membership:'data-membership-sheet', sponsorsnew:'data-sn-view'
+    };
+    const sections = {
+      records:['Document Library','Meeting Minutes','Club Decisions','Club Actions','Forms and Tools','Archive'],
+      volunteers:['Events','Volunteer Assignments','Event Checklist'],
+      sponsorsnew:['Dashboard','All Donors','Ask Again']
+    };
+    return [...document.querySelectorAll('.sidebar button[data-module]')]
+      .filter(button => !['home','admin'].includes(button.dataset.module))
+      .map(button => {
+        const key = button.dataset.module;
+        const name = [...button.childNodes].filter(node => node.nodeType === 3)
+          .map(node => node.textContent.trim()).filter(Boolean).join(' ') || button.textContent.trim();
+        const attr = tabAttributes[key];
+        const tabs = sections[key] || (attr ? [...new Set([...document.querySelectorAll('button['+attr+']')]
+          .map(tab => tab.textContent.trim()).filter(Boolean))] : []);
+        return {key, name, tabs};
+      });
+  }
+
   async function showAccessControls() {
     const host = document.getElementById('adminWorkspace');
     let panel = document.getElementById('portalAccessControls');
@@ -598,34 +622,89 @@
       panel = document.createElement('section');
       panel.className = 'admin-card';
       panel.id = 'portalAccessControls';
-      panel.innerHTML = '<h2>Catalog access and audit</h2><div class="admin-card-body"><form><label>Google account <input type="email" name="email" required></label> <label>Merchandise Catalog <select name="level"><option value="none">No access</option><option value="read">Read only</option><option value="write">Read and write</option></select></label> <button type="submit">Save access</button></form><p role="status"></p><h3>Catalog permissions</h3><ul data-accounts></ul><h3>Access and catalog activity</h3><ul data-audit></ul></div>';
+      panel.style.gridColumn = '1 / -1';
+      panel.innerHTML = '<h2>Portal access</h2><div class="admin-card-body"><form><label>Account <input type="email" name="email" list="portalPermissionAccounts" required placeholder="Google email address"></label> <datalist id="portalPermissionAccounts"></datalist><button type="submit">Save access</button><p>Read allows viewing. Write also allows changes. Modules marked Pending are awaiting server-side permissions.</p><div data-permission-menu></div></form><p role="status"></p><h3>Access and catalog activity</h3><ul data-audit></ul></div>';
       host.prepend(panel);
     }
     const form = panel.querySelector('form');
+    const email = form.elements.email;
     const status = panel.querySelector('[role=status]');
-    const list = (target, rows) => {
-      const items = rows.map(row => Object.assign(document.createElement('li'),{textContent:row}));
-      target.replaceChildren(...items);
-    };
+    const menu = panel.querySelector('[data-permission-menu]');
+    menu.replaceChildren();
+    const picker = panel.querySelector('datalist');
+    let accounts = {};
+    let readCatalog;
+    let writeCatalog;
+    function permissionRow(name, enabled, nested = false) {
+      const row = document.createElement('div');
+      row.className = 'admin-row';
+      if (nested) row.style.paddingInlineStart = '1.75rem';
+      const title = Object.assign(document.createElement('strong'),{textContent:name});
+      const controls = document.createElement('div');
+      const boxes = ['Read','Write'].map(permission => {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.disabled = !enabled;
+        input.setAttribute('aria-label', name + ' ' + permission);
+        label.append(input, ' ' + permission + ' ');
+        controls.append(label);
+        return input;
+      });
+      if (!enabled) controls.append(' · Pending');
+      row.append(title, controls);
+      return {row, boxes};
+    }
+    for (const {key,name,tabs} of permissionMenu()) {
+      const enabled = key === catalog;
+      const {row,boxes} = permissionRow(name,enabled);
+      if (enabled) [readCatalog,writeCatalog] = boxes;
+      if (!tabs.length) {
+        menu.append(row);
+        continue;
+      }
+      const group = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = name + ' tabs';
+      group.append(summary,...tabs.map(tab => permissionRow(tab,false,true).row));
+      menu.append(row,group);
+    }
+    if (readCatalog && writeCatalog) {
+      readCatalog.onchange = () => { if (!readCatalog.checked) writeCatalog.checked = false; };
+      writeCatalog.onchange = () => { if (writeCatalog.checked) readCatalog.checked = true; };
+    }
+    function syncAccount() {
+      const level = accounts[email.value.trim().toLowerCase()]?.[catalog];
+      if (readCatalog) readCatalog.checked = level === 'read' || level === 'write';
+      if (writeCatalog) writeCatalog.checked = level === 'write';
+    }
+    email.oninput = syncAccount;
     async function refresh() {
-      const {accounts,audit} = await request('portalAdminSnapshot');
-      list(panel.querySelector('[data-accounts]'),Object.entries(accounts).map(([email,permissions]) =>
-        email + ' · ' + ({none:'No access',read:'Read only',write:'Read and write'}[permissions[catalog]] || 'No access')));
-      list(panel.querySelector('[data-audit]'),audit.length ? audit.map(event =>
+      const snapshot = await request('portalAdminSnapshot');
+      accounts = snapshot.accounts;
+      picker.replaceChildren(...Object.keys(accounts).sort().map(account => new Option(account,account)));
+      if (!email.value && accounts['treasurer@boneshakerssocialclub.com']) email.value = 'treasurer@boneshakerssocialclub.com';
+      syncAccount();
+      const rows = snapshot.audit.length ? snapshot.audit.map(event =>
         new Date(event.at).toLocaleString() + ' · ' + event.actor + ' · ' + event.action + ' · ' +
-        (event.style || [event.account,event.tab,event.previous,event.level].join(' · '))) : ['No recorded changes yet']);
+        (event.style || [event.account,event.tab,event.previous,event.level].join(' · '))) : ['No recorded changes yet'];
+      panel.querySelector('[data-audit]').replaceChildren(...rows.map(row =>
+        Object.assign(document.createElement('li'),{textContent:row})));
     }
     form.onsubmit = async event => {
       event.preventDefault();
       const button = form.querySelector('button');
-      const data = new FormData(form);
       button.disabled = true;
       try {
-        await request('portalSetPermission',{email:data.get('email'),tab:catalog,level:data.get('level')});
-        status.textContent = 'Access saved.';
+        const level = writeCatalog?.checked ? 'write' : readCatalog?.checked ? 'read' : 'none';
+        await request('portalSetPermission',{email:email.value,tab:catalog,level});
         await refresh();
-      } catch (error) { status.textContent = error.message; }
-      finally { button.disabled = false; }
+        status.textContent = 'Catalog access saved.';
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
     };
     try { await refresh(); }
     catch (error) { status.textContent = error.message; }
