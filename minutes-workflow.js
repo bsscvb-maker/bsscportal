@@ -1983,17 +1983,28 @@
     paintMailbox();
     const compose = panel('New message');
     compose.classList.add('club-mail-compose');
+    function emailFieldLabel(text, required) {
+      const label = element('span', text);
+      if (required) {
+        const mark = element('span', ' *');
+        mark.style.color = '#b71938';
+        mark.setAttribute('aria-hidden', 'true');
+        label.append(mark);
+      }
+      return label;
+    }
     function addressRow(label, control) {
       const row = element('label', '', 'club-mail-address-row');
-      row.append(element('span', label), control);
+      row.append(emailFieldLabel(label, control.required), control);
       return row;
     }
     const addresses = element('div', '', 'club-mail-addresses');
     const toRow = element('div', '', 'club-mail-address-row');
-    toRow.append(element('span', 'To *'), recipientField);
-    addresses.append(addressRow('From *', senders), toRow, addressRow('Cc', cc), addressRow('Bcc', bcc),
-      addressRow('Subject *', subject));
-    const messageField = field('Message *', note);
+    toRow.append(emailFieldLabel('To', true), recipientField);
+    addresses.append(addressRow('From', senders), toRow, addressRow('Cc', cc), addressRow('Bcc', bcc),
+      addressRow('Subject', subject));
+    const messageField = field('', note);
+    messageField.prepend(emailFieldLabel('Message', note.required));
     messageField.classList.add('club-mail-message');
     const settings = element('details', '', 'club-mail-settings');
     settings.append(element('summary', 'Sender settings'), mailboxActions, newMailbox);
