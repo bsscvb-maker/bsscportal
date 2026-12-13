@@ -3098,7 +3098,8 @@ function renderProductSpecifications(record){
   const details=$('productSpecifications');
   const appendList=(heading,items)=>{
     if(!items?.length)return;
-    const list=el('ul','','product-spec-list');
+    const list=el('ul');
+    list.className='product-spec-list';
     for(const item of items)list.append(el('li',item));
     details.append(el('h4',heading),list);
   };
@@ -3106,7 +3107,8 @@ function renderProductSpecifications(record){
   appendList('Care instructions',record.care);
   for(const [title,columns,measurements] of record.m||[]){
     const heading=el('h4',title);
-    const wrapper=el('div','','product-spec-table');
+    const wrapper=el('div');
+    wrapper.className='product-spec-table';
     const table=el('table');
     table.setAttribute('aria-label',title);
     const line=table.createTHead().insertRow();
@@ -3121,7 +3123,7 @@ function renderProductSpecifications(record){
       const label=el('th',name);
       label.scope='row';
       row.append(label);
-        for(const value of values)row.append(el('td',value.replaceAll(' ','\u00a0').replaceAll('-','‑')));
+      for(const value of values)row.append(el('td',value.replaceAll(' ','\u00a0').replaceAll('-','‑')));
     }
     wrapper.append(table);
     $('productMeasurements').append(heading,wrapper);
