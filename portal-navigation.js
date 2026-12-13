@@ -600,13 +600,84 @@
     await request('portalBikeWrite',{tab:'raw',row:rowNumber,column:columnIndex+1,value});
   };
 
+
+  const portalTabAttributes = {
+    bikenights:'data-bike-tab', bft:'data-bft-tab', finance:'data-finance-tab',
+    marketplace:'data-market-tab', membership:'data-membership-sheet',
+    sponsors:'data-sponsor-tab', sponsorsnew:'data-sn-view'
+  };
+  const moduleId = key => key === 'sponsorsnew' ? 'sponsors' : key;
+  const tabSlug = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  function tabKey(key, node) {
+    const attribute = portalTabAttributes[key];
+    const value = attribute && node?.getAttribute(attribute);
+    return value ? moduleId(key)+'/'+tabSlug(value) : '';
+  }
+  function canUse(user, key, tab, write = false) {
+    if (user.isAdmin) return true;
+    if (!isLimited(user)) return !write;
+    const moduleLevel = user.permissions[moduleId(key)];
+    const level = tab ? user.permissions[tab] ?? moduleLevel : moduleLevel;
+    return write ? moduleLevel === 'write' && level === 'write' : readable(moduleLevel) && readable(level);
+  }
+  let sessionUser;
+  new MutationObserver(() => {
+    if (!gate.classList.contains('hidden')) sessionUser = null;
+  }).observe(gate,{attributes:true,attributeFilter:['class']});
+  function activeTab(key) {
+    const attribute = portalTabAttributes[key];
+    return attribute ? document.querySelector('['+attribute+'].active') : null;
+  }
+  function restrictTabs(user, key) {
+    const attribute = portalTabAttributes[key];
+    if (!attribute || user.isAdmin || !isLimited(user)) return;
+    const buttons = [...document.querySelectorAll('button['+attribute+']')];
+    for (const button of buttons) {
+      button.hidden = !canUse(user,key,tabKey(key,button));
+      button.style.setProperty('display',button.hidden ? 'none' : '',button.hidden ? 'important' : '');
+    }
+    const current = buttons.find(button => button.classList.contains('active') && !button.hidden);
+    if (!current) buttons.find(button => !button.hidden)?.click();
+  }
+  document.addEventListener('click', event => {
+    if (!sessionUser || sessionUser.isAdmin || !isLimited(sessionUser)) return;
+    const key = moduleLoadingKey;
+    const attribute = portalTabAttributes[key];
+    const tab = attribute && event.target.closest('['+attribute+']');
+    if (tab && !canUse(sessionUser,key,tabKey(key,tab))) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  },true);
+  window.bsscEmbeddedPortalAccess = async (key, write) => {
+    const user = await identity();
+    if (write ? !canUse(user,key,'',true) : !allowed(user,key)) throw Error('This portal section is restricted for your account.');
+  };
+  const portalDataFetch = window.fetch;
+  window.fetch = function(input, options) {
+    const user = sessionUser;
+    const method = String(options?.method || input?.method || 'GET').toUpperCase();
+    if (user && !user.isAdmin && isLimited(user) && !['GET','HEAD','OPTIONS'].includes(method)) {
+      const url = new URL(typeof input === 'string' ? input : input?.url || input,location.href);
+      const safeRead = url.origin === new URL(endpoint).origin &&
+        /"action":"(?:portalAccess|portalBikeRead)"/.test(typeof options?.body === 'string' ? options.body : '');
+      if (!safeRead && !canUse(user,moduleLoadingKey,tabKey(moduleLoadingKey,activeTab(moduleLoadingKey)),true)) {
+        return Promise.reject(Error('This portal section is read only for your account.'));
+      }
+    }
+    return portalDataFetch.call(this,input,options);
+  };
   function allowed(user, key) {
     if (key === 'admin' || key === 'websiteAnalytics') return user.isAdmin && user.email === administrator;
     if (key === catalog) return canReadCatalog(user);
     if (key === bikeKey && (isLimited(user) || Object.hasOwn(user.permissions,bikeKey))) return canBike(user);
-    return !isLimited(user);
+    return !isLimited(user) || canUse(user,key);
   }
   function updateLinks(user) {
+    sessionUser = user;
+    document.getElementById('portalNoModuleAccess')?.remove();
+    const search = document.querySelector('.portal-search');
+    if (search) search.style.display = isLimited(user) ? 'none' : '';
     document.querySelectorAll('[data-module], [data-module-card]').forEach(node => {
       const key = node.dataset.module || node.dataset.moduleCard;
       node.style.setProperty('display', allowed(user,key) ? '' : 'none', allowed(user,key) ? '' : 'important');
@@ -620,7 +691,9 @@
         if (isLimited(user) && canReadCatalog(user)) return openModule(catalog);
         return;
       }
+      restrictTabs(user,key);
       openModule(key);
+      restrictTabs(user,key);
       if (key === 'admin') await showAccessControls();
     } catch (error) {
       if (key !== 'admin' && key !== 'websiteAnalytics' && key !== catalog) {
@@ -636,6 +709,22 @@
     if (isLimited(user)) {
       if (canReadCatalog(user)) openModule(catalog);
       else if (canBike(user)) openModule(bikeKey);
+      else {
+        const first = [...document.querySelectorAll('.sidebar [data-module]')].find(node => allowed(user,node.dataset.module));
+        if (first) await showModule(first.dataset.module);
+        else {
+          document.getElementById('dashboard').classList.add('hidden');
+          document.getElementById('detail').classList.remove('active');
+          const notice = document.createElement('p');
+          notice.textContent = 'No portal modules have been assigned to your account.';
+          const host = document.querySelector('main.main');
+          if (host && !document.getElementById('portalNoModuleAccess')) {
+            notice.id = 'portalNoModuleAccess';
+            notice.setAttribute('role','status');
+            host.append(notice);
+          }
+        }
+      }
       return;
     }
     if (user.isAdmin) return startSession();
@@ -667,7 +756,7 @@
         const key = button.dataset.module;
         const name = [...button.childNodes].filter(node => node.nodeType === 3)
           .map(node => node.textContent.trim()).filter(Boolean).join(' ') || button.textContent.trim();
-        const attr = tabAttributes[key];
+        const attr = portalTabAttributes[key] || tabAttributes[key];
         const tabs = sections[key] || (attr ? [...new Set([...document.querySelectorAll('button['+attr+']')]
           .map(tab => tab.textContent.trim()).filter(Boolean))] : []);
         return {key, name, tabs};
@@ -741,7 +830,7 @@
     const editors = new Map();
     const accountEmail = () => (picker.value || address.value).trim().toLowerCase();
     const savedLevel = key => accountEmail() === administrator ? 'write' : accounts[accountEmail()]?.[key] ??
-      (key.startsWith(bikeKey+'/') ? accounts[accountEmail()]?.[bikeKey] : 'none') ?? 'none';
+      (key.includes('/') ? accounts[accountEmail()]?.[key.split('/')[0]] : 'none') ?? 'none';
     const draftLevel = ([read,write]) => write.checked ? 'write' : read.checked ? 'read' : 'none';
     const changedRows = () => [...editors].filter(([key,boxes]) => draftLevel(boxes) !== savedLevel(key));
 
@@ -767,7 +856,7 @@
       });
       const availability = row.insertCell();
       availability.className = 'access-status';
-      availability.textContent = active ? 'Editable' : 'Pending';
+      availability.textContent = active ? (key.startsWith(bikeKey) || key === catalog ? 'Enforced by service' : key.includes('/') && !portalTabAttributes[key.split('/')[0]] ? 'Saved preference' : 'Portal setting') : 'Pending';
       if (active) editors.set(key,boxes);
       if (toggle) {
         const rows = children.map(child => drawRow(child.name,child.key));
@@ -785,7 +874,14 @@
     for (const {key,name,tabs} of modules) {
       if (key === bikeKey) {
         drawRow(name,key,Object.entries(bikeTabs).map(([tab,label]) => ({name:label,key:bikeKey+'/'+tab})));
-      } else drawRow(name,key === catalog ? key : '',tabs.map(label => ({name:label,key:''})));
+      } else {
+        const attribute = portalTabAttributes[key];
+        const controls = attribute ? [...document.querySelectorAll('button['+attribute+']')] : [];
+        drawRow(name,moduleId(key),tabs.map(label => {
+          const control = controls.find(button => button.textContent.trim() === label);
+          return {name:label,key:tabKey(key,control) || moduleId(key)+'/'+tabSlug(label)};
+        }));
+      }
     }
 
     function updateButtons() {
@@ -814,11 +910,11 @@
       const reflect = changedWrite => {
         if (changedWrite && write.checked) read.checked = true;
         if (!read.checked) write.checked = false;
-        if (key === bikeKey) for (const [tab,[tabRead,tabWrite]] of editors) {
-          if (tab.startsWith(bikeKey+'/')) { tabRead.checked = read.checked; tabWrite.checked = write.checked; }
+        if (!key.includes('/')) for (const [tab,[tabRead,tabWrite]] of editors) {
+          if (tab.startsWith(key+'/')) { tabRead.checked = read.checked; tabWrite.checked = write.checked; }
         }
-        if (key.startsWith(bikeKey+'/') && read.checked) {
-          const [parentRead,parentWrite] = editors.get(bikeKey);
+        if (key.includes('/') && read.checked) {
+          const [parentRead,parentWrite] = editors.get(key.split('/')[0]);
           parentRead.checked = true;
           if (write.checked) parentWrite.checked = true;
         }

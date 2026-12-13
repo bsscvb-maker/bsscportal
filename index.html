@@ -10380,7 +10380,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
           renderModuleLoading();
         }
       } else if (key === 'websiteAnalytics') { window.BSSCWebsiteAnalytics.render(taskGrid); }
-      else if (key === 'tracker') { taskGrid.innerHTML='';document.getElementById('trackerWorkspace').classList.add('active');const frame=document.getElementById('taskTrackerFrame');if(!frame.getAttribute('src'))frame.src='task-tracker-command.html?v=tracker-parity&load='+Date.now();
+      else if (key === 'tracker') { taskGrid.innerHTML='';document.getElementById('trackerWorkspace').classList.add('active');const frame=document.getElementById('taskTrackerFrame');if(!frame.getAttribute('src'))frame.src='task-tracker-command.html?v=20261213-access&load='+Date.now();
       } else if (key === 'shipments') {
         taskGrid.replaceChildren();
         document.getElementById('shipmentsWorkspace').classList.add('active');
@@ -10394,7 +10394,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
           }, {once:true});
           moduleLoadingStates.set('shipments', {pending:1,loaded:false,error:false});
           renderModuleLoading();
-          frame.src = 'shipments.html?embed=1&v=20261128-inline-copy';
+          frame.src = 'shipments.html?v=20261213-access';
         }
       } else if (key === 'storage') { taskGrid.innerHTML='';document.getElementById('storageWorkspace').classList.add('active');loadStorage();
       } else if (key === 'records' || key === 'volunteers') {
@@ -10716,7 +10716,7 @@ document.addEventListener('click',function(event){
 
 
 <script src="website-analytics.js?v=20261119"></script>
-<script src="portal-navigation.js?v=20261213-bike-permissions"></script>
+<script src="portal-navigation.js?v=20261213-all-access-settings"></script>
 <script src="bssc-lms.js?v=20261211-visible-reminder-deadline"></script>
 <script src="sister-membership.js?v=20261120-voting1"></script>
 <script src="bod-nominations-results.js?v=20261202-final-results"></script>
