@@ -548,9 +548,62 @@
   }
   const isLimited = user => !user.isAdmin && Object.keys(user.permissions).length > 0;
   const canReadCatalog = user => user.isAdmin || ['read','write'].includes(user.permissions[catalog]);
+  const bikeKey = 'bikenights';
+  const bikeTabs = {dashboard:'Dashboard',scorecard:'Club Scorecard',raw:'Raw Data - Bike Nights'};
+  const readable = level => level === 'read' || level === 'write';
+  const canBike = (user, tab, write = false) => {
+    const parent = user.permissions[bikeKey];
+    const child = tab ? user.permissions[bikeKey+'/'+tab] ?? parent : parent;
+    return user.isAdmin || (write ? parent === 'write' && child === 'write' : readable(parent) && readable(child));
+  };
+  const previousBikeLoader = loadBikeNightData;
+  const previousCellUpdate = updateSheetCell;
+  function applyBikeTabs(user) {
+    const buttons = [...document.querySelectorAll('[data-bike-tab]')];
+    for (const button of buttons) button.hidden = !canBike(user,button.dataset.bikeTab);
+    const active = buttons.find(button => !button.hidden && button.classList.contains('active')) ||
+      buttons.find(button => !button.hidden);
+    for (const button of buttons) button.classList.toggle('active',button === active);
+    for (const panel of document.querySelectorAll('[data-bike-panel]')) {
+      panel.classList.toggle('active',panel.dataset.bikePanel === active?.dataset.bikeTab);
+    }
+  }
+  loadBikeNightData = async function() {
+    const user = await identity();
+    if (user.isAdmin || !Object.hasOwn(user.permissions,bikeKey)) return previousBikeLoader();
+    applyBikeTabs(user);
+    const finish = beginModuleRequest(bikeKey);
+    let failed = false;
+    const data = {};
+    const ids = {dashboard:'bikeDashboardStatus',scorecard:'bikeScorecardStatus',raw:'bikeRawStatus'};
+    await Promise.all(Object.keys(bikeTabs).map(async tab => {
+      const status = document.getElementById(ids[tab]);
+      if (!canBike(user,tab)) { status.textContent = 'Access restricted.'; return; }
+      status.textContent = 'Loading…';
+      try { data[tab] = (await request('portalBikeRead',{tab})).values; }
+      catch (error) { failed = true; status.textContent = error.message; }
+    }));
+    if (data.dashboard) {
+      renderBikeNightDashboard(data.dashboard,data.scorecard || [],data.raw || []);
+      document.getElementById(ids.dashboard).textContent = 'Bike Nights dashboard loaded.';
+    }
+    if (data.scorecard) renderDataTable('bikeScorecardTable',ids.scorecard,data.scorecard,9,8);
+    if (data.raw) renderDataTable('bikeRawTable',ids.raw,data.raw,0,8,canBike(user,'raw',true)
+      ? {sheetName:bikeTabs.raw,spreadsheetId:BIKE_NIGHTS_SPREADSHEET_ID} : null);
+    finish(failed);
+  };
+  updateSheetCell = async function(spreadsheetId,sheetName,rowNumber,columnIndex,value) {
+    if (spreadsheetId !== BIKE_NIGHTS_SPREADSHEET_ID) return previousCellUpdate(...arguments);
+    const user = await identity();
+    if (user.isAdmin || !Object.hasOwn(user.permissions,bikeKey)) return previousCellUpdate(...arguments);
+    if (sheetName !== bikeTabs.raw || !canBike(user,'raw',true)) throw Error('Bike Nights write access is restricted.');
+    await request('portalBikeWrite',{tab:'raw',row:rowNumber,column:columnIndex+1,value});
+  };
+
   function allowed(user, key) {
     if (key === 'admin' || key === 'websiteAnalytics') return user.isAdmin && user.email === administrator;
     if (key === catalog) return canReadCatalog(user);
+    if (key === bikeKey && (isLimited(user) || Object.hasOwn(user.permissions,bikeKey))) return canBike(user);
     return !isLimited(user);
   }
   function updateLinks(user) {
@@ -582,6 +635,7 @@
     updateLinks(user);
     if (isLimited(user)) {
       if (canReadCatalog(user)) openModule(catalog);
+      else if (canBike(user)) openModule(bikeKey);
       return;
     }
     if (user.isAdmin) return startSession();
@@ -684,13 +738,15 @@
     let accounts = {};
     let loaded = false;
     let saving = false;
-    let readCatalog;
-    let writeCatalog;
+    const editors = new Map();
     const accountEmail = () => (picker.value || address.value).trim().toLowerCase();
-    const savedLevel = () => accountEmail() === administrator ? 'write' : accounts[accountEmail()]?.[catalog] || 'none';
-    const draftLevel = () => writeCatalog.checked ? 'write' : readCatalog.checked ? 'read' : 'none';
+    const savedLevel = key => accountEmail() === administrator ? 'write' : accounts[accountEmail()]?.[key] ??
+      (key.startsWith(bikeKey+'/') ? accounts[accountEmail()]?.[bikeKey] : 'none') ?? 'none';
+    const draftLevel = ([read,write]) => write.checked ? 'write' : read.checked ? 'read' : 'none';
+    const changedRows = () => [...editors].filter(([key,boxes]) => draftLevel(boxes) !== savedLevel(key));
 
-    function drawRow(name, active, children = []) {
+    function drawRow(name, key, children = []) {
+      const active = Boolean(key);
       const row = body.insertRow();
       const heading = document.createElement('th');
       heading.scope = 'row';
@@ -712,9 +768,9 @@
       const availability = row.insertCell();
       availability.className = 'access-status';
       availability.textContent = active ? 'Editable' : 'Pending';
-      if (active) [readCatalog,writeCatalog] = boxes;
+      if (active) editors.set(key,boxes);
       if (toggle) {
-        const rows = children.map(child => drawRow(child,false));
+        const rows = children.map(child => drawRow(child.name,child.key));
         for (const child of rows) { child.hidden = true; child.className = 'access-subtab'; }
         toggle.onclick = () => {
           const expanded = toggle.getAttribute('aria-expanded') === 'true';
@@ -726,12 +782,16 @@
     }
     const modules = permissionMenu();
     if (!modules.some(module => module.key === catalog)) modules.push({key:catalog,name:'Merchandise Catalog',tabs:[]});
-    for (const {key,name,tabs} of modules) drawRow(name,key === catalog,tabs);
+    for (const {key,name,tabs} of modules) {
+      if (key === bikeKey) {
+        drawRow(name,key,Object.entries(bikeTabs).map(([tab,label]) => ({name:label,key:bikeKey+'/'+tab})));
+      } else drawRow(name,key === catalog ? key : '',tabs.map(label => ({name:label,key:''})));
+    }
 
     function updateButtons() {
       const editable = loaded && !saving && Boolean(accountEmail()) && accountEmail() !== administrator && address.validity.valid;
-      const changed = draftLevel() !== savedLevel();
-      readCatalog.disabled = writeCatalog.disabled = !editable;
+      const changed = changedRows().length > 0;
+      for (const [read,write] of editors.values()) read.disabled = write.disabled = !editable;
       save.disabled = undo.disabled = !editable || !changed;
       address.disabled = Boolean(picker.value) || saving;
       picker.disabled = saving;
@@ -739,23 +799,34 @@
     function restoreSaved() {
       other.hidden = Boolean(picker.value);
       address.disabled = Boolean(picker.value);
-      const level = savedLevel();
-      readCatalog.checked = level === 'read' || level === 'write';
-      writeCatalog.checked = level === 'write';
+      for (const [key,[read,write]] of editors) {
+        const level = savedLevel(key);
+        read.checked = level === 'read' || level === 'write';
+        write.checked = level === 'write';
+      }
       updateButtons();
     }
     picker.onchange = address.oninput = () => {
       status.textContent = accountEmail() === administrator ? 'The Web Administrator has full catalog access.' : '';
       restoreSaved();
     };
-    readCatalog.onchange = () => {
-      if (!readCatalog.checked) writeCatalog.checked = false;
-      updateButtons();
-    };
-    writeCatalog.onchange = () => {
-      if (writeCatalog.checked) readCatalog.checked = true;
-      updateButtons();
-    };
+    for (const [key,[read,write]] of editors) {
+      const reflect = changedWrite => {
+        if (changedWrite && write.checked) read.checked = true;
+        if (!read.checked) write.checked = false;
+        if (key === bikeKey) for (const [tab,[tabRead,tabWrite]] of editors) {
+          if (tab.startsWith(bikeKey+'/')) { tabRead.checked = read.checked; tabWrite.checked = write.checked; }
+        }
+        if (key.startsWith(bikeKey+'/') && read.checked) {
+          const [parentRead,parentWrite] = editors.get(bikeKey);
+          parentRead.checked = true;
+          if (write.checked) parentWrite.checked = true;
+        }
+        updateButtons();
+      };
+      read.onchange = () => reflect(false);
+      write.onchange = () => reflect(true);
+    }
     undo.onclick = () => {
       restoreSaved();
       status.textContent = 'Unsaved changes undone.';
@@ -782,16 +853,18 @@
       event.preventDefault();
       if (save.disabled) return;
       const email = accountEmail();
-      const level = draftLevel();
+      const changes = changedRows().map(([key,boxes]) => [key,draftLevel(boxes)]);
       saving = true;
       updateButtons();
-      status.textContent = 'Saving catalog access…';
+      status.textContent = 'Saving access…';
       try {
-        const result = await request('portalSetPermission',{email,tab:catalog,level});
-        accounts[email] = result.permissions;
-        status.textContent = 'Catalog access saved.';
+        for (const [tab,level] of changes) {
+          const result = await request('portalSetPermission',{email,tab,level});
+          accounts[email] = result.permissions;
+        }
+        status.textContent = 'Access saved.';
         try { await refresh(); }
-        catch (error) { status.textContent = 'Catalog access saved. Activity could not be refreshed.'; }
+        catch (error) { status.textContent = 'Access saved. Activity could not be refreshed.'; }
       } catch (error) {
         status.textContent = error.message;
       } finally {
@@ -802,7 +875,7 @@
     const finish = beginModuleRequest('admin');
     try {
       await refresh();
-      status.textContent = 'Select an account to manage its catalog access.';
+      status.textContent = 'Select an account to manage its access.';
       finish(false);
     } catch (error) {
       status.textContent = error.message;
