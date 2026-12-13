@@ -35,7 +35,9 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
 .imgwrap img[hidden]{display:none!important}
 .filter-definitions{position:absolute;overflow:hidden}
 .swatches{justify-content:center;gap:9px}
-.swatch{width:23px;height:23px;border:2px solid #777}
+.swatch{width:25px;height:25px;min-height:0;border:2px solid #777;border-radius:50%;padding:0;cursor:pointer}
+.swatch[aria-pressed="true"]{outline:2px solid #fff;outline-offset:2px}
+.swatch:focus-visible{outline:2px solid #e26760;outline-offset:3px}
 .card-category{color:#cfcfcf;margin:0}
 .product-card .row{margin-top:auto}
 .card-actions{display:flex;gap:7px;align-items:center;justify-content:center;flex-wrap:wrap}
@@ -44,7 +46,7 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
 .preview-button{width:100%;min-height:36px;padding:6px 10px}
 #placement{width:min(540px,calc(100% - 26px));max-height:calc(100% - 26px);background:var(--market-panel);color:white;border:1px solid var(--market-line);border-radius:18px;padding:18px}
 #placement::backdrop{background:#000b}
-.placement-stage{cursor:crosshair;max-width:340px;margin:10px auto}
+.placement-stage{cursor:crosshair;max-width:425px;margin:10px auto}
 .placement-actions{display:flex;justify-content:flex-end}
 .placement-controls{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
 .placement-controls label{display:grid;flex:1;min-width:115px;font-size:.85rem}
@@ -85,6 +87,7 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
   <button id="applyPlacement">Apply preview</button>
   <button id="clearPlacement">Reset placement</button>
 </dialog>
+<script src="review-colors.js?v=20261213-photo-swatches"></script>
 <script>
 const products=[
   {"style": "LPC54V", "name": "Port & Co\u00ae Women's Core Cotton V-Neck Tee", "image": "https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w1ODIwM3xpbWFnZS9qcGVnfGFHVTNMMmhrWVM4ek1Ea3pNRFkxTnpnd05ETXhPQzgyTWpSWGVEY3lORWhmYm5Wc2JBfDE2YzZlNDdkM2ZmOTM1ZDE2NzRmOTZhN2E5ZWQyNTYxYmE3ZTY4ODIzZmU1MmQwYWIyY2FiOGU3MWY5YWRlNmQ", "url": "https://www.sanmar.com/p/6461_JetBlack", "categories": ["T-Shirts"], "color": "Jet Black", "palette": ["Black", "Heather Gray", "Pink", "Red", "White"], "variants": [{"style": "LPC54V", "name": "Port & Co\u00ae Women's Core Cotton V-Neck Tee", "url": "https://www.sanmar.com/p/6461_JetBlack"}]},
@@ -100,9 +103,9 @@ const products=[
   {"style": "C948", "name": "Port Authority\u00ae Outdoor UV Bucket Hat", "image": "https://cdnp.sanmar.com/medias/sys_master/images/images/h15/h3c/12701177774110/18280-Black-8-C948BlackFlatRight3-215W.jpg", "url": "https://www.sanmar.com/p/18280_Black", "categories": ["Headwear"], "color": "Black", "palette": ["Black", "White"], "variants": [{"style": "C948", "name": "Port Authority\u00ae Outdoor UV Bucket Hat", "url": "https://www.sanmar.com/p/18280_Black"}]},
   {"style": "108087", "name": "OGIO\u00ae Big Dome Duffel", "image": "https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3wxMDU4NDl8aW1hZ2UvanBlZ3xhR0kzTDJneE1DOHpNVEE0TXpVNE5UQTNOekkzT0M4Mk1qUlhlRGN5TkVoZmJuVnNiQXxmODg5ZjM5NzA3NmE2MmRlYmNlNGM4Y2E2YTdlODZmMDFhYjNhZGU5NWU3ZTQyOTdiYmJlZWI3MjczOGJjYWI5", "url": "https://www.sanmar.com/p/3025_Black", "categories": ["Bags"], "color": "Black", "palette": ["Black", "Pink", "Red"], "variants": [{"style": "108087", "name": "OGIO\u00ae Big Dome Duffel", "url": "https://www.sanmar.com/p/3025_Black"}]},
   {"style": "CCET0", "name": "Comfort Colors\u00ae Everyday Tote", "image": "https://cdnp.sanmar.com/medias/sys_master/images/h22/hcd/33100718833694/215W_75226_Black-0-CCET0BlackBagFront/215W-75226-Black-0-CCET0BlackBagFront.jpg", "url": "https://www.sanmar.com/p/75226_Black", "categories": ["Bags"], "color": "Black", "palette": ["Black", "Red"], "variants": [{"style": "CCET0", "name": "Comfort Colors\u00ae Everyday Tote", "url": "https://www.sanmar.com/p/75226_Black"}]},
-  {"style": "BG205", "name": "Port Authority\u00ae Commuter Backpack", "image": "https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w5OTA4MHxpbWFnZS9qcGVnfGFEYzVMMmhoT0M4ek1UQTRNelk0TlRrek56RTRNaTgyTWpSWGVEY3lORWhmYm5Wc2JBfDBkMzkxYzEyYjhiYTQ3MTgyMDc3MmU0MjU4OTdiZjYyNTFlMjI5MDcxMjUzMjdlY2YzYmIwY2QwMjdjZDA4MTk", "url": "https://www.sanmar.com/p/6567_Black", "categories": ["Bags"], "color": "Black", "palette": ["Black"], "variants": [{"style": "BG205", "name": "Port Authority\u00ae Commuter Backpack", "url": "https://www.sanmar.com/p/6567_Black"}]},
-  {"style": "BG514", "name": "Port Authority\u00ae 24-Can Cube Cooler", "image": "https://cdnp.sanmar.com/medias/?context=bWFzdGVyfGltYWdlc3wyMDAyOHxpbWFnZS9qcGVnfGFHWXhMMmcxTVM4eU9Ea3hNRFF6TWprME5ERTFPQXw0MmNiOGI2MWZiYWFhYmQwZGVmNjU1MGNkNTcyOWFlNzQ5NWUxNzNhNTM0Y2EyYTQzMjhjYWM3ZjU2YzgyZmU1", "url": "https://www.sanmar.com/p/8344_BlkBlk", "categories": ["Bags"], "color": "Black/ Black", "palette": ["Black"], "variants": [{"style": "BG514", "name": "Port Authority\u00ae 24-Can Cube Cooler", "url": "https://www.sanmar.com/p/8344_BlkBlk"}], "imageKind": "sketch"},
-  {"style": "BG112", "name": "Port Authority\u00ae Sling Pack", "image": "https://cdnp.sanmar.com/medias/sys_master/images/images/h28/h09/8868313038878/4027-Black-1-BG112BlackBagGA11-215W.jpg", "url": "https://www.sanmar.com/p/4027_Black", "categories": ["Bags"], "color": "Black", "palette": ["Black"], "variants": [{"style": "BG112", "name": "Port Authority\u00ae Sling Pack", "url": "https://www.sanmar.com/p/4027_Black"}]},
+  {"style": "BG205", "name": "Port Authority\u00ae Commuter Backpack", "image": "https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3wxNTQ3MDB8aW1hZ2UvanBlZ3xhREJsTDJnMVpDOHpNVEE0TXpZNE5qQTJPREkxTkM4Mk1qUlhlRGN5TkVoZmJuVnNiQXwzOWFhYzZjOTIzZTRkOGExMjc4M2NjMWE1NTc4MDBhNTQ5ODE5NTlkYjk3ZTdhNjRhODYzMTQ5YjllNjhjMTA2", "url": "https://www.sanmar.com/p/6567_Black", "categories": ["Bags"], "color": "Black", "palette": ["Black"], "variants": [{"style": "BG205", "name": "Port Authority\u00ae Commuter Backpack", "url": "https://www.sanmar.com/p/6567_Black"}]},
+  {"style": "BG514", "name": "Port Authority\u00ae 24-Can Cube Cooler", "image": "https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w3NTQ5OXxpbWFnZS9qcGVnfGFHRm1MMmcxWmk4ek1UQTRNemMxTVRZMk9UYzVNQzgyTWpSWGVEY3lORWhmYm5Wc2JBfDdlZTU1MGE2NjQ5MmRlOTMxYTUzODRmMWM4NzJmMGU3Zjg1MzMwMjhlYWE0YjE0OTk3Zjg4Y2YyYTQ1YzFmMmQ", "url": "https://www.sanmar.com/p/8344_BlkBlk", "categories": ["Bags"], "color": "Black/ Black", "palette": ["Black"], "variants": [{"style": "BG514", "name": "Port Authority\u00ae 24-Can Cube Cooler", "url": "https://www.sanmar.com/p/8344_BlkBlk"}]},
+  {"style": "BG112", "name": "Port Authority\u00ae Sling Pack", "image": "https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3wxODY4OTR8aW1hZ2UvanBlZ3xhR1E1TDJnM1l5OHpNVEE0TXpVNU5ESXhPVFUxTUM4Mk1qUlhlRGN5TkVoZmJuVnNiQXwzMWJiMTc1NmIzNGM0NTRjOGUwYWRhYjRjYzk1MWQzY2RlZDQzZDVmNTI0MjAzYWQzNTk0YjAzZGU2Y2UxZjU3", "url": "https://www.sanmar.com/p/4027_Black", "categories": ["Bags"], "color": "Black", "palette": ["Black"], "variants": [{"style": "BG112", "name": "Port Authority\u00ae Sling Pack", "url": "https://www.sanmar.com/p/4027_Black"}]},
   {"style": "DT6107", "name": "District\u00ae V.I.T.\u2122 Fleece Jogger", "image": "https://cdnp.sanmar.com/medias/sys_master/images/hda/h64/31769682608158/624Wx724H_10646_Black-12-DT6107BlackFlatFront3/624Wx724H-10646-Black-12-DT6107BlackFlatFront3.jpg", "url": "https://www.sanmar.com/p/10646_Black", "categories": ["Bottoms"], "color": "Black", "palette": ["Black", "Heather Gray"], "variants": [{"style": "DT6107", "name": "District\u00ae V.I.T.\u2122 Fleece Jogger", "url": "https://www.sanmar.com/p/10646_Black"}]},
   {"style": "BP60", "name": "Port Authority\u00ae Core Fleece Blanket", "image": "https://cdnp.sanmar.com/medias/sys_master/images/h1c/he4/14858594418718/215W_6897_Black-1-BP60BlackBlanketFront1/215W-6897-Black-1-BP60BlackBlanketFront1.jpg", "url": "https://www.sanmar.com/p/6897_Black", "categories": ["Accessories"], "color": "Black", "palette": ["Black", "Red"], "variants": [{"style": "BP60", "name": "Port Authority\u00ae Core Fleece Blanket", "url": "https://www.sanmar.com/p/6897_Black"}]},
   {"style": "A500", "name": "Port Authority\u00ae Full-Length Apron with Pockets", "image": "https://cdnp.sanmar.com/medias/sys_master/images/h88/hfc/30951657078814/624Wx724H_2714_Black-12-A500BlackFlatFront5/624Wx724H-2714-Black-12-A500BlackFlatFront5.jpg", "url": "https://www.sanmar.com/p/2714_Black", "categories": ["Accessories"], "color": "Black", "palette": ["Black", "Pink", "Red", "White"], "variants": [{"style": "A500", "name": "Port Authority\u00ae Full-Length Apron with Pockets", "url": "https://www.sanmar.com/p/2714_Black"}]},
@@ -2286,40 +2289,40 @@ const bsscArtwork='../assets/club-skull.webp';
 const artPlacements=new Map();
 // Percent coordinates are measured against each product-only photo in a square frame.
 const frontPlacements={
-  "LPC54V":[61,36,12],
-  "KP1500":[40,36,11],
-  "S535":[40,36,10],
-  "W668":[63,32,10],
-  "PC107":[50,41,25],
-  "S450":[63,42,10],
-  "J325":[63,39,11],
-  "J317":[63,40,11],
-  "J407":[65,49,10],
-  "JST58":[60,42,11],
+  "LPC54V":[40,35,10],
+  "KP1500":[39,35,9],
+  "S535":[40,34,9],
+  "W668":[63,32,9],
+  "PC107":[40,33,10],
+  "S450":[40,35,9],
+  "J325":[39,35,9],
+  "J317":[39,36,9],
+  "J407":null,
+  "JST58":[43,39,9],
   "C948":[51,29,12],
-  "108087":[68,41,12],
-  "CCET0":[50,63,25],
-  "BG205":null,
-  "BG514":[50,67,22],
-  "BG112":[69,66,12],
+  "108087":[60,37,15],
+  "CCET0":[50,64,22],
+  "BG205":[57,55,16],
+  "BG514":[52,49,19],
+  "BG112":[64,63,18],
   "DT6107":[59,28,9],
   "BP60":[53,33,15],
   "A500":[50,43,18],
   "TW51":[51,28,20],
   "KS01":[44,46,10],
-  "SP24":[64,34,10],
-  "EB602":[39,33,10],
-  "LK5434":[62,34,11],
-  "SW2860":[61,41,11],
-  "J852":[63,33,9],
-  "CO200":[62,48,10],
+  "SP24":[39,34,9],
+  "EB602":[38,26,8],
+  "LK5434":[39,33,9],
+  "SW2860":[39,37,9],
+  "J852":[39,32,8],
+  "CO200":[40,45,8],
   "EB755":[51,46,19],
-  "J763":[63,37,11],
-  "JST90":[61,42,11],
-  "BG0350":[49,42,25],
-  "CT89098101":[45,23,14],
-  "CT89240105":[52,35,15],
-  "BG700":[49,38,17],
+  "J763":[39,33,9],
+  "JST90":[45,37,9],
+  "BG0350":[50,42,22],
+  "CT89098101":[50,25,12],
+  "CT89240105":[51,40,16],
+  "BG700":[48,36,16],
   "LPST890":[62,31,8],
   "LST486":[65,32,10],
   "R103":null,
@@ -2327,154 +2330,288 @@ const frontPlacements={
   "C910":[50,14,12],
   "CTGF0622":null,
   "CTSC4223":[64,37,8],
-  "PE100":[51,33,14],
-  "437W":[63,41,11],
-  "ST651":[64,39,11],
-  "L500":[63,47,11],
-  "CS410":[63,42,11],
-  "8800":[64,40,11],
-  "ST640LS":[59,41,10],
-  "K600":[35,38,11],
-  "K683":[63,38,11],
-  "267020":[62,39,10],
-  "K110":[63,40,11],
-  "ST859":[49,38,21],
-  "DT6113":[50,38,24],
-  "DT6704":[50,38,24],
-  "ST241":[60,43,11],
-  "DT572":[50,44,23],
-  "LST280":[53,44,9],
-  "OG826":[62,46,10],
-  "NKFD9863":[40,38,11],
-  "NL9087":[50,40,23],
-  "PC78P":[61,27,9],
-  "L217":[62,42,10],
-  "RU551":[64,35,10],
-  "LNEA530":[61,46,10],
-  "OG821":[61,38,10],
-  "F152":[63,39,11],
-  "F700":[62,43,11],
-  "EB2560":[61,42,10],
+  "PE100":[51,25,11],
+  "437W":[39,35,9],
+  "ST651":[40,34,9],
+  "L500":[39,42,9],
+  "CS410":[40,37,9],
+  "8800":[40,35,9],
+  "ST640LS":[43,35,9],
+  "K600":[39,34,9],
+  "K683":[40,34,9],
+  "267020":[40,34,9],
+  "K110":[39,35,9],
+  "ST859":[43,34,9],
+  "DT6113":[40,33,9],
+  "DT6704":[40,34,9],
+  "ST241":[48,38,9],
+  "DT572":[40,35,9],
+  "LST280":[48,36,8],
+  "OG826":[39,47,9],
+  "NKFD9863":[40,34,9],
+  "NL9087":[41,34,9],
+  "PC78P":[57,28,8],
+  "L217":[40,36,9],
+  "RU551":[40,34,9],
+  "LNEA530":[40,38,8],
+  "OG821":[40,34,9],
+  "F152":[40,36,9],
+  "F700":[39,38,9],
+  "EB2560":[40,36,9],
   "STA35":[50,47,13],
-  "C916":[50,38,10],
+  "C916":[49,30,9],
   "632":[52,27,12],
-  "CT106980":[37,48,10],
-  "MRAW442":[62,39,11],
-  "NEA566":[63,35,11],
-  "J799":[66,48,10],
+  "CT106980":[40,43,9],
+  "MRAW442":[40,36,9],
+  "NEA566":[40,33,9],
+  "J799":[40,48,9],
   "PT333":[61,32,9],
-  "JST72":[62,43,11],
-  "J343":[61,36,11],
-  "L7710":[61,44,10],
-  "ST274":[61,44,10],
-  "MM3001":[63,40,11],
-  "CT105533":[37,47,10],
-  "TM1MW453":[62,40,10],
-  "EB502":[62,36,10],
-  "CT104293":[37,42,10],
-  "J123":[63,44,10],
-  "CT102524":[61,39,10],
-  "RA7400FZH":[59,44,10],
-  "LW100":[63,44,11],
-  "MM2020":[37,31,10],
-  "BB18000":[37,40,10],
-  "BB18007":[63,41,11],
-  "LW713":[61,42,11],
-  "K570":[63,42,11],
-  "LW680":[63,42,10],
-  "CT105532":[36,32,10],
-  "L663":[62,44,10],
-  "LK750":[62,39,10],
-  "TMA46418":[62,38,11],
-  "MM1041":[61,41,11],
-  "LOG111":[63,35,10],
-  "K321":[62,38,11],
-  "BB18401":[63,41,11],
-  "LK5602":[63,47,11],
-  "MM3021":[65,42,10],
-  "MM3032":[63,50,9],
-  "MRB1070":[50,36,20],
-  "425044":[50,62,10],
-  "MMB700":[49,31,17],
-  "MMB201":[49,50,21],
-  "TMB500":[49,45,20],
-  "BG619":[50,48,20],
-  "NKN1003478":[53,46,10],
-  "BG304":[50,59,18],
-  "BP40":[51,42,15],
-  "BG614":[51,40,21],
-  "NEB600":[50,54,20],
-  "98000":[56,48,12],
-  "97000":[47,42,16],
-  "94001":[50,44,21],
+  "JST72":[40,35,9],
+  "J343":[47,37,8],
+  "L7710":[49,41,8],
+  "ST274":[38,35,8],
+  "MM3001":[40,35,9],
+  "CT105533":[40,38,8],
+  "TM1MW453":[39,35,8],
+  "EB502":[39,29,8],
+  "CT104293":[40,37,8],
+  "J123":[40,42,9],
+  "CT102524":[39,34,8],
+  "RA7400FZH":[47,39,8],
+  "LW100":[40,36,9],
+  "MM2020":[40,28,8],
+  "BB18000":[39,35,9],
+  "BB18007":[40,36,9],
+  "LW713":[40,36,9],
+  "K570":[39,36,9],
+  "LW680":[40,35,9],
+  "CT105532":[39,30,8],
+  "L663":[40,35,9],
+  "LK750":[39,36,9],
+  "TMA46418":[39,33,9],
+  "MM1041":[40,35,9],
+  "LOG111":[39,34,9],
+  "K321":[40,36,9],
+  "BB18401":[40,37,9],
+  "LK5602":[39,38,9],
+  "MM3021":[39,39,9],
+  "MM3032":[37,39,8],
+  "MRB1070":[51,32,17],
+  "425044":[51,62,10],
+  "MMB700":[51,25,14],
+  "MMB201":[50,50,20],
+  "TMB500":[51,36,17],
+  "BG619":[50,47,18],
+  "NKN1003478":[53,47,10],
+  "BG304":[50,61,18],
+  "BP40":[51,32,14],
+  "BG614":[50,40,18],
+  "NEB600":[50,52,18],
+  "98000":[55,49,12],
+  "97000":[49,39,14],
+  "94001":[50,47,18],
   "NKDM3976":null,
-  "BG941":[51,44,13],
+  "BG941":[52,46,12],
   "S162":[41,41,10],
-  "DT1810":[60,32,9],
+  "DT1810":[57,30,8],
   "CT102776":[41,34,9],
   "CT103542":[58,40,9],
-  "ST349P":[62,37,10],
+  "ST349P":[61,33,9],
   "LST311":[63,42,10],
   "CTB11":[61,27,8],
   "RW25":[40,32,9],
   "973M":[60,28,9],
-  "LST350LS":[50,41,23],
-  "ST359":[50,45,24],
-  "400099":[63,43,10],
-  "ST672":[60,45,10],
-  "ST307":[51,41,21],
-  "NEA220":[63,42,11],
-  "ST512":[57,46,17],
-  "CSV60":[62,40,10],
+  "LST350LS":[45,36,9],
+  "ST359":[40,38,9],
+  "400099":[39,39,9],
+  "ST672":[47,38,8],
+  "ST307":[40,40,9],
+  "NEA220":[40,38,9],
+  "ST512":[44,41,9],
+  "CSV60":[40,37,8],
   "A705":[50,40,20],
   "A900":[50,47,17],
   "BG601":[50,65,17],
   "LACE":null,
   "CTA202":null,
-  "CTA267":[53,61,8],
+  "CTA267":[49,58,8],
   "CT105086":[50,43,17],
-  "BP90":[49,42,13],
+  "BP90":[55,27,13],
   "BP41":[50,47,22],
   "CT104485":[53,61,9],
   "CTGL0511":null,
   "STA05":[39,32,8],
   "WW4258":[61,28,9],
-  "WW4560":[64,35,10],
-  "WW3080":[63,41,10],
-  "RH79":[63,42,10],
-  "LNEA300":[63,45,10],
-  "NEA221":[63,42,10],
-  "CJ1614":[37,35,11],
+  "WW4560":[39,34,9],
+  "WW3080":[40,38,9],
+  "RH79":[39,37,9],
+  "LNEA300":[40,37,9],
+  "NEA221":[41,37,9],
+  "CJ1614":[39,35,9],
   "G100":[50,44,18]
 };
 const backMockups={
-  "J325":{"image":"https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w5OTAzNXxpbWFnZS9qcGVnfGFEQTRMMmd4WlM4ek1UQTRNekE1TWpNeE1qQTVOQzgyTWpSWGVEY3lORWhmYm5Wc2JBfDc5ZjcwMTU3MDZmODc5MWM2MDE1MDFiYzZiZmViNWNjNjBhODE2NmFlZWI1YmE4MmM3YWRiYThkMzFkYzIxZmQ","position":[51,44,32]},
-  "J317":{"image":"https://cdnp.sanmar.com/medias/sys_master/images/hcb/ha7/30948601102366/624Wx724H_5503_Black-13-J317BlackFlatBack/624Wx724H-5503-Black-13-J317BlackFlatBack.jpg","position":[50,41,34]},
-  "J407":{"image":"https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3wxOTQyMXxpbWFnZS9qcGVnfGFEa3dMMmcwTXk4ek1Ea3pNelV5TkRjME1qRTNOQzgyTWpSWGVEY3lORWhmYm5Wc2JBfDc2OGYzMzBiNjg5YTgzNmQwNDI2YTEyMzIzNzU2MmE3YmM5ODA0Zjk2YmZjYWM5MWFjZjNlODBjZTNlZGMzMGY","position":[51,47,37]},
-  "JST58":{"image":"https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w2NTE4MHxpbWFnZS9qcGVnfGFEWmxMMmczTXk4ek1Ea3pPRFV6TlRNMk1qVTVNQzgyTWpSWGVEY3lORWhmYm5Wc2JBfGMxMjNlYzQ0MDVkMDA4OWNiYTdjMTI3MWMwMjE5YTlhMWU3MTYyYmE1YTFiZjhkOTBhZWNjMWMxMTRhYjFmMmM","position":[50,42,29]},
-  "CO200":{"image":"https://cdnp.sanmar.com/medias/sys_master/images/h7c/h21/33155742990366/624Wx724H_75200_Black-13-CO200BlackFlatBack/624Wx724H-75200-Black-13-CO200BlackFlatBack.jpg","position":[50,56,34]},
-  "J763":{"image":"https://cdnp.sanmar.com/medias/sys_master/images/hf0/h1e/30947879682078/624Wx724H_1934_Black-13-J763BlackFlatBack4/624Wx724H-1934-Black-13-J763BlackFlatBack4.jpg","position":[50,38,34]},
-  "JST90":{"image":"https://cdnp.sanmar.com/medias/sys_master/images/h24/hdb/32495535456286/624Wx724H_3331_BlkBlk-13-JST90BlkBlkFormBack1/624Wx724H-3331-BlkBlk-13-JST90BlkBlkFormBack1.jpg","position":[48,42,32]},
-  "MRAW442":{"image":"https://cdnp.sanmar.com/medias/sys_master/images/h85/hae/33099064803358/624Wx724H_75887_PitchBlack-13-MRAW442PitchBlackFlatBack/624Wx724H-75887-PitchBlack-13-MRAW442PitchBlackFlatBack.jpg","position":[50,42,32]},
-  "J799":{"image":"https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w5MzExOHxpbWFnZS9qcGVnfGFEUTVMMmc1T0M4ek1Ea3pOelV6TlRjME1UazRNaTgyTWpSWGVEY3lORWhmYm5Wc2JBfDU4NTllZGQxNjQzODk2ZjBlZDRiMWRiN2JiOTFkMjM1NTUzYjA0OWMxYTVmZDY3ZWFmMTQyNDc3OWU4NjYwY2E","position":[51,53,35]},
-  "JST72":{"image":"https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w3NzMxNXxpbWFnZS9qcGVnfGFESTVMMmc0TlM4ek1Ea3lPVE16T1RJNE5UVXpOQzgyTWpSWGVEY3lORWhmYm5Wc2JBfGU1NTNjMzAxZDUyZjI5MjYzYjE5OTc0Y2RjMGNlOTQ3MDgyYzNhM2VmMGUwY2MxYTIwNDJmYWRmYWRiZjQwZDI","position":[49,45,30]},
-  "CT105533":{"image":"https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w3OTU5N3xpbWFnZS9qcGVnfGFHWXdMMmcyT1M4ek1Ea3pOekUwT1RZMk9UUXdOaTgyTWpSWGVEY3lORWhmYm5Wc2JBfGE4NDlhY2MyM2ZlMDQzYjE4OWIwNGViNWU5ZDllNGYwZDUwMmVjOGY0NzQ5NmMxODc5OGRkYjc3NTdiMDhkYWI","position":[50,56,31]},
-  "CT104293":{"image":"https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w5NTczMHxpbWFnZS9qcGVnfGFEZzVMMmcyTmk4ek1Ea3pOakUwTWpVM056WTVOQzgyTWpSWGVEY3lORWhmYm5Wc2JBfDI5YjJkY2IwYTI2OGQxNGExYjE3OTA5OTNlZWI1OGQ3OWFlYWNkOTRjZThjZmJiZjE5YWM0ZmIxMTYxMzRiM2U","position":[50,42,31]},
-  "J123":{"image":"https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w4NzA3MXxpbWFnZS9qcGVnfGFERXhMMmhoWXk4ek1Ea3pOekE1T1RjNU5qVXhNQzgyTWpSWGVEY3lORWhmYm5Wc2JBfDNjNzY1MDVjZmY0MGMzMmQ0MjcwYzc1MWYxZjczNWFiNTM5ZTEwYmQyMTU5NGJjYWQ4NGM5ZTBmZWMxMTdiOTM","position":[51,55,34]},
-  "CT102524":{"image":"https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3wxMTU1NDN8aW1hZ2UvanBlZ3xhR0U0TDJneU5TOHpNRGt6TnpFMU1URTNOamN6TkM4Mk1qUlhlRGN5TkVoZmJuVnNiQXxhYzA1OWE5MGJiMDBkYmU5NTQwMmNlMTAzZWZjMmEyODRiNmE4YzBjN2Q1ZjA3YzdkM2U3NGY2MjI4M2ZlODhj","position":[50,47,31]},
-  "RA7400FZH":{"image":"https://cdnp.sanmar.com/medias/sys_master/images/he1/h02/30950450987038/624Wx724H_73575_Black-13-RA7400FZHBlackFormBack/624Wx724H-73575-Black-13-RA7400FZHBlackFormBack.jpg","position":[52,52,27]}
+  "J325": {
+    "image": "https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w5OTAzNXxpbWFnZS9qcGVnfGFEQTRMMmd4WlM4ek1UQTRNekE1TWpNeE1qQTVOQzgyTWpSWGVEY3lORWhmYm5Wc2JBfDc5ZjcwMTU3MDZmODc5MWM2MDE1MDFiYzZiZmViNWNjNjBhODE2NmFlZWI1YmE4MmM3YWRiYThkMzFkYzIxZmQ",
+    "position": [
+      51,
+      44,
+      32
+    ]
+  },
+  "J317": {
+    "image": "https://cdnp.sanmar.com/medias/sys_master/images/hcb/ha7/30948601102366/624Wx724H_5503_Black-13-J317BlackFlatBack/624Wx724H-5503-Black-13-J317BlackFlatBack.jpg",
+    "position": [
+      50,
+      41,
+      34
+    ]
+  },
+  "J407": {
+    "image": "https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3wxOTQyMXxpbWFnZS9qcGVnfGFEa3dMMmcwTXk4ek1Ea3pNelV5TkRjME1qRTNOQzgyTWpSWGVEY3lORWhmYm5Wc2JBfDc2OGYzMzBiNjg5YTgzNmQwNDI2YTEyMzIzNzU2MmE3YmM5ODA0Zjk2YmZjYWM5MWFjZjNlODBjZTNlZGMzMGY",
+    "position": null
+  },
+  "JST58": {
+    "image": "https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w2NTE4MHxpbWFnZS9qcGVnfGFEWmxMMmczTXk4ek1Ea3pPRFV6TlRNMk1qVTVNQzgyTWpSWGVEY3lORWhmYm5Wc2JBfGMxMjNlYzQ0MDVkMDA4OWNiYTdjMTI3MWMwMjE5YTlhMWU3MTYyYmE1YTFiZjhkOTBhZWNjMWMxMTRhYjFmMmM",
+    "position": [
+      50,
+      42,
+      29
+    ]
+  },
+  "CO200": {
+    "image": "https://cdnp.sanmar.com/medias/sys_master/images/h7c/h21/33155742990366/624Wx724H_75200_Black-13-CO200BlackFlatBack/624Wx724H-75200-Black-13-CO200BlackFlatBack.jpg",
+    "position": [
+      50,
+      56,
+      34
+    ]
+  },
+  "J763": {
+    "image": "https://cdnp.sanmar.com/medias/sys_master/images/hf0/h1e/30947879682078/624Wx724H_1934_Black-13-J763BlackFlatBack4/624Wx724H-1934-Black-13-J763BlackFlatBack4.jpg",
+    "position": [
+      50,
+      38,
+      34
+    ]
+  },
+  "JST90": {
+    "image": "https://cdnp.sanmar.com/medias/sys_master/images/h24/hdb/32495535456286/624Wx724H_3331_BlkBlk-13-JST90BlkBlkFormBack1/624Wx724H-3331-BlkBlk-13-JST90BlkBlkFormBack1.jpg",
+    "position": [
+      48,
+      42,
+      32
+    ]
+  },
+  "MRAW442": {
+    "image": "https://cdnp.sanmar.com/medias/sys_master/images/h85/hae/33099064803358/624Wx724H_75887_PitchBlack-13-MRAW442PitchBlackFlatBack/624Wx724H-75887-PitchBlack-13-MRAW442PitchBlackFlatBack.jpg",
+    "position": [
+      50,
+      42,
+      32
+    ]
+  },
+  "J799": {
+    "image": "https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w5MzExOHxpbWFnZS9qcGVnfGFEUTVMMmc1T0M4ek1Ea3pOelV6TlRjME1UazRNaTgyTWpSWGVEY3lORWhmYm5Wc2JBfDU4NTllZGQxNjQzODk2ZjBlZDRiMWRiN2JiOTFkMjM1NTUzYjA0OWMxYTVmZDY3ZWFmMTQyNDc3OWU4NjYwY2E",
+    "position": [
+      51,
+      53,
+      35
+    ]
+  },
+  "JST72": {
+    "image": "https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w3NzMxNXxpbWFnZS9qcGVnfGFESTVMMmc0TlM4ek1Ea3lPVE16T1RJNE5UVXpOQzgyTWpSWGVEY3lORWhmYm5Wc2JBfGU1NTNjMzAxZDUyZjI5MjYzYjE5OTc0Y2RjMGNlOTQ3MDgyYzNhM2VmMGUwY2MxYTIwNDJmYWRmYWRiZjQwZDI",
+    "position": [
+      49,
+      45,
+      30
+    ]
+  },
+  "CT105533": {
+    "image": "https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w3OTU5N3xpbWFnZS9qcGVnfGFHWXdMMmcyT1M4ek1Ea3pOekUwT1RZMk9UUXdOaTgyTWpSWGVEY3lORWhmYm5Wc2JBfGE4NDlhY2MyM2ZlMDQzYjE4OWIwNGViNWU5ZDllNGYwZDUwMmVjOGY0NzQ5NmMxODc5OGRkYjc3NTdiMDhkYWI",
+    "position": [
+      50,
+      56,
+      31
+    ]
+  },
+  "CT104293": {
+    "image": "https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w5NTczMHxpbWFnZS9qcGVnfGFEZzVMMmcyTmk4ek1Ea3pOakUwTWpVM056WTVOQzgyTWpSWGVEY3lORWhmYm5Wc2JBfDI5YjJkY2IwYTI2OGQxNGExYjE3OTA5OTNlZWI1OGQ3OWFlYWNkOTRjZThjZmJiZjE5YWM0ZmIxMTYxMzRiM2U",
+    "position": [
+      50,
+      42,
+      31
+    ]
+  },
+  "J123": {
+    "image": "https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w4NzA3MXxpbWFnZS9qcGVnfGFERXhMMmhoWXk4ek1Ea3pOekE1T1RjNU5qVXhNQzgyTWpSWGVEY3lORWhmYm5Wc2JBfDNjNzY1MDVjZmY0MGMzMmQ0MjcwYzc1MWYxZjczNWFiNTM5ZTEwYmQyMTU5NGJjYWQ4NGM5ZTBmZWMxMTdiOTM",
+    "position": [
+      51,
+      55,
+      34
+    ]
+  },
+  "CT102524": {
+    "image": "https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3wxMTU1NDN8aW1hZ2UvanBlZ3xhR0U0TDJneU5TOHpNRGt6TnpFMU1URTNOamN6TkM4Mk1qUlhlRGN5TkVoZmJuVnNiQXxhYzA1OWE5MGJiMDBkYmU5NTQwMmNlMTAzZWZjMmEyODRiNmE4YzBjN2Q1ZjA3YzdkM2U3NGY2MjI4M2ZlODhj",
+    "position": [
+      50,
+      47,
+      31
+    ]
+  },
+  "RA7400FZH": {
+    "image": "https://cdnp.sanmar.com/medias/sys_master/images/he1/h02/30950450987038/624Wx724H_73575_Black-13-RA7400FZHBlackFormBack/624Wx724H-73575-Black-13-RA7400FZHBlackFormBack.jpg",
+    "position": [
+      52,
+      52,
+      27
+    ]
+  }
 };
-const defaultBackStyles=new Set(['J407','J799','J123','CO200']);
+const defaultBackStyles=new Set(['J799','J123','CO200']);
 const chosenSides=new Map();
-function mockupSide(product){
-  return chosenSides.get(product.style)||(defaultBackStyles.has(product.style)?'back':'front');
+const chosenColors=new Map();
+const swatchColors={'Black':'#202020','White':'#fff','Heather Gray':'#a4a4a4','Red':'#cf2635','Pink':'#eb8bb5'};
+function baseFamily(product){
+  const name=product.color.toLowerCase();
+  if(/^white\b/.test(name))return 'White';
+  if(/pink|raspberry|fuchsia/.test(name))return 'Pink';
+  if(/^red|^engine red|^scarlet|^crimson/.test(name))return 'Red';
+  if(/black/.test(name))return 'Black';
+  if(/heather/.test(name))return 'Heather Gray';
+  return product.palette[0];
 }
+function colorOptions(product){
+  return typeof sanMarReviewColors==="undefined"?{}:sanMarReviewColors[product.style]||{};
+}
+function selectedColor(product){
+  if(chosenColors.has(product.style))return chosenColors.get(product.style);
+  const filter=$('color').value;
+  return filter&&colorOptions(product)[filter]?filter:null;
+}
+function canShowBack(product){
+  if(!backMockups[product.style])return false;
+  const option=colorOptions(product)[selectedColor(product)];
+  return option?Boolean(option.back):true;
+}
+function mockupSide(product){
+  const preferred=chosenSides.get(product.style)||(defaultBackStyles.has(product.style)?'back':'front');
+  return preferred==='back'&&canShowBack(product)?'back':'front';
+}
+function photoOffset(product){return product.style==='BG514'?20:0}
 function surfaceFor(product,side){
-  if(side==='back'&&backMockups[product.style])return backMockups[product.style];
-  return {image:product.image,imageKind:product.imageKind,position:frontPlacements[product.style]};
+  const family=selectedColor(product);
+  const option=colorOptions(product)[family];
+  if(option){
+    return side==='back'
+      ?{image:option.back,position:option.backPlacement,color:option.name,family}
+      :{image:option.image,position:option.placement,color:option.name,family};
+  }
+  if(side==='back'&&backMockups[product.style])return {...backMockups[product.style],color:product.color,family:baseFamily(product)};
+  return {image:product.image,imageKind:product.imageKind,position:frontPlacements[product.style],color:product.color,family:baseFamily(product)};
 }
 function artworkKey(product,side){
-  return product.style+':'+side;
+  return [product.style,side,selectedColor(product)||'base'].join(':');
 }
 function artworkFor(product,side){
   const saved=artPlacements.get(artworkKey(product,side));
@@ -2503,12 +2640,15 @@ function updatePlacement(){
 function openPlacement(product,side){
   const surface=surfaceFor(product,side);
   if(!surface.image)return;
-  activePlacement={key:artworkKey(product,side),x:50,y:48,size:16,url:bsscArtwork,...artworkFor(product,side)};
+  const pirate=product.style==='J407';
+  activePlacement={key:artworkKey(product,side),x:pirate?39:50,y:pirate?42:48,size:pirate?10:16,url:pirate?undefined:bsscArtwork,...artworkFor(product,side)};
   $('placementTitle').textContent=product.name+(backMockups[product.style]?' · '+(side==='back'?'Back':'Front'):'');
   $('placementProduct').classList.toggle('sketch',surface.imageKind==='sketch');
-  $('placementProduct').classList.toggle('light',product.color==='White');
-  $('placementHint').textContent=surface.imageKind==='sketch'?'Supplier sketch. Click or tap to place the artwork.':'Click or tap the product to position the image.';
+  $('placementProduct').classList.toggle('light',['White','Heather Gray','Pink'].includes(surface.family));
+  $('placementHint').textContent=pirate&&!activePlacement.url?'Choose the pirate artwork, then place it on the front chest.':
+    surface.imageKind==='sketch'?'Supplier sketch. Click or tap to place the artwork.':'Click or tap the product to position the image.';
   $('placementProduct').src=surface.image;
+  $('placementProduct').style.transform='translateY('+photoOffset(product)+'%)';
   $('placementProduct').alt=product.name+' '+side;
   $('artFile').value='';
   $('placementX').value=activePlacement.x;
@@ -2568,25 +2708,33 @@ sides.className='mockup-sides';
 const categoryLabel=el('small',catalogCategories(p).join(' / '));
 categoryLabel.className='card-category';
 const colorLabel=el('small');
+const swatches=el('div');
+swatches.className='swatches';
 const preview=el('button');
 preview.className='preview-button';
 const setSide=side=>{
   const surface=surfaceFor(p,side);
   const placement=artworkFor(p,side);
   img.classList.toggle('sketch',surface.imageKind==='sketch');
-  img.classList.toggle('light',p.color==='White');
+  img.classList.toggle('light',['White','Heather Gray','Pink'].includes(surface.family));
   img.alt=p.name+(backMockups[p.style]?' '+side:'');
   img.hidden=!surface.image;
   unavailable.hidden=Boolean(surface.image);
+  img.style.transform='translateY('+photoOffset(p)+'%)';
   if(surface.image)img.src=surface.image;
   else img.removeAttribute('src');
   placeArtwork(artwork,surface.image?placement:null);
   preview.disabled=!surface.image;
-  preview.textContent=placement?'Adjust logo placement':'Place logo';
+  preview.textContent=placement?'Adjust logo placement':p.style==='J407'?'Add pirate artwork':'Place logo';
   preview.setAttribute('aria-label',preview.textContent+' on '+p.name+(backMockups[p.style]?' '+side:''));
   preview.onclick=()=>openPlacement(p,side);
-  colorLabel.textContent=surface.imageKind==='sketch'?'Supplier product sketch':surface.image?'Shown in '+p.color:'Catalog color: '+p.color;
-  for(const button of sides.children)button.setAttribute('aria-pressed',String(button.dataset.side===side));
+  colorLabel.textContent=surface.imageKind==='sketch'?'Supplier product sketch':surface.image?'Shown in '+surface.color:'Catalog color: '+surface.color;
+  for(const button of sides.children){
+    button.setAttribute('aria-pressed',String(button.dataset.side===side));
+    button.disabled=button.dataset.side==='back'&&!canShowBack(p);
+    button.title=button.disabled?'Back photo unavailable in this color':'';
+  }
+  for(const button of swatches.children)button.setAttribute('aria-pressed',String(button.dataset.family===(selectedColor(p)||'')));
 };
 if(backMockups[p.style]){
   sides.setAttribute('role','group');
@@ -2601,12 +2749,32 @@ if(backMockups[p.style]){
     sides.append(button);
   }
 }
+const variantsByColor=colorOptions(p);
+const availableChoices=[
+  [baseFamily(p),{name:p.color,image:p.image},''],
+  ...Object.entries(variantsByColor).map(([family,option])=>[family,option,family])
+];
+for(const [family,option,key] of availableChoices){
+  if(!family||!option.image)continue;
+  const chip=el('button');
+  chip.type='button';
+  chip.className='swatch';
+  chip.dataset.family=key;
+  chip.style.background=swatchColors[family];
+  chip.title=option.name;
+  chip.setAttribute('aria-label','Show '+p.name+' in '+option.name);
+  chip.onclick=()=>{
+    chosenColors.set(p.style,chip.dataset.family||null);
+    setSide(mockupSide(p));
+  };
+  swatches.append(chip);
+}
 img.onerror=()=>{img.hidden=true;artwork.hidden=true;unavailable.hidden=false;preview.disabled=true};
 setSide(mockupSide(p));
 card.append(photo);
 if(backMockups[p.style])card.append(sides);
 card.append(el('h2',p.name),categoryLabel,colorLabel);
-const swatches=el('div');swatches.className='swatches';const colors={'Black':'#151515','White':'#ffffff','Heather Gray':'#a4a4a4','Red':'#cf2635','Pink':'#eb8bb5'};for(const family of p.palette){const dot=el('span');dot.className='swatch';dot.style.background=colors[family];dot.title=family;dot.setAttribute('aria-label',family);swatches.append(dot)}card.append(swatches);const row=el('div');row.className='row';const a=el('div');a.className='variant-links';for(const variant of p.variants){const link=el('a',variant.style);link.href=variant.url;link.target='_blank';link.rel='noopener';a.append(link)}const check=el('input');check.type='checkbox';check.className='pick';check.checked=selected.has(p.style);check.setAttribute('aria-label','Select '+p.style);check.onchange=()=>{if(check.checked)selected.add(p.style);else selected.delete(p.style);saveChoices('bssc-sanmar-selection',selected);status(list);if($('view').value==='selected')render()};row.append(a,check);
+card.append(swatches);const row=el('div');row.className='row';const a=el('div');a.className='variant-links';for(const variant of p.variants){const link=el('a',variant.style);link.href=variant.url;link.target='_blank';link.rel='noopener';a.append(link)}const check=el('input');check.type='checkbox';check.className='pick';check.checked=selected.has(p.style);check.setAttribute('aria-label','Select '+p.style);check.onchange=()=>{if(check.checked)selected.add(p.style);else selected.delete(p.style);saveChoices('bssc-sanmar-selection',selected);status(list);if($('view').value==='selected')render()};row.append(a,check);
 const isRuledOut=ruledOut.has(p.style);
 check.disabled=isRuledOut;
 const decision=el('button',isRuledOut?'Restore':'Rule out');
