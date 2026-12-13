@@ -50,7 +50,7 @@ function doPost(event) {
     const body = event.postData.contents;
     if (body.length > 7150000) throw Error('Choose a document up to 5 MB.');
     const request = JSON.parse(body);
-    if (['portalAccess', 'portalAdminSnapshot', 'portalSetPermission', 'portalSetCatalogRemoval'].includes(request.action)) {
+    if (['portalAccess', 'portalAdminSnapshot', 'portalSetPermission', 'portalSetCatalogRemoval', 'portalBikeRead', 'portalBikeWrite'].includes(request.action)) {
       return minutesOutput_({ok: true, ...portalControlRequest_(request, minutesIdentity_(request.token))});
     }
     if (request.minutesToken) return minutesOutput_({ok: true, ...minutesReadLink_(request)});
@@ -1275,6 +1275,7 @@ function portalControlSave_(state) {
 function portalControlRequest_(request, email) {
   const {action} = request;
   const isAdmin = email === PORTAL_WEB_ADMIN;
+  if (action === 'portalBikeRead' || action === 'portalBikeWrite') return portalBikeRequest_(request, email);
   const adminAction = action === 'portalAdminSnapshot' || action === 'portalSetPermission';
   minutesRequire_(!adminAction || isAdmin, 'Only the web administrator can manage portal access.');
   if (action === 'portalAccess') {
@@ -1323,6 +1324,50 @@ function portalControlRequest_(request, email) {
     state.audit.push({...event, action: removed ? 'Remove catalog style' : 'Restore catalog style', style});
     portalControlSave_(state);
     return {style, removed};
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+const PORTAL_BIKE_TABS = {
+  dashboard: ['Dashboard', 'A1:L54'],
+  scorecard: ['Club Scorecard', 'A1:H220'],
+  raw: ['Raw Data - Bike Nights', 'A1:H220']
+};
+
+function portalBikeAuthorized_(permissions, tab, write) {
+  const moduleLevel = permissions.bikenights;
+  const tabLevel = permissions['bikenights/' + tab] ?? moduleLevel;
+  const allowed = write ? ['write'] : ['read', 'write'];
+  return allowed.includes(moduleLevel) && allowed.includes(tabLevel);
+}
+
+function portalBikeRequest_(request, email) {
+  const {tab, row, column, value} = request;
+  const write = request.action === 'portalBikeWrite';
+  minutesRequire_(Object.hasOwn(PORTAL_BIKE_TABS, tab), 'Choose a Bike Nights tab.');
+  const [name, range] = PORTAL_BIKE_TABS[tab];
+  const authorize = () => {
+    if (email === PORTAL_WEB_ADMIN) return;
+    const permissions = portalControlState_().accounts[email] || {};
+    minutesRequire_(portalBikeAuthorized_(permissions, tab, write), 'Bike Nights access denied.');
+  };
+  const sheet = () => SpreadsheetApp.openById('1rXMHIVq52X3kqj_ICz7g8oZoD_eXR_0qHP7bZ9jhU0k').getSheetByName(name);
+  if (!write) {
+    authorize();
+    return {values: sheet().getRange(range).getDisplayValues()};
+  }
+  minutesRequire_(tab === 'raw' && Number.isInteger(row) && row >= 2 && row <= 220 &&
+    Number.isInteger(column) && column >= 1 && column <= 8, 'Choose an editable Bike Nights data cell.');
+  minutesRequire_(typeof value === 'boolean' || Number.isFinite(value) ||
+    typeof value === 'string' && value.length <= 5000 && !value.trimStart().startsWith('='), 'Enter a plain cell value.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    authorize();
+    sheet().getRange(row, column).setValue(value);
+    SpreadsheetApp.flush();
+    return {saved: true};
   } finally {
     lock.releaseLock();
   }
