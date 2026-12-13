@@ -177,7 +177,7 @@
 (() => {
   const names = {
     home:'home', bikenights:'bike-nights', bft:'bikes-for-tykes', records:'club-records',
-    volunteers:'events-and-volunteers', finance:'finance', marketplace:'marketplace',
+    volunteers:'events-and-volunteers', finance:'finance', marketplace:'marketplace', merchandiseCatalog:'merchandise-catalog',
     membership:'membership', shipments:'shipments', sponsorsnew:'sponsorships',
     storage:'storage-inventory', tracker:'task-tracker', websiteAnalytics:'website-analytics',
     admin:'administration'
