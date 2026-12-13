@@ -615,6 +615,7 @@
       });
   }
 
+
   async function showAccessControls() {
     const host = document.getElementById('adminWorkspace');
     let panel = document.getElementById('portalAccessControls');
@@ -622,93 +623,180 @@
       panel = document.createElement('section');
       panel.className = 'admin-card';
       panel.id = 'portalAccessControls';
-      panel.style.gridColumn = '1 / -1';
-      panel.innerHTML = '<h2>Portal access</h2><div class="admin-card-body"><form><label>Account <input type="email" name="email" list="portalPermissionAccounts" required placeholder="Google email address"></label> <datalist id="portalPermissionAccounts"></datalist><button type="submit">Save access</button><p>Read allows viewing. Write also allows changes. Modules marked Pending are awaiting server-side permissions.</p><div data-permission-menu></div></form><p role="status"></p><h3>Access and catalog activity</h3><ul data-audit></ul></div>';
       host.prepend(panel);
     }
+    panel.innerHTML = `
+      <style>
+        #portalAccessControls { grid-column:1/-1 }
+        #portalAccessControls .access-toolbar { display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:12px 0 }
+        #portalAccessControls [hidden] { display:none !important }
+        #portalAccessControls .access-toolbar label { display:grid;gap:4px;flex:1 1 235px }
+        #portalAccessControls input[type=email],#portalAccessControls select { padding:8px;border:1px solid #8e9ba8;border-radius:4px;background:white;color:#142334 }
+        #portalAccessControls button { padding:8px 13px;border:1px solid #66798d;border-radius:4px;background:white;color:#142334;font-weight:700 }
+        #portalAccessControls button[type=submit] { background:#174a75;color:white;border-color:#174a75 }
+        #portalAccessControls button:disabled { opacity:.5 }
+        #portalAccessControls table { width:100%;border-collapse:collapse;font-size:.92rem }
+        #portalAccessControls th,#portalAccessControls td { padding:8px 10px;border-bottom:1px solid #c5d0da;text-align:left }
+        #portalAccessControls thead { background:#e8eef4;color:#142334 }
+        #portalAccessControls td:nth-child(2),#portalAccessControls td:nth-child(3) { width:75px }
+        #portalAccessControls .access-subtab th { padding-left:29px;font-weight:400 }
+        #portalAccessControls .access-status { color:#40566c }
+        #portalAccessControls input[type=checkbox] { width:17px;height:17px;accent-color:#174a75 }
+      </style>
+      <h2>Portal access</h2>
+      <div class="admin-card-body">
+        <form>
+          <div class="access-toolbar">
+            <label>Account <select name="account"></select></label>
+            <label data-other hidden>Google email <input type="email" name="address" autocomplete="off"></label>
+            <button type="submit" disabled>Save changes</button>
+            <button type="button" data-undo disabled>Undo changes</button>
+          </div>
+          <p role="status" aria-live="polite">Loading permissions…</p>
+          <table aria-label="Module permissions">
+            <thead><tr><th scope="col">Module or tab</th><th scope="col">Read</th><th scope="col">Write</th><th scope="col">Status</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </form>
+        <details><summary>Access and catalog activity</summary><ul data-audit></ul></details>
+      </div>`;
     const form = panel.querySelector('form');
-    const email = form.elements.email;
-    const status = panel.querySelector('[role=status]');
-    const menu = panel.querySelector('[data-permission-menu]');
-    menu.replaceChildren();
-    const picker = panel.querySelector('datalist');
+    const picker = form.elements.account;
+    const address = form.elements.address;
+    const other = form.querySelector('[data-other]');
+    const status = form.querySelector('[role=status]');
+    const save = form.querySelector('button[type=submit]');
+    const undo = form.querySelector('[data-undo]');
+    const body = form.querySelector('tbody');
+    const directory = {
+      'president@boneshakerssocialclub.com':'Todd Humphrey · President',
+      'secretary@boneshakerssocialclub.com':'Amy Melfy · Secretary',
+      'treasurer@boneshakerssocialclub.com':'Tracy Hatfield · Treasurer',
+      'purchasing@boneshakerssocialclub.com':'Purchasing Club',
+      'bsscvb@gmail.com':'BoneShakers Social Club'
+    };
     let accounts = {};
+    let loaded = false;
+    let saving = false;
     let readCatalog;
     let writeCatalog;
-    function permissionRow(name, enabled, nested = false) {
-      const row = document.createElement('div');
-      row.className = 'admin-row';
-      if (nested) row.style.paddingInlineStart = '1.75rem';
-      const title = Object.assign(document.createElement('strong'),{textContent:name});
-      const controls = document.createElement('div');
+    const accountEmail = () => (picker.value || address.value).trim().toLowerCase();
+    const savedLevel = () => accounts[accountEmail()]?.[catalog] || 'none';
+    const draftLevel = () => writeCatalog.checked ? 'write' : readCatalog.checked ? 'read' : 'none';
+
+    function drawRow(name, active, children = []) {
+      const row = body.insertRow();
+      const heading = document.createElement('th');
+      heading.scope = 'row';
+      row.append(heading);
+      let toggle;
+      if (children.length) {
+        toggle = Object.assign(document.createElement('button'),{type:'button',textContent:name});
+        toggle.setAttribute('aria-expanded','false');
+        heading.append(toggle);
+      } else heading.textContent = name;
       const boxes = ['Read','Write'].map(permission => {
-        const label = document.createElement('label');
         const input = document.createElement('input');
         input.type = 'checkbox';
-        input.disabled = !enabled;
-        input.setAttribute('aria-label', name + ' ' + permission);
-        label.append(input, ' ' + permission + ' ');
-        controls.append(label);
+        input.disabled = true;
+        input.setAttribute('aria-label',name + ' ' + permission);
+        row.insertCell().append(input);
         return input;
       });
-      if (!enabled) controls.append(' · Pending');
-      row.append(title, controls);
-      return {row, boxes};
-    }
-    for (const {key,name,tabs} of permissionMenu()) {
-      const enabled = key === catalog;
-      const {row,boxes} = permissionRow(name,enabled);
-      if (enabled) [readCatalog,writeCatalog] = boxes;
-      if (!tabs.length) {
-        menu.append(row);
-        continue;
+      const availability = row.insertCell();
+      availability.className = 'access-status';
+      availability.textContent = active ? 'Editable' : 'Pending';
+      if (active) [readCatalog,writeCatalog] = boxes;
+      if (toggle) {
+        const rows = children.map(child => drawRow(child,false));
+        for (const child of rows) { child.hidden = true; child.className = 'access-subtab'; }
+        toggle.onclick = () => {
+          const expanded = toggle.getAttribute('aria-expanded') === 'true';
+          toggle.setAttribute('aria-expanded',String(!expanded));
+          for (const child of rows) child.hidden = expanded;
+        };
       }
-      const group = document.createElement('details');
-      const summary = document.createElement('summary');
-      summary.textContent = name + ' tabs';
-      group.append(summary,...tabs.map(tab => permissionRow(tab,false,true).row));
-      menu.append(row,group);
+      return row;
     }
-    if (readCatalog && writeCatalog) {
-      readCatalog.onchange = () => { if (!readCatalog.checked) writeCatalog.checked = false; };
-      writeCatalog.onchange = () => { if (writeCatalog.checked) readCatalog.checked = true; };
+    const modules = permissionMenu();
+    if (!modules.some(module => module.key === catalog)) modules.push({key:catalog,name:'Merchandise Catalog',tabs:[]});
+    for (const {key,name,tabs} of modules) drawRow(name,key === catalog,tabs);
+
+    function updateButtons() {
+      const editable = loaded && !saving && Boolean(accountEmail()) && accountEmail() !== administrator && address.validity.valid;
+      const changed = draftLevel() !== savedLevel();
+      readCatalog.disabled = writeCatalog.disabled = !editable;
+      save.disabled = undo.disabled = !editable || !changed;
+      address.disabled = Boolean(picker.value) || saving;
+      picker.disabled = saving;
     }
-    function syncAccount() {
-      const level = accounts[email.value.trim().toLowerCase()]?.[catalog];
-      if (readCatalog) readCatalog.checked = level === 'read' || level === 'write';
-      if (writeCatalog) writeCatalog.checked = level === 'write';
+    function restoreSaved() {
+      other.hidden = Boolean(picker.value);
+      address.disabled = Boolean(picker.value);
+      const level = savedLevel();
+      readCatalog.checked = level === 'read' || level === 'write';
+      writeCatalog.checked = level === 'write';
+      updateButtons();
     }
-    email.oninput = syncAccount;
+    picker.onchange = address.oninput = () => {
+      status.textContent = '';
+      restoreSaved();
+    };
+    readCatalog.onchange = () => {
+      if (!readCatalog.checked) writeCatalog.checked = false;
+      updateButtons();
+    };
+    writeCatalog.onchange = () => {
+      if (writeCatalog.checked) readCatalog.checked = true;
+      updateButtons();
+    };
+    undo.onclick = () => {
+      restoreSaved();
+      status.textContent = 'Unsaved changes undone.';
+    };
+
     async function refresh() {
       const snapshot = await request('portalAdminSnapshot');
       accounts = snapshot.accounts;
-      picker.replaceChildren(...Object.keys(accounts).sort().map(account => new Option(account,account)));
-      if (!email.value && accounts['treasurer@boneshakerssocialclub.com']) email.value = 'treasurer@boneshakerssocialclub.com';
-      syncAccount();
-      const rows = snapshot.audit.length ? snapshot.audit.map(event =>
+      const selectedAccount = picker.value;
+      const options = {...directory,...Object.fromEntries(Object.keys(accounts)
+        .filter(account => !Object.hasOwn(directory,account)).map(account => [account,account]))};
+      picker.replaceChildren(...Object.entries(options).map(([email,name]) => new Option(name,email)),
+        new Option('Other Google account…',''));
+      picker.value = loaded ? selectedAccount : 'treasurer@boneshakerssocialclub.com';
+      loaded = true;
+      restoreSaved();
+      const rows = snapshot.audit.map(event =>
         new Date(event.at).toLocaleString() + ' · ' + event.actor + ' · ' + event.action + ' · ' +
-        (event.style || [event.account,event.tab,event.previous,event.level].join(' · '))) : ['No recorded changes yet'];
-      panel.querySelector('[data-audit]').replaceChildren(...rows.map(row =>
+        (event.style || [event.account,event.tab,event.previous,event.level].join(' · ')));
+      panel.querySelector('[data-audit]').replaceChildren(...(rows.length ? rows : ['No recorded changes yet']).map(row =>
         Object.assign(document.createElement('li'),{textContent:row})));
     }
     form.onsubmit = async event => {
       event.preventDefault();
-      const button = form.querySelector('button');
-      button.disabled = true;
+      if (save.disabled) return;
+      const email = accountEmail();
+      const level = draftLevel();
+      saving = true;
+      updateButtons();
+      status.textContent = 'Saving catalog access…';
       try {
-        const level = writeCatalog?.checked ? 'write' : readCatalog?.checked ? 'read' : 'none';
-        await request('portalSetPermission',{email:email.value,tab:catalog,level});
-        await refresh();
+        const result = await request('portalSetPermission',{email,tab:catalog,level});
+        accounts[email] = result.permissions;
         status.textContent = 'Catalog access saved.';
+        try { await refresh(); }
+        catch (error) { status.textContent = 'Catalog access saved. Activity could not be refreshed.'; }
       } catch (error) {
         status.textContent = error.message;
       } finally {
-        button.disabled = false;
+        saving = false;
+        updateButtons();
       }
     };
     const finish = beginModuleRequest('admin');
     try {
       await refresh();
+      status.textContent = 'Select an account to manage its catalog access.';
       finish(false);
     } catch (error) {
       status.textContent = error.message;
