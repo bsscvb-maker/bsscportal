@@ -1,0 +1,66 @@
+name: Store catalog product photographs
+on:
+  push:
+    branches: [catalog-product-photos]
+permissions:
+  contents: write
+jobs:
+  store-photos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m pip install Pillow
+      - name: Store matching product photographs
+        run: |
+          python - <<'PY'
+          from concurrent.futures import ThreadPoolExecutor
+          from hashlib import sha256
+          from io import BytesIO
+          from pathlib import Path
+          import re
+          from urllib.request import Request, urlopen
+          from PIL import Image, ImageOps
+
+          folder = Path('merchandise-catalog')
+          sources = [folder/'index.html',folder/'review-colors.js',*folder.glob('details-*.json')]
+          urls = set()
+          for path in sources:
+              urls.update(re.findall(r'https://cdnp\.sanmar\.com/medias/[^"\s]+', path.read_text()))
+          output = folder/'product-photos'
+          output.mkdir(exist_ok=True)
+
+          def copy_photo(url):
+              name = sha256(url.encode()).hexdigest()[:24] + '.webp'
+              target = output/name
+              for _ in range(3):
+                  try:
+                      with urlopen(Request(url,headers={'User-Agent':'Mozilla/5.0'}), timeout=12) as response:
+                          content = response.read(6000000)
+                      with Image.open(BytesIO(content)) as original:
+                          image = ImageOps.exif_transpose(original)
+                          image.thumbnail((850,850))
+                          mode = 'RGBA' if image.mode in ('RGBA','LA') else 'RGB'
+                          image.convert(mode).save(target, 'WEBP', quality=88, method=3)
+                      return True
+                  except (OSError, ValueError):
+                      target.unlink(missing_ok=True)
+              return False
+
+          count = 0
+          with ThreadPoolExecutor(max_workers=20) as pool:
+              for index, result in enumerate(pool.map(copy_photo, sorted(urls)), 1):
+                  count += result
+                  if index % 250 == 0:
+                      print(f'{index} processed / {len(urls)}', flush=True)
+          print(f'{count} of {len(urls)} photos stored', flush=True)
+          if not count:
+              raise SystemExit('No photos could be stored.')
+          PY
+      - name: Commit catalog photo assets
+        run: |
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git add merchandise-catalog/product-photos
+          git commit -m "Store catalog product photos on the portal"
+          git push origin HEAD:catalog-product-photos
