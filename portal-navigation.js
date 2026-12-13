@@ -475,6 +475,14 @@
   `;
   document.head.append(style);
 
+  const accountNames = {
+    'bsscvb@boneshakerssocialclub.com': 'Todd Humphrey',
+    'president@boneshakerssocialclub.com': 'Todd Humphrey',
+    'treasurer@boneshakerssocialclub.com': 'Tracy Hatfield',
+    'secretary@boneshakerssocialclub.com': 'Amy Melfy',
+    'purchasing@boneshakerssocialclub.com': 'Purchasing Club',
+    'bsscvb@gmail.com': 'BoneShakers Social Club'
+  };
   let displayedToken = '';
   async function showSignedInAccount() {
     const token = gate.classList.contains('hidden') ? accessToken : '';
@@ -486,8 +494,9 @@
 
     const account = await getPortalAuditActor();
     if (token !== displayedToken || token !== accessToken || !gate.classList.contains('hidden')) return;
-    label.textContent = account;
-    label.title = account;
+    const name = accountNames[account.toLowerCase()] || 'Signed-in user';
+    label.textContent = name;
+    label.title = name;
   }
 
   new MutationObserver(showSignedInAccount).observe(gate, {
