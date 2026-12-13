@@ -2894,7 +2894,7 @@ function placeArtwork(image,placement){
   image.style.left=placement.x+'%';
   image.style.top=placement.y+'%';
   image.style.width=placement.size+'%';
-  image.style.rotate=(placement.rotation??0)+'deg';
+  image.style.transform='translate(-50%, -50%) rotate('+(placement.rotation??0)+'deg)';
   if(!publishedAsset.test(url)){image.src=url;return;}
   image.hidden=true;
   fetchPublishedArtwork(url).then(source=>{
