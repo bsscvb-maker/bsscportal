@@ -20,6 +20,13 @@ article{display:flex;flex-direction:column;gap:10px;text-align:center;padding:14
 article h2{line-height:1.25;min-height:2.5em;margin:0}
 .imgwrap{position:relative;width:100%;aspect-ratio:1;background:linear-gradient(180deg,#121212,#0b0b0b);border:1px solid var(--market-line);border-radius:14px;overflow:hidden;display:grid;place-items:center}
 article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;object-fit:contain;background:none;border-radius:0;margin:0;display:block}
+.imgwrap > .product-photo{position:absolute;inset:0}
+.imgwrap > .photo-missing{position:absolute;inset:0;display:grid;place-items:center}
+.imgwrap > .photo-missing[hidden]{display:none}
+.mockup-sides{display:flex;gap:6px;justify-content:center}
+.mockup-sides button{font-size:.8rem;min-height:32px;padding:4px 11px}
+.mockup-sides button[aria-pressed="true"]{border-color:#c1352e;background:#331312}
+@media print{.mockup-sides{display:none}}
 .product-photo{filter:url(#photo-backdrop)}
 .product-photo.sketch{filter:invert(1)}
 .photo-missing{padding:15px;color:#cfcfcf;font-size:.85rem;text-align:center}
@@ -70,7 +77,7 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
     <label>Image size <input id="placementSize" type="range" min="5" max="45" value="18"></label>
   </div>
   <button id="applyPlacement">Apply preview</button>
-  <button id="clearPlacement">Reset to BSSC logo</button>
+  <button id="clearPlacement">Reset placement</button>
 </dialog>
 <script>
 const products=[
@@ -2271,16 +2278,205 @@ function catalogCategories(product){
 }
 const bsscArtwork='../assets/club-skull.webp';
 const artPlacements=new Map();
-function defaultArtwork(product){
-  const categories=catalogCategories(product);
-  const chest=categories.some(category=>['Shirts','Polos','Outerwear','Fleece','Sweaters & Knits','Workwear','Healthcare Apparel'].includes(category));
-  const small=categories.some(category=>['Headwear','Socks','Footwear','Bottoms'].includes(category));
-  if(chest)return {x:58,y:39,size:14,url:bsscArtwork};
-  if(small)return {x:50,y:47,size:15,url:bsscArtwork};
-  return {x:50,y:46,size:25,url:bsscArtwork};
+// Percent coordinates are measured against each product-only photo in a square frame.
+const frontPlacements={
+  "LPC54V":[61,36,12],
+  "KP1500":[40,36,11],
+  "S535":[40,36,10],
+  "W668":[63,32,10],
+  "PC107":[50,41,25],
+  "S450":[63,42,10],
+  "J325":[63,39,11],
+  "J317":[63,40,11],
+  "J407":[65,49,10],
+  "JST58":[60,42,11],
+  "C948":[51,29,12],
+  "108087":[68,41,12],
+  "CCET0":[50,63,25],
+  "BG205":null,
+  "BG514":[50,67,22],
+  "BG112":[69,66,12],
+  "DT6107":[59,28,9],
+  "BP60":[53,33,15],
+  "A500":[50,43,18],
+  "TW51":[51,28,20],
+  "KS01":[44,46,10],
+  "SP24":[64,34,10],
+  "EB602":[37,38,10],
+  "LK5434":[62,34,11],
+  "SW2860":[61,41,11],
+  "J852":[63,33,9],
+  "CO200":[62,48,10],
+  "EB755":[51,46,19],
+  "J763":[63,37,11],
+  "JST90":[61,42,11],
+  "BG0350":[49,42,25],
+  "CT89098101":[45,23,14],
+  "CT89240105":[52,35,15],
+  "BG700":[49,38,17],
+  "LPST890":[62,31,8],
+  "LST486":[65,32,10],
+  "R103":null,
+  "PT42":[49,72,24],
+  "C910":[50,14,12],
+  "CTGF0622":null,
+  "CTSC4223":[64,37,8],
+  "PE100":[51,33,14],
+  "437W":[63,41,11],
+  "ST651":[64,39,11],
+  "L500":[63,47,11],
+  "CS410":[63,42,11],
+  "8800":[64,40,11],
+  "ST640LS":[59,41,10],
+  "K600":[35,38,11],
+  "K683":[63,38,11],
+  "267020":[62,39,10],
+  "K110":[63,40,11],
+  "ST859":[49,38,21],
+  "DT6113":[50,38,24],
+  "DT6704":[50,38,24],
+  "ST241":[60,43,11],
+  "DT572":[50,44,23],
+  "LST280":[53,44,9],
+  "OG826":[62,46,10],
+  "NKFD9863":[40,38,11],
+  "NL9087":[50,40,23],
+  "PC78P":[61,27,9],
+  "L217":[62,42,10],
+  "RU551":[64,35,10],
+  "LNEA530":[61,46,10],
+  "OG821":[61,38,10],
+  "F152":[63,39,11],
+  "F700":[62,43,11],
+  "EB2560":[61,42,10],
+  "STA35":[50,47,13],
+  "C916":[50,38,10],
+  "632":[52,41,13],
+  "CT106980":[37,48,10],
+  "MRAW442":[62,39,11],
+  "NEA566":[63,35,11],
+  "J799":[66,48,10],
+  "PT333":[61,32,9],
+  "JST72":[62,43,11],
+  "J343":[61,36,11],
+  "L7710":[61,44,10],
+  "ST274":[61,44,10],
+  "MM3001":[63,40,11],
+  "CT105533":[37,47,10],
+  "TM1MW453":[62,40,10],
+  "EB502":[62,36,10],
+  "CT104293":[37,42,10],
+  "J123":[63,44,10],
+  "CT102524":[61,39,10],
+  "RA7400FZH":[59,44,10],
+  "LW100":[63,44,11],
+  "MM2020":[37,31,10],
+  "BB18000":[37,40,10],
+  "BB18007":[63,41,11],
+  "LW713":[61,42,11],
+  "K570":[63,42,11],
+  "LW680":[63,42,10],
+  "CT105532":[36,32,10],
+  "L663":[62,44,10],
+  "LK750":[62,39,10],
+  "TMA46418":[62,38,11],
+  "MM1041":[61,41,11],
+  "LOG111":[63,35,10],
+  "K321":[62,38,11],
+  "BB18401":[63,41,11],
+  "LK5602":[63,47,11],
+  "MM3021":[65,42,10],
+  "MM3032":[63,50,9],
+  "MRB1070":[50,36,20],
+  "425044":[50,62,10],
+  "MMB700":[49,31,17],
+  "MMB201":[49,50,21],
+  "TMB500":[49,45,20],
+  "BG619":[50,48,20],
+  "NKN1003478":[53,46,10],
+  "BG304":[50,59,18],
+  "BP40":[51,42,15],
+  "BG614":[51,40,21],
+  "NEB600":[50,54,20],
+  "98000":[56,48,12],
+  "97000":[47,42,16],
+  "94001":[50,44,21],
+  "NKDM3976":null,
+  "BG941":[51,44,13],
+  "S162":[41,41,10],
+  "DT1810":[60,32,9],
+  "CT102776":[41,34,9],
+  "CT103542":[58,40,9],
+  "ST349P":[62,37,10],
+  "LST311":[63,42,10],
+  "CTB11":[61,27,8],
+  "RW25":[40,32,9],
+  "973M":[60,28,9],
+  "LST350LS":[50,41,23],
+  "ST359":[50,45,24],
+  "400099":[63,43,10],
+  "ST672":[60,45,10],
+  "ST307":[51,41,21],
+  "NEA220":[63,42,11],
+  "ST512":[57,46,17],
+  "CSV60":[62,40,10],
+  "A705":[50,40,20],
+  "A900":[50,47,17],
+  "BG601":[50,65,17],
+  "LACE":null,
+  "CTA202":null,
+  "CTA267":[53,61,8],
+  "CT105086":[50,43,17],
+  "BP90":[49,42,13],
+  "BP41":[50,47,22],
+  "CT104485":[53,61,9],
+  "CTGL0511":null,
+  "STA05":[36,39,9],
+  "WW4258":[61,28,9],
+  "WW4560":[64,35,10],
+  "WW3080":[63,41,10],
+  "RH79":[63,42,10],
+  "LNEA300":[63,45,10],
+  "NEA221":[63,42,10],
+  "CJ1614":[37,35,11],
+  "G100":[50,44,18]
+};
+const backMockups={
+  "J325":{"image":"https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w5OTAzNXxpbWFnZS9qcGVnfGFEQTRMMmd4WlM4ek1UQTRNekE1TWpNeE1qQTVOQzgyTWpSWGVEY3lORWhmYm5Wc2JBfDc5ZjcwMTU3MDZmODc5MWM2MDE1MDFiYzZiZmViNWNjNjBhODE2NmFlZWI1YmE4MmM3YWRiYThkMzFkYzIxZmQ","position":[51,44,32]},
+  "J317":{"image":"https://cdnp.sanmar.com/medias/sys_master/images/hcb/ha7/30948601102366/624Wx724H_5503_Black-13-J317BlackFlatBack/624Wx724H-5503-Black-13-J317BlackFlatBack.jpg","position":[50,41,34]},
+  "J407":{"image":"https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3wxOTQyMXxpbWFnZS9qcGVnfGFEa3dMMmcwTXk4ek1Ea3pNelV5TkRjME1qRTNOQzgyTWpSWGVEY3lORWhmYm5Wc2JBfDc2OGYzMzBiNjg5YTgzNmQwNDI2YTEyMzIzNzU2MmE3YmM5ODA0Zjk2YmZjYWM5MWFjZjNlODBjZTNlZGMzMGY","position":[51,47,37]},
+  "JST58":{"image":"https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w2NTE4MHxpbWFnZS9qcGVnfGFEWmxMMmczTXk4ek1Ea3pPRFV6TlRNMk1qVTVNQzgyTWpSWGVEY3lORWhmYm5Wc2JBfGMxMjNlYzQ0MDVkMDA4OWNiYTdjMTI3MWMwMjE5YTlhMWU3MTYyYmE1YTFiZjhkOTBhZWNjMWMxMTRhYjFmMmM","position":[50,42,29]},
+  "CO200":{"image":"https://cdnp.sanmar.com/medias/sys_master/images/h7c/h21/33155742990366/624Wx724H_75200_Black-13-CO200BlackFlatBack/624Wx724H-75200-Black-13-CO200BlackFlatBack.jpg","position":[50,56,34]},
+  "J763":{"image":"https://cdnp.sanmar.com/medias/sys_master/images/hf0/h1e/30947879682078/624Wx724H_1934_Black-13-J763BlackFlatBack4/624Wx724H-1934-Black-13-J763BlackFlatBack4.jpg","position":[50,38,34]},
+  "JST90":{"image":"https://cdnp.sanmar.com/medias/sys_master/images/h24/hdb/32495535456286/624Wx724H_3331_BlkBlk-13-JST90BlkBlkFormBack1/624Wx724H-3331-BlkBlk-13-JST90BlkBlkFormBack1.jpg","position":[48,42,32]},
+  "MRAW442":{"image":"https://cdnp.sanmar.com/medias/sys_master/images/h85/hae/33099064803358/624Wx724H_75887_PitchBlack-13-MRAW442PitchBlackFlatBack/624Wx724H-75887-PitchBlack-13-MRAW442PitchBlackFlatBack.jpg","position":[50,42,32]},
+  "J799":{"image":"https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w5MzExOHxpbWFnZS9qcGVnfGFEUTVMMmc1T0M4ek1Ea3pOelV6TlRjME1UazRNaTgyTWpSWGVEY3lORWhmYm5Wc2JBfDU4NTllZGQxNjQzODk2ZjBlZDRiMWRiN2JiOTFkMjM1NTUzYjA0OWMxYTVmZDY3ZWFmMTQyNDc3OWU4NjYwY2E","position":[51,53,35]},
+  "JST72":{"image":"https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w3NzMxNXxpbWFnZS9qcGVnfGFESTVMMmc0TlM4ek1Ea3lPVE16T1RJNE5UVXpOQzgyTWpSWGVEY3lORWhmYm5Wc2JBfGU1NTNjMzAxZDUyZjI5MjYzYjE5OTc0Y2RjMGNlOTQ3MDgyYzNhM2VmMGUwY2MxYTIwNDJmYWRmYWRiZjQwZDI","position":[49,45,30]},
+  "CT105533":{"image":"https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w3OTU5N3xpbWFnZS9qcGVnfGFHWXdMMmcyT1M4ek1Ea3pOekUwT1RZMk9UUXdOaTgyTWpSWGVEY3lORWhmYm5Wc2JBfGE4NDlhY2MyM2ZlMDQzYjE4OWIwNGViNWU5ZDllNGYwZDUwMmVjOGY0NzQ5NmMxODc5OGRkYjc3NTdiMDhkYWI","position":[50,56,31]},
+  "CT104293":{"image":"https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w5NTczMHxpbWFnZS9qcGVnfGFEZzVMMmcyTmk4ek1Ea3pOakUwTWpVM056WTVOQzgyTWpSWGVEY3lORWhmYm5Wc2JBfDI5YjJkY2IwYTI2OGQxNGExYjE3OTA5OTNlZWI1OGQ3OWFlYWNkOTRjZThjZmJiZjE5YWM0ZmIxMTYxMzRiM2U","position":[50,42,31]},
+  "J123":{"image":"https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3w4NzA3MXxpbWFnZS9qcGVnfGFERXhMMmhoWXk4ek1Ea3pOekE1T1RjNU5qVXhNQzgyTWpSWGVEY3lORWhmYm5Wc2JBfDNjNzY1MDVjZmY0MGMzMmQ0MjcwYzc1MWYxZjczNWFiNTM5ZTEwYmQyMTU5NGJjYWQ4NGM5ZTBmZWMxMTdiOTM","position":[51,55,34]},
+  "CT102524":{"image":"https://cdnp.sanmar.com/medias/624Wx724H-null?context=bWFzdGVyfGltYWdlc3wxMTU1NDN8aW1hZ2UvanBlZ3xhR0U0TDJneU5TOHpNRGt6TnpFMU1URTNOamN6TkM4Mk1qUlhlRGN5TkVoZmJuVnNiQXxhYzA1OWE5MGJiMDBkYmU5NTQwMmNlMTAzZWZjMmEyODRiNmE4YzBjN2Q1ZjA3YzdkM2U3NGY2MjI4M2ZlODhj","position":[50,47,31]},
+  "RA7400FZH":{"image":"https://cdnp.sanmar.com/medias/sys_master/images/he1/h02/30950450987038/624Wx724H_73575_Black-13-RA7400FZHBlackFormBack/624Wx724H-73575-Black-13-RA7400FZHBlackFormBack.jpg","position":[52,52,27]}
+};
+const defaultBackStyles=new Set(['J407','J799','J123','CO200']);
+const chosenSides=new Map();
+function mockupSide(product){
+  return chosenSides.get(product.style)||(defaultBackStyles.has(product.style)?'back':'front');
 }
-function artworkFor(product){
-  return artPlacements.get(product.style)||defaultArtwork(product);
+function surfaceFor(product,side){
+  if(side==='back'&&backMockups[product.style])return backMockups[product.style];
+  return {image:product.image,imageKind:product.imageKind,position:frontPlacements[product.style]};
+}
+function artworkKey(product,side){
+  return product.style+':'+side;
+}
+function artworkFor(product,side){
+  const saved=artPlacements.get(artworkKey(product,side));
+  if(saved)return saved;
+  const position=surfaceFor(product,side).position;
+  if(!position)return null;
+  const [x,y,size]=position;
+  return {x,y,size,url:bsscArtwork};
 }
 let activePlacement;
 function placeArtwork(image,placement){
@@ -2298,14 +2494,15 @@ function updatePlacement(){
   placeArtwork($('placementArt'),activePlacement);
   $('applyPlacement').disabled=!activePlacement.url;
 }
-function openPlacement(product){
-  activePlacement={style:product.style,...artworkFor(product)};
-  if(!product.image)return;
-  $('placementTitle').textContent=product.name;
-  $('placementProduct').classList.toggle('sketch',product.imageKind==='sketch');
-  $('placementHint').textContent=product.imageKind==='sketch'?'Supplier sketch. Click or tap to place the artwork.':'Click or tap the product to position the image.';
-  $('placementProduct').src=product.image;
-  $('placementProduct').alt=product.name;
+function openPlacement(product,side){
+  const surface=surfaceFor(product,side);
+  if(!surface.image)return;
+  activePlacement={key:artworkKey(product,side),x:50,y:48,size:16,url:bsscArtwork,...artworkFor(product,side)};
+  $('placementTitle').textContent=product.name+(backMockups[product.style]?' · '+(side==='back'?'Back':'Front'):'');
+  $('placementProduct').classList.toggle('sketch',surface.imageKind==='sketch');
+  $('placementHint').textContent=surface.imageKind==='sketch'?'Supplier sketch. Click or tap to place the artwork.':'Click or tap the product to position the image.';
+  $('placementProduct').src=surface.image;
+  $('placementProduct').alt=product.name+' '+side;
   $('artFile').value='';
   $('placementX').value=activePlacement.x;
   $('placementY').value=activePlacement.y;
@@ -2328,12 +2525,12 @@ $('placementStage').onclick=event=>{
 };
 $('applyPlacement').onclick=()=>{
   if(!activePlacement.url)return;
-  artPlacements.set(activePlacement.style,{...activePlacement});
+  artPlacements.set(activePlacement.key,{...activePlacement});
   $('placement').close();
   render();
 };
 $('clearPlacement').onclick=()=>{
-  artPlacements.delete(activePlacement.style);
+  artPlacements.delete(activePlacement.key);
   $('placement').close();
   render();
 };
@@ -2347,16 +2544,61 @@ function status(list){
   $('status').textContent=list.length.toLocaleString()+' styles · '+selected.size+' selected · '+ruledOut.size+' ruled out';
 }
 function defaultLimit(){return $('view').value==='shortlist'?reviewProducts.length:80}
-function render(){const list=matches();$('grid').replaceChildren();status(list);if(!list.length)$('grid').append(el('p',category==='Footwear'?'No footwear styles in this view.':'No styles match these filters.'));for(const p of list.slice(0,limit)){const card=el('article'),img=el('img');card.className='product-card';img.className='product-photo';img.alt=p.name;img.loading='lazy';img.classList.toggle('sketch',p.imageKind==='sketch');if(p.image)img.src=p.image;const photo=el('div');photo.className='imgwrap';
-const artwork=el('img');artwork.className='artwork';artwork.alt='';
-placeArtwork(artwork,p.image?artworkFor(p):null);
+function render(){const list=matches();$('grid').replaceChildren();status(list);if(!list.length)$('grid').append(el('p',category==='Footwear'?'No footwear styles in this view.':'No styles match these filters.'));for(const p of list.slice(0,limit)){const card=el('article');
+card.className='product-card';
+const photo=el('div');
+photo.className='imgwrap';
+const img=el('img');
+img.className='product-photo';
+img.loading='lazy';
+const artwork=el('img');
+artwork.className='artwork';
+artwork.alt='';
 const unavailable=el('span','Product-only image unavailable','photo-missing');
-unavailable.hidden=Boolean(p.image);
-img.hidden=!p.image;
 photo.append(img,artwork,unavailable);
+const sides=el('div');
+sides.className='mockup-sides';
+const categoryLabel=el('small',catalogCategories(p).join(' / '));
+categoryLabel.className='card-category';
+const colorLabel=el('small');
+const preview=el('button');
+preview.className='preview-button';
+const setSide=side=>{
+  const surface=surfaceFor(p,side);
+  const placement=artworkFor(p,side);
+  img.classList.toggle('sketch',surface.imageKind==='sketch');
+  img.alt=p.name+(backMockups[p.style]?' '+side:'');
+  img.hidden=!surface.image;
+  unavailable.hidden=Boolean(surface.image);
+  if(surface.image)img.src=surface.image;
+  else img.removeAttribute('src');
+  placeArtwork(artwork,surface.image?placement:null);
+  preview.disabled=!surface.image;
+  preview.textContent=placement?'Adjust logo placement':'Place logo';
+  preview.setAttribute('aria-label',preview.textContent+' on '+p.name+(backMockups[p.style]?' '+side:''));
+  preview.onclick=()=>openPlacement(p,side);
+  colorLabel.textContent=surface.imageKind==='sketch'?'Supplier product sketch':surface.image?'Shown in '+p.color:'Catalog color: '+p.color;
+  for(const button of sides.children)button.setAttribute('aria-pressed',String(button.dataset.side===side));
+};
+if(backMockups[p.style]){
+  sides.setAttribute('role','group');
+  sides.setAttribute('aria-label','Product view for '+p.name);
+  for(const side of ['front','back']){
+    const button=el('button',side==='front'?'Front':'Back');
+    button.dataset.side=side;
+    button.onclick=()=>{
+      chosenSides.set(p.style,side);
+      setSide(side);
+    };
+    sides.append(button);
+  }
+}
 img.onerror=()=>{img.hidden=true;artwork.hidden=true;unavailable.hidden=false;preview.disabled=true};
-const categoryLabel=el('small',catalogCategories(p).join(' / '));categoryLabel.className='card-category';
-card.append(photo,el('h2',p.name),categoryLabel,el('small',p.imageKind==='sketch'?'Supplier product sketch':p.image?'Shown in '+p.color:'Catalog color: '+p.color));const swatches=el('div');swatches.className='swatches';const colors={'Black':'#151515','White':'#ffffff','Heather Gray':'#a4a4a4','Red':'#cf2635','Pink':'#eb8bb5'};for(const family of p.palette){const dot=el('span');dot.className='swatch';dot.style.background=colors[family];dot.title=family;dot.setAttribute('aria-label',family);swatches.append(dot)}card.append(swatches);const row=el('div');row.className='row';const a=el('div');a.className='variant-links';for(const variant of p.variants){const link=el('a',variant.style);link.href=variant.url;link.target='_blank';link.rel='noopener';a.append(link)}const check=el('input');check.type='checkbox';check.className='pick';check.checked=selected.has(p.style);check.setAttribute('aria-label','Select '+p.style);check.onchange=()=>{if(check.checked)selected.add(p.style);else selected.delete(p.style);saveChoices('bssc-sanmar-selection',selected);status(list);if($('view').value==='selected')render()};row.append(a,check);
+setSide(mockupSide(p));
+card.append(photo);
+if(backMockups[p.style])card.append(sides);
+card.append(el('h2',p.name),categoryLabel,colorLabel);
+const swatches=el('div');swatches.className='swatches';const colors={'Black':'#151515','White':'#ffffff','Heather Gray':'#a4a4a4','Red':'#cf2635','Pink':'#eb8bb5'};for(const family of p.palette){const dot=el('span');dot.className='swatch';dot.style.background=colors[family];dot.title=family;dot.setAttribute('aria-label',family);swatches.append(dot)}card.append(swatches);const row=el('div');row.className='row';const a=el('div');a.className='variant-links';for(const variant of p.variants){const link=el('a',variant.style);link.href=variant.url;link.target='_blank';link.rel='noopener';a.append(link)}const check=el('input');check.type='checkbox';check.className='pick';check.checked=selected.has(p.style);check.setAttribute('aria-label','Select '+p.style);check.onchange=()=>{if(check.checked)selected.add(p.style);else selected.delete(p.style);saveChoices('bssc-sanmar-selection',selected);status(list);if($('view').value==='selected')render()};row.append(a,check);
 const isRuledOut=ruledOut.has(p.style);
 check.disabled=isRuledOut;
 const decision=el('button',isRuledOut?'Restore':'Rule out');
@@ -2372,10 +2614,6 @@ decision.onclick=()=>{
 };
 const actions=el('div');actions.className='card-actions';
 const displayedPrice=sanMarDisplayedPrices.get(p.style);
-const preview=el('button','Adjust logo placement');preview.className='preview-button';
-preview.setAttribute('aria-label','Adjust logo placement on '+p.name);
-preview.disabled=!p.image;
-preview.onclick=()=>openPlacement(p);
 actions.append(decision);
 if(displayedPrice){
   const price=el('a',displayedPrice,'listed-price');
