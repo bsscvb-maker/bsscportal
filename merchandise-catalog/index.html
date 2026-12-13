@@ -44,9 +44,16 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
 .card-actions .review-decision{margin-top:0}
 .listed-price{display:inline-flex;align-items:center;min-height:36px;padding:6px 10px;border:1px solid #3a3a3a;border-radius:10px;background:#0a0a0a;color:#fff;font-size:.875rem;font-weight:700;text-decoration:none}.listed-price:hover{border-color:#c1352e}
 .preview-button{width:100%;min-height:36px;padding:6px 10px}
-#placement{width:min(540px,calc(100% - 26px));max-height:calc(100% - 26px);background:var(--market-panel);color:white;border:1px solid var(--market-line);border-radius:18px;padding:18px}
+#placement{width:min(540px,calc(100% - 26px));max-height:calc(100% - 26px);background:var(--market-panel);color:white;border:1px solid var(--market-line);border-radius:18px;padding:0;overflow:hidden}
+#placement[open]{display:flex;flex-direction:column;max-height:calc(100dvh - 24px)}
+#placement .placement-actions{flex:none;padding:8px 12px;border-bottom:1px solid var(--market-line)}
+.placement-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 14px 8px}
+.placement-footer{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 12px;border-top:1px solid var(--market-line);background:var(--market-panel)}
+.placement-footer #applyPlacement{background:#a6192e;border-color:#cd4e65;font-weight:700}
+#placementStatus{flex-basis:100%;margin:0;font-size:.82rem;color:#ffb0bc}
+#placementStatus:empty{display:none}
 #placement::backdrop{background:#000b}
-.placement-stage{cursor:crosshair;max-width:425px;margin:10px auto}
+.placement-stage{cursor:crosshair;max-width:min(425px,max(150px,calc(100dvh - 228px)));margin:10px auto}
 .placement-actions{display:flex;justify-content:flex-end}
 .placement-controls{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
 .placement-controls label{display:grid;flex:1;min-width:115px;font-size:.85rem}
@@ -86,22 +93,27 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
     <feComposite in="SourceGraphic" in2="light-mask" operator="in"/>
   </filter>
 </svg>
-<dialog id="placement">
-  <form method="dialog" class="placement-actions"><button aria-label="Close placement preview">Close</button></form>
-  <h2 id="placementTitle">Image placement</h2>
-  <label>Optional replacement image <input id="artFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
-  <p id="placementHint">Click or tap the product to position the image.</p>
-  <div id="placementStage" class="imgwrap placement-stage">
-    <img id="placementProduct" class="product-photo" alt="">
-    <img id="placementArt" class="artwork" alt="" hidden>
+<dialog id="placement" aria-labelledby="placementTitle">
+  <form method="dialog" class="placement-actions"><button aria-label="Close placement preview" autofocus>Close</button></form>
+  <div class="placement-body">
+    <h2 id="placementTitle">Image placement</h2>
+    <label>Optional replacement image <input id="artFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
+    <p id="placementHint">Click or tap the product to position the image.</p>
+    <div id="placementStage" class="imgwrap placement-stage">
+      <img id="placementProduct" class="product-photo" alt="">
+      <img id="placementArt" class="artwork" alt="" hidden>
+    </div>
+    <div class="placement-controls">
+      <label>Left to right <input id="placementX" type="range" min="0" max="100" value="50"></label>
+      <label>Top to bottom <input id="placementY" type="range" min="0" max="100" value="46"></label>
+      <label>Image size <input id="placementSize" type="range" min="5" max="45" value="18"></label>
+    </div>
   </div>
-  <div class="placement-controls">
-    <label>Left to right <input id="placementX" type="range" min="0" max="100" value="50"></label>
-    <label>Top to bottom <input id="placementY" type="range" min="0" max="100" value="46"></label>
-    <label>Image size <input id="placementSize" type="range" min="5" max="45" value="18"></label>
+  <div class="placement-footer">
+    <button id="applyPlacement" type="button">Save placement</button>
+    <button id="clearPlacement" type="button">Reset placement</button>
+    <p id="placementStatus" role="status"></p>
   </div>
-  <button id="applyPlacement">Apply preview</button>
-  <button id="clearPlacement">Reset placement</button>
 </dialog>
 <dialog id="sharedPhoto" aria-labelledby="sharedPhotoTitle">
   <form method="dialog" class="placement-actions"><button>Close</button></form>
@@ -2323,7 +2335,14 @@ function catalogCategories(product){
   return product.categories.map(value=>value==='T-Shirts'?'Shirts':value);
 }
 const bsscArtwork='../assets/club-skull.webp';
-const artPlacements=new Map();
+const placementStorageKey='bssc-merchandise-placements';
+const supportedArtwork=/^data:image\/(?:png|jpeg|webp|gif);base64,/i;
+const artPlacements=new Map(shareView?[]:readChoices(placementStorageKey).filter(entry=>{
+  if(!Array.isArray(entry)||entry.length!==2||typeof entry[0]!=='string')return false;
+  const saved=entry[1];
+  return saved&&typeof saved.url==='string'&&(saved.url===bsscArtwork||supportedArtwork.test(saved.url))&&
+    [saved.x,saved.y,saved.size].every(Number.isFinite);
+}));
 // Percent coordinates are measured against each product-only photo in a square frame.
 const frontPlacements={
   "LPC54V":[40,35,10],
@@ -2688,17 +2707,32 @@ function openPlacement(product,side){
   $('placementProduct').style.transform='translateY('+photoOffset(product)+'%)';
   $('placementProduct').alt=product.name+' '+side;
   $('artFile').value='';
+  $('placementStatus').textContent='';
   $('placementX').value=activePlacement.x;
   $('placementY').value=activePlacement.y;
   $('placementSize').value=activePlacement.size;
   updatePlacement();
   $('placement').showModal();
+  $('placement').querySelector('.placement-body').scrollTop=0;
 }
 $('artFile').onchange=()=>{
-  const file=$('artFile').files[0];
+  const file=$('artFile').files[0], placement=activePlacement;
   if(!file)return;
-  activePlacement.url=URL.createObjectURL(file);
-  updatePlacement();
+  const reader=new FileReader();
+  $('placementStatus').textContent='';
+  $('applyPlacement').disabled=true;
+  reader.onload=()=>{
+    if(activePlacement!==placement||!$('placement').open)return;
+    if(typeof reader.result==='string'&&supportedArtwork.test(reader.result))placement.url=reader.result;
+    else $('placementStatus').textContent='Choose a PNG, JPG, WebP, or GIF image.';
+    updatePlacement();
+  };
+  reader.onerror=()=>{
+    if(activePlacement!==placement||!$('placement').open)return;
+    $('placementStatus').textContent='This image could not be read.';
+    updatePlacement();
+  };
+  reader.readAsDataURL(file);
 };
 for(const id of ['placementX','placementY','placementSize'])$(id).oninput=updatePlacement;
 $('placementStage').onclick=event=>{
@@ -2707,16 +2741,29 @@ $('placementStage').onclick=event=>{
   $('placementY').value=Math.round(100*(event.clientY-bounds.top)/bounds.height);
   updatePlacement();
 };
+function finishPlacement(change){
+  const updated=new Map(artPlacements);
+  change(updated);
+  try {
+    localStorage.setItem(placementStorageKey,JSON.stringify([...updated]));
+  } catch(error) {
+    $('placementStatus').textContent=error?.name==='QuotaExceededError'?
+      'This browser is out of room for saved artwork. Try a smaller image or reset an older placement.':
+      'This browser could not save the placement. Check whether site storage is enabled.';
+    return;
+  }
+  artPlacements.clear();
+  for(const [key,value] of updated)artPlacements.set(key,value);
+  $('placement').close();
+  render();
+}
 $('applyPlacement').onclick=()=>{
   if(!activePlacement.url)return;
-  artPlacements.set(activePlacement.key,{...activePlacement});
-  $('placement').close();
-  render();
+  const {key,x,y,size,url}=activePlacement;
+  finishPlacement(updated=>updated.set(key,{x,y,size,url}));
 };
 $('clearPlacement').onclick=()=>{
-  artPlacements.delete(activePlacement.key);
-  $('placement').close();
-  render();
+  finishPlacement(updated=>updated.delete(activePlacement.key));
 };
 function openSharedPhoto(product,side){
   const surface=surfaceFor(product,side);
