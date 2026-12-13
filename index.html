@@ -2732,7 +2732,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       p.classList.toggle('is-working',s.pending>0);p.classList.toggle('has-error',!s.pending&&(s.error||!s.loaded));
       p.setAttribute('aria-busy',String(s.pending>0));
       p.querySelector('strong').textContent=s.pending?'Loading…':s.error?'Load error':s.loaded?'Ready':'Not synced';
-      p.querySelector('small').textContent=moduleLoadingKey==='merchandiseCatalog'?'Catalog · 160 review styles':(modules[moduleLoadingKey]?.title||'Module')+' · Google Sheets';
+      p.querySelector('small').textContent=moduleLoadingKey==='merchandiseCatalog'?'Catalog · 161 review styles':(modules[moduleLoadingKey]?.title||'Module')+' · Google Sheets';
     }
     window.addEventListener('message', event => {
       const frame = document.getElementById('shipmentsFrame');
@@ -10363,7 +10363,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
             moduleLoadingStates.set(key, {pending:0,loaded:true,error:false});
             if (moduleLoadingKey === key) renderModuleLoading();
           }, {once:true});
-          frame.src = 'merchandise-catalog/index.html?v=20261213-catalog-two-logos';
+          frame.src = 'merchandise-catalog/index.html?v=20261213-catalog-pocket-tee';
           renderModuleLoading();
         }
       } else if (key === 'websiteAnalytics') { window.BSSCWebsiteAnalytics.render(taskGrid); }
