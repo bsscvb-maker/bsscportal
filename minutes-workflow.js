@@ -1749,7 +1749,7 @@
     }
     senders.value = connectedSenders.some(item => item.address === draft.sender) ?
       draft.sender : connectedSenders[0]?.address || '';
-    const audience = select({self: 'Send to myself', individual: 'Select roster contacts',
+    const audience = select({self: 'Send to myself', individual: 'Find people by name or email',
       roster: 'Entire roster', board: 'Board of Directors', prospects: 'Prospects', members: 'All active members'});
     for (const group of setup.groups) audience.add(new Option(group.name, group.id));
     audience.value = draft.audience || 'self';
@@ -1762,7 +1762,7 @@
     const groupName = input('text', 60);
     const contacts = panel('Roster contacts');
     contacts.classList.add('club-mail-roster');
-    contacts.append(field('Find a person', search), selectedCount, choices, field('Save selection as a group', groupName),
+    contacts.append(field('Type a name or email address', search), selectedCount, choices, field('Save selection as a group', groupName),
       actions(button('Save group', run(async () => {
         const {id} = await request('clubEmailSaveGroup', {name: groupName.value, people: [...selected]});
         await drawClubEmail({...values(), audience: id});
@@ -1770,9 +1770,15 @@
       }))));
     const people = Array.from(new Map(setup.directory.map(person => [person.email, person])).values())
       .sort((a, b) => a.name.localeCompare(b.name));
+    function matchingContacts() {
+      const terms = search.value.trim().toLowerCase().split(/\s+/);
+      return people.filter(person => {
+        const identity = (person.name + ' ' + person.email).toLowerCase();
+        return terms.every(term => identity.includes(term));
+      });
+    }
     function paintContacts() {
-      const term = search.value.trim().toLowerCase();
-      const matches = people.filter(person => (person.name + ' ' + person.email).toLowerCase().includes(term));
+      const matches = matchingContacts();
       selectedCount.textContent = selected.size + ' selected';
       choices.replaceChildren(...matches.map(person => {
         const check = input('checkbox');
@@ -1791,9 +1797,27 @@
       if (!matches.length) choices.append(element('p', 'No matching roster contacts.', 'club-mail-selection'));
     }
     search.oninput = paintContacts;
+    search.onkeydown = event => {
+      if (event.key === 'ArrowDown') {
+        const first = choices.querySelector('input');
+        if (first) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+      if (event.key !== 'Enter' || !search.value.trim()) return;
+      const matches = matchingContacts();
+      if (matches.length !== 1) return;
+      event.preventDefault();
+      selected.add(matches[0].email);
+      paintContacts();
+    };
     paintContacts();
-    audience.onchange = () => { contacts.hidden = audience.value !== 'individual'; };
-    audience.onchange();
+    contacts.hidden = audience.value !== 'individual';
+    audience.onchange = () => {
+      contacts.hidden = audience.value !== 'individual';
+      if (!contacts.hidden) search.focus();
+    };
     const subject = input('text', 180);
     const note = textarea(9, 25000);
     subject.value = draft.subject || '';
@@ -1833,16 +1857,25 @@
     messageField.classList.add('club-mail-message');
     const settings = element('details', '', 'club-mail-settings');
     settings.append(element('summary', 'Sender settings'), mailboxActions, newMailbox);
-    const preview = button('Preview recipients', run(async () => {
+    const review = run(async () => {
       const data = values();
-      if (!data.sender || !data.subject || !data.body) throw Error('Choose a sender, subject, and message.');
+      const incomplete = [[data.sender, senders, 'Choose a sender.'],
+        [data.audience !== 'individual' || data.people.length, search, 'Select at least one roster contact.'],
+        [data.subject, subject, 'Enter a subject.'], [data.body, note, 'Enter a message.']]
+        .find(([valid]) => !valid);
+      if (incomplete) {
+        incomplete[1].focus();
+        throw Error(incomplete[2]);
+      }
       const result = await request('clubEmailPreview', data);
       drawClubEmailPreview(data, result, setup.senders.find(item => item.address === data.sender));
-    }), true);
-    const toolbar = actions(preview, button('Sent Items', run(drawClubEmailHistory)));
+    });
+    const toolbar = actions(button('Preview recipients', review), button('Sent Items', run(drawClubEmailHistory)));
     toolbar.classList.add('club-mail-toolbar');
     if (setup.configured) toolbar.append(settings);
-    compose.append(addresses, messageField);
+    const footer = actions(button('Review & send', review, true));
+    footer.classList.add('club-mail-compose-footer');
+    compose.append(addresses, messageField, footer);
     body.append(toolbar, compose);
   }
 
@@ -1887,6 +1920,8 @@
     }
     if (!mailbox.connected) controls.append(element('p', 'Connect this mailbox before sending.'));
     body.append(copy, recipients, controls);
+    body.firstElementChild.tabIndex = -1;
+    body.firstElementChild.focus();
   }
 
   async function sendClubEmail(record) {

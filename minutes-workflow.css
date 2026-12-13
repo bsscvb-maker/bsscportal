@@ -631,3 +631,9 @@ body[data-minutes-guest]{background:#111113}
   .club-mail-dialog .club-mail-roster { margin-inline-start: 0; }
   .club-mail-settings { margin-inline-start: 0; }
 }
+
+.club-mail-dialog .club-mail-compose-footer {
+  justify-content: flex-end;
+  padding-top: 12px;
+  border-top: 1px solid #dce3e7;
+}
