@@ -1,12 +1,12 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BoneShakers Merchandise Catalog</title>
 <style>*{box-sizing:border-box}body{margin:0;background:#f4f4f4;color:#202020;font:16px Arial,sans-serif}header{background:#151515;color:white;padding:36px 5%}h1{font-size:32px;margin:8px 0}header p{color:#ced6d5;max-width:850px;line-height:1.5}main{padding:24px 5%}nav{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}button,select,input{font:inherit;padding:11px;border:1px solid #c7c7bf;border-radius:6px;background:white}button{cursor:pointer}nav button.active{background:#b51f30;color:white}.tools{display:flex;gap:10px;flex-wrap:wrap;position:sticky;top:0;background:#f4f4f4;padding:12px 0;z-index:2}input{flex:1;min-width:180px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:18px}article{background:white;border:1px solid #deded8;border-radius:10px;padding:16px;break-inside:avoid}article img{width:100%;height:220px;object-fit:contain}h2{font-size:16px;line-height:1.4;margin:10px 0;min-height:44px}a{color:#b51f30}small{color:#62665f}.row{display:flex;align-items:center;justify-content:space-between;gap:12px}.pick{accent-color:#b51f30;width:20px;height:20px;min-width:20px;flex:none}#status{margin:18px 0;color:#525851}.more{display:block;margin:25px auto}footer{margin:30px 0;color:#62665f;font-size:13px;line-height:1.6}@media print{header{background:white;color:black;padding:0}header p{color:#444}.tools,nav,.more,.pick{display:none!important}main{padding:0}.grid{grid-template-columns:repeat(3,1fr)}article img{height:150px}article{padding:8px}h2{font-size:12px}footer{font-size:10px}}
-.variant-links{display:flex;gap:8px;flex-wrap:wrap}.variant-links span{font-size:14px}.swatches{display:flex;gap:7px;margin:12px 0}.swatch{width:16px;height:16px;border:1px solid #999;border-radius:50%;display:inline-block}article small{display:block;margin:8px 0}.pick{cursor:pointer}</style><style>
+.variant-links{display:flex;gap:8px;flex-wrap:wrap}.variant-links a{font-size:14px}.swatches{display:flex;gap:7px;margin:12px 0}.swatch{width:16px;height:16px;border:1px solid #999;border-radius:50%;display:inline-block}article small{display:block;margin:8px 0}.pick{cursor:pointer}</style><style>
 body{background:#000;color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;line-height:1.6}
 header{padding:44px 5%;border-bottom:4px solid #c1352e;background:linear-gradient(90deg,#000f,#0009),url('../marketplace/campaign-hero.webp') center/cover}
 header h1{text-transform:uppercase;font-weight:900;letter-spacing:1px;font-size:clamp(26px,4vw,42px)}header p{color:#fff}header small{color:#fff!important}
 main{max-width:1400px;margin:auto}.tools{background:#000;gap:10px;padding:14px 0}button,select,input{background:#0a0a0a;color:#fff;border-color:#3a3a3a;border-radius:10px;min-height:44px}
 button:hover{border-color:#c1352e}nav button.active,.more{background:#c1352e;border-color:#c1352e;color:#fff}nav{gap:8px}nav button{border-radius:999px;padding:8px 14px}
-article{background:#0f0f0f;border-color:#2a2a2a;border-radius:18px;padding:14px;box-shadow:0 14px 40px #0005}article:hover{border-color:#c1352e}article img{background:#fff;border-radius:12px;padding:8px;height:245px}h2{font-size:17px}small,#status,footer{color:#cfcfcf}a{color:#fff;text-decoration:underline;text-underline-offset:3px}.pick{accent-color:#c1352e}.variant-links span{font-weight:700}.row{margin-top:12px}.swatch{border-color:#aaa}
+article{background:#0f0f0f;border-color:#2a2a2a;border-radius:18px;padding:14px;box-shadow:0 14px 40px #0005}article:hover{border-color:#c1352e}article img{background:#fff;border-radius:12px;padding:8px;height:245px}h2{font-size:17px}small,#status,footer{color:#cfcfcf}a{color:#fff;text-decoration:underline;text-underline-offset:3px}.pick{accent-color:#c1352e}.variant-links a{font-weight:700}.row{margin-top:12px}.swatch{border-color:#aaa}
 @media(max-width:560px){header{padding:28px 18px}main{padding:18px 12px}.grid{grid-template-columns:1fr}.tools{position:static}article img{height:290px}.tools input{flex-basis:100%}}
 @media print{body,main{background:white!important;color:black!important}header{background:white!important;color:black!important}header small,header p{color:black!important}article{box-shadow:none;background:white;color:black}article small,article a{color:black!important}footer,#status{color:#444!important}}
 .review-decision{margin-top:10px;padding:6px 10px;font-size:.875rem;min-height:36px}@media print{.review-decision{display:none}}
@@ -209,6 +209,7 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
   <p id="feedbackStatus" role="status"></p>
 </dialog>
 <script src="review-colors.js?v=20261213-portal-photos"></script>
+<script src="style-links.js?v=1"></script>
 <script>
 const products=[
   {"style": "LPC54V", "name": "Port & Co\u00ae Women's Core Cotton V-Neck Tee", "image": "product-photos/ac66bf6cb5c565d8e55eb3ae.webp", "categories": ["T-Shirts"], "color": "Jet Black", "palette": ["Black", "Heather Gray", "Pink", "Red", "White"], "variants": [{"style": "LPC54V", "name": "Port & Co\u00ae Women's Core Cotton V-Neck Tee"}]},
@@ -3129,6 +3130,15 @@ function renderProductSpecifications(record){
     $('productMeasurements').append(heading,wrapper);
   }
 }
+function styleNumberLink(style){
+  const path=catalogStyleLinks[style];
+  if(!path)return el('span',style);
+  const link=el('a',style);
+  link.href='https://www.sanmar.com'+path;
+  link.target='_blank';
+  link.rel='noopener noreferrer';
+  return link;
+}
 function openSharedPhoto(product,side){
   const token=++galleryRequest;
   const dialog=$('sharedPhoto');
@@ -3202,7 +3212,9 @@ function openSharedPhoto(product,side){
   };
   $('productDescription').textContent='';
   const features=$('productQuickFacts');
-  features.replaceChildren(el('dt','Item number'),el('dd',product.style));
+  const itemNumber=el('dd');
+  itemNumber.append(styleNumberLink(product.style));
+  features.replaceChildren(el('dt','Item number'),itemNumber);
   $('productSpecifications').replaceChildren();
   $('productMeasurements').replaceChildren();
   status.textContent='Loading product details…';
@@ -3372,7 +3384,7 @@ setSide(mockupSide(p));
 card.append(photo);
 if(backMockups[p.style])card.append(sides);
 card.append(el('h2',p.name),categoryLabel,colorLabel);
-card.append(swatches);const row=el('div');row.className='row';const a=el('div');a.className='variant-links';for(const variant of p.variants)a.append(el('span',variant.style));const check=el('input');check.type='checkbox';check.className='pick';check.checked=selected.has(p.style);check.setAttribute('aria-label','Select '+p.style);check.onchange=()=>{if(check.checked)selected.add(p.style);else selected.delete(p.style);saveChoices('bssc-sanmar-selection',selected);status(list);if($('view').value==='selected')render()};row.append(a,check);
+card.append(swatches);const row=el('div');row.className='row';const a=el('div');a.className='variant-links';for(const variant of p.variants)a.append(styleNumberLink(variant.style));const check=el('input');check.type='checkbox';check.className='pick';check.checked=selected.has(p.style);check.setAttribute('aria-label','Select '+p.style);check.onchange=()=>{if(check.checked)selected.add(p.style);else selected.delete(p.style);saveChoices('bssc-sanmar-selection',selected);status(list);if($('view').value==='selected')render()};row.append(a,check);
 const isRuledOut=ruledOut.has(p.style);
 check.disabled=isRuledOut;
 const decision=el('button',isRuledOut?'Restore':'Rule out');
