@@ -585,6 +585,9 @@
     return request('portalSecretaryWrite',{sheet,row,values:JSON.parse(options.body).values[0],
       expected:row ? secretaryReadCache.get(sheet+'/'+row) : undefined});
   };
+  const presidentEmail = 'president@boneshakerssocialclub.com';
+  const presidentOwnsBikeAccess = user => user.email === presidentEmail &&
+    Object.keys(bikeTabs).every(tab => canBike(user,tab,true));
   const previousBikeLoader = loadBikeNightData;
   const previousCellUpdate = updateSheetCell;
   function applyBikeTabs(user) {
@@ -599,7 +602,7 @@
   }
   loadBikeNightData = async function() {
     const user = await identity();
-    if (user.isAdmin || !Object.hasOwn(user.permissions,bikeKey)) return previousBikeLoader();
+    if (user.isAdmin || presidentOwnsBikeAccess(user) || !Object.hasOwn(user.permissions,bikeKey)) return previousBikeLoader();
     applyBikeTabs(user);
     const finish = beginModuleRequest(bikeKey);
     let failed = false;
@@ -624,7 +627,7 @@
   updateSheetCell = async function(spreadsheetId,sheetName,rowNumber,columnIndex,value) {
     if (spreadsheetId !== BIKE_NIGHTS_SPREADSHEET_ID) return previousCellUpdate(...arguments);
     const user = await identity();
-    if (user.isAdmin || !Object.hasOwn(user.permissions,bikeKey)) return previousCellUpdate(...arguments);
+    if (user.isAdmin || presidentOwnsBikeAccess(user) || !Object.hasOwn(user.permissions,bikeKey)) return previousCellUpdate(...arguments);
     if (sheetName !== bikeTabs.raw || !canBike(user,'raw',true)) throw Error('Bike Nights write access is restricted.');
     await request('portalBikeWrite',{tab:'raw',row:rowNumber,column:columnIndex+1,value});
   };
@@ -739,9 +742,18 @@
     const method = String(options?.method || input?.method || 'GET').toUpperCase();
     if (user && !user.isAdmin && isLimited(user) && !['GET','HEAD','OPTIONS'].includes(method)) {
       const url = new URL(typeof input === 'string' ? input : input?.url || input,location.href);
-      const safeRead = url.origin === new URL(endpoint).origin &&
-        /"action":"(?:portalAccess|portalBikeRead|portalSecretaryRead|portalSecretaryWrite)"/.test(typeof options?.body === 'string' ? options.body : '');
-      if (!safeRead && !canUse(user,moduleLoadingKey,tabKey(moduleLoadingKey,activeTab(moduleLoadingKey)),true)) {
+      let action;
+      if (typeof options?.body === 'string') {
+        try { action = JSON.parse(options.body).action; } catch {}
+      }
+      const target = url.origin + url.pathname;
+      const permissionService = target === new URL(endpoint).origin + new URL(endpoint).pathname;
+      const minutesUrl = document.querySelector('meta[name="bssc-minutes-service"]')?.content;
+      const presidentEmailRequest = user.email === presidentEmail && target === minutesUrl &&
+        (action === 'senderStatus' || typeof action === 'string' && action.startsWith('clubEmail'));
+      const scopedRequest = permissionService &&
+        ['portalAccess','portalBikeRead','portalSecretaryRead','portalSecretaryWrite'].includes(action);
+      if (!scopedRequest && !presidentEmailRequest && !canUse(user,moduleLoadingKey,tabKey(moduleLoadingKey,activeTab(moduleLoadingKey)),true)) {
         return Promise.reject(Error('This portal section is read only for your account.'));
       }
     }
