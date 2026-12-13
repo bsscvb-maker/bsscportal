@@ -57,7 +57,22 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
 @media(max-width:460px){.grid{grid-template-columns:1fr}}
 @media print{.preview-button{display:none}.imgwrap{background:#121212;print-color-adjust:exact}}
 .catalog-download{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 12px;border:1px solid #e06a60;border-radius:10px;background:#a6192e;color:#fff;font-weight:700;text-decoration:none;white-space:nowrap}.catalog-download:hover{background:#841223}.catalog-download:focus-visible{outline:2px solid #fff;outline-offset:3px}
-</style><header><small style="color:#b7cbbf">BONESHAKERS SOCIAL CLUB</small><h1>Merchandise possibilities</h1><p id="catalogTotal"></p></header><main><div class="tools"><input id="search" type="search" placeholder="Search products or style numbers" aria-label="Search products"><select id="view" aria-label="Choose selection"><option value="shortlist">Review list</option><option value="show-all">Browse all eligible styles</option><option value="selected">Selected items</option><option value="ruled-out">Ruled-out items</option></select><select id="color" aria-label="Filter by available color"><option value="">All colors</option><option>Black</option><option>White</option><option>Heather Gray</option><option>Red</option><option>Pink</option></select><a class="catalog-download" href="BSSC-Merchandise-Catalog.pdf" download>Download catalog PDF</a><button id="print">Print / Save PDF</button><button id="export">Export selected CSV</button></div><nav id="categories" aria-label="Product categories"></nav><div id="status" aria-live="polite"></div><div id="grid" class="grid"></div><button id="more" class="more">Show more products</button></main>
+
+.catalog-share .catalog-share-link,.catalog-share #view,.catalog-share #print,.catalog-share #export,.catalog-share .catalog-download,.catalog-share .variant-links,.catalog-share .pick,.catalog-share .review-decision{display:none!important}
+.catalog-share .tools{position:static}
+.catalog-share article .row:empty{display:none}
+.catalog-share .preview-button{margin-top:auto}
+.share-votes{display:flex;gap:7px;justify-content:center;flex-wrap:wrap}
+.share-votes button{min-height:40px;padding:5px 11px}
+.share-votes button[aria-pressed="true"]{background:#421b23;border-color:#e05e78}
+#sharedPhoto,#feedbackDialog{width:min(670px,calc(100% - 22px));max-height:calc(100% - 22px);box-sizing:border-box;background:#111;color:#fff;border:1px solid #444;border-radius:14px;padding:14px}
+#sharedPhoto::backdrop,#feedbackDialog::backdrop{background:#000c}
+#sharedPhotoTitle,#feedbackTitle{margin:8px 0 12px}
+.shared-photo-stage{max-width:min(100%,calc(100dvh - 130px));margin:auto}
+.shared-photo-stage img{height:100%;width:100%;object-fit:contain}
+#feedbackText{width:100%;margin:0 0 10px;padding:9px;background:#fff;color:#101010;font:inherit;border-radius:5px}
+@media(max-width:560px){.catalog-share main{padding-inline:12px}.catalog-share .tools input{min-width:0}.catalog-share nav{justify-content:flex-start}}
+</style><header><small style="color:#b7cbbf">BONESHAKERS SOCIAL CLUB</small><h1>Merchandise possibilities</h1><p id="catalogTotal"></p></header><main><div class="tools"><input id="search" type="search" placeholder="Search products or style numbers" aria-label="Search products"><select id="view" aria-label="Choose selection"><option value="shortlist">Review list</option><option value="show-all">Browse all eligible styles</option><option value="selected">Selected items</option><option value="ruled-out">Ruled-out items</option></select><select id="color" aria-label="Filter by available color"><option value="">All colors</option><option>Black</option><option>White</option><option>Heather Gray</option><option>Red</option><option>Pink</option></select><a class="catalog-download" href="BSSC-Merchandise-Catalog.pdf" download>Download catalog PDF</a><button id="print">Print / Save PDF</button><button id="export">Export selected CSV</button><a class="catalog-download catalog-share-link" href="?view=share" target="_blank" rel="noopener">Open shareable catalog</a><button id="showFeedback" type="button" hidden>Share choices</button></div><nav id="categories" aria-label="Product categories"></nav><div id="status" aria-live="polite"></div><div id="grid" class="grid"></div><button id="more" class="more">Show more products</button></main>
 <svg class="filter-definitions" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <filter id="photo-backdrop" color-interpolation-filters="sRGB">
     <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -.3333 -.3333 -.3334 0 1"/>
@@ -87,6 +102,21 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
   </div>
   <button id="applyPlacement">Apply preview</button>
   <button id="clearPlacement">Reset placement</button>
+</dialog>
+<dialog id="sharedPhoto" aria-labelledby="sharedPhotoTitle">
+  <form method="dialog" class="placement-actions"><button>Close</button></form>
+  <h2 id="sharedPhotoTitle"></h2>
+  <div class="imgwrap shared-photo-stage">
+    <img id="sharedProduct" class="product-photo" alt="">
+    <img id="sharedArtwork" class="artwork" alt="" hidden>
+  </div>
+</dialog>
+<dialog id="feedbackDialog" aria-labelledby="feedbackTitle">
+  <form method="dialog" class="placement-actions"><button>Close</button></form>
+  <h2 id="feedbackTitle">Your choices</h2>
+  <textarea id="feedbackText" aria-label="Feedback to share" rows="10" readonly></textarea>
+  <button id="copyFeedback" type="button">Copy choices</button>
+  <p id="feedbackStatus" role="status"></p>
 </dialog>
 <script src="review-colors.js?v=20261213-photo-swatches"></script>
 <script>
@@ -2266,6 +2296,11 @@ const reviewStyles=new Set(["LPC54V", "KP1500", "S535", "W668", "PC107", "S450",
 const sanMarDisplayedPrices = new Map(Object.entries({"632":"$21.00","8800":"$14.64","94001":"$62.10","425044":"$211.27","KP1500":"$16.54","W668":"$37.98","J407":"$56.98","C948":"$22.34","CCET0":"$21.90","BG514":"$24.56","A500":"$13.98","KS01":"$11.38","SP24":"$22.80","LK5434":"$40.22","EB755":"$91.80","J763":"$75.98","JST90":"$37.98","CT89098101":"$36.95","CT89240105":"$70.63","PT42":"$27.34","CTGF0622":"$36.75","CTSC4223":"$15.75","PE100":"$23.74","CS410":"$36.92","K600":"$20.68","K110":"$18.98","DT6113":"$24.78","ST241":"$42.44","LST280":"$55.86","NL9087":"$34.54","L217":"$34.10","LNEA530":"$45.52","OG821":"$74.00","EB2560":"$51.84","JST72":"$29.04","ST274":"$38.76","LW100":"$29.04","BB18007":"$46.95","LW680":"$46.92","LK750":"$22.34","MRB1070":"$35.00","MMB700":"$13.40","MMB201":"$49.16","TMB500":"$83.85","BG619":"$11.14","NKN1003478":"$304.29","BP40":"$45.58","NEB600":"$15.50","NKDM3976":"$38.30","BG941":"$14.98","CT103542":"$50.00","ST349P":"$12.40","CTB11":"$55.00","RW25":"$56.50","CSV60":"$75.98","A705":"$22.98","CTA202":"$33.00","CTA267":"$33.00","CT105086":"$13.45","BP90":"$24.82","CT104485":"$33.00","CTGL0511":"$31.50","WW4258":"$28.42","WW4560":"$20.63","PC107":"$28.00+"}));
 const reviewProducts=allProducts.filter(p=>reviewStyles.has(p.style));
 const ruledOut=new Set(readChoices('bssc-sanmar-ruled-out'));
+const shareView=new URLSearchParams(location.search).get('view')==='share';
+document.documentElement.classList.toggle('catalog-share',shareView);
+const feedbackKey='bssc-catalog-feedback';
+const feedback=new Map(readChoices(feedbackKey).filter(item=>Array.isArray(item)&&item.length===2&&['Like','Pass'].includes(item[1])));
+
 let category='All',limit=160;function readChoices(key){
   try { const stored=JSON.parse(localStorage.getItem(key)||'[]'); return Array.isArray(stored)?stored:[]; }
   catch(e){return []}
@@ -2274,6 +2309,7 @@ function saveChoices(key,choices){
   try {localStorage.setItem(key,JSON.stringify([...choices]))}catch(e){}
 }
 let selected=new Set(readChoices('bssc-sanmar-selection'));selected=new Set(allProducts.filter(p=>(p.selectionStyles||p.variants.map(v=>v.style)).some(style=>selected.has(style))).map(p=>p.style));const $=id=>document.getElementById(id);$('catalogTotal').textContent=reviewProducts.length.toLocaleString('en-US')+' styles to review · '+allProducts.length.toLocaleString('en-US')+' eligible styles to browse';function el(tag,text){const e=document.createElement(tag);if(text)e.textContent=text;return e}function viewProducts(){
+  if(shareView)return reviewProducts;
   const view=$('view').value;
   if(view==='ruled-out')return allProducts.filter(p=>ruledOut.has(p.style));
   const base=view==='shortlist'?reviewProducts:allProducts;
@@ -2682,6 +2718,64 @@ $('clearPlacement').onclick=()=>{
   $('placement').close();
   render();
 };
+function openSharedPhoto(product,side){
+  const surface=surfaceFor(product,side);
+  if(!surface.image)return;
+  const image=$('sharedProduct');
+  image.src=surface.image;
+  image.alt=product.name+(side==='back'?' back':'');
+  image.classList.toggle('sketch',surface.imageKind==='sketch');
+  image.classList.toggle('light',['White','Heather Gray','Pink'].includes(surface.family));
+  image.style.transform='translateY('+photoOffset(product)+'%)';
+  $('sharedPhotoTitle').textContent=product.name+' · '+surface.color+(side==='back'?' · Back':'');
+  placeArtwork($('sharedArtwork'),artworkFor(product,side));
+  $('sharedPhoto').showModal();
+}
+function voteControls(product,list){
+  const box=el('div','','share-votes');
+  for(const choice of ['Like','Pass']){
+    const control=el('button',choice);
+    control.type='button';
+    control.setAttribute('aria-label',choice+' '+product.name);
+    control.onclick=()=>{
+      if(feedback.get(product.style)===choice)feedback.delete(product.style);
+      else feedback.set(product.style,choice);
+      saveChoices(feedbackKey,feedback);
+      paint();
+      status(list);
+    };
+    box.append(control);
+  }
+  const paint=()=>{
+    for(const control of box.children)control.setAttribute('aria-pressed',String(feedback.get(product.style)===control.textContent));
+  };
+  paint();
+  return box;
+}
+if(shareView){
+  $('showFeedback').hidden=false;
+  $('showFeedback').onclick=()=>{
+    const named=reviewProducts.filter(p=>feedback.has(p.style));
+    const lines=['BSSC merchandise feedback'];
+    for(const vote of ['Like','Pass']){
+      const matching=named.filter(p=>feedback.get(p.style)===vote);
+      if(matching.length)lines.push('',vote,...matching.map(p=>'- '+p.name+' ('+p.style+')'));
+    }
+    $('feedbackText').value=lines.join('\n');
+    $('feedbackStatus').textContent='';
+    $('feedbackDialog').showModal();
+  };
+  $('copyFeedback').onclick=async()=>{
+    try{
+      await navigator.clipboard.writeText($('feedbackText').value);
+      $('feedbackStatus').textContent='Copied.';
+    }catch(e){
+      $('feedbackText').focus();
+      $('feedbackText').select();
+      $('feedbackStatus').textContent='Copy the selected text to share your choices.';
+    }
+  };
+}
 function matches(){
   const q=$('search').value.trim().toLowerCase();
   const color=$('color').value;
@@ -2689,6 +2783,12 @@ function matches(){
     (!q||(p.name+' '+p.style+' '+p.variants.map(v=>v.style+' '+v.name).join(' ')).toLowerCase().includes(q)));
 }
 function status(list){
+  if(shareView){
+    $('status').textContent=list.length.toLocaleString()+' styles · '+feedback.size+' rated';
+    $('showFeedback').textContent='Share choices'+(feedback.size?' ('+feedback.size+')':'');
+    $('showFeedback').disabled=!feedback.size;
+    return;
+  }
   $('status').textContent=list.length.toLocaleString()+' styles · '+selected.size+' selected · '+ruledOut.size+' ruled out';
 }
 function defaultLimit(){return $('view').value==='shortlist'?reviewProducts.length:80}
@@ -2726,9 +2826,9 @@ const setSide=side=>{
   else img.removeAttribute('src');
   placeArtwork(artwork,surface.image?placement:null);
   preview.disabled=!surface.image;
-  preview.textContent=placement?'Adjust logo placement':p.style==='J407'?'Add pirate artwork':'Place logo';
+  preview.textContent=shareView?'View larger':placement?'Adjust logo placement':p.style==='J407'?'Add pirate artwork':'Place logo';
   preview.setAttribute('aria-label',preview.textContent+' on '+p.name+(backMockups[p.style]?' '+side:''));
-  preview.onclick=()=>openPlacement(p,side);
+  preview.onclick=()=>shareView?openSharedPhoto(p,side):openPlacement(p,side);
   colorLabel.textContent=surface.imageKind==='sketch'?'Supplier product sketch':surface.image?'Shown in '+surface.color:'Catalog color: '+surface.color;
   for(const button of sides.children){
     button.setAttribute('aria-pressed',String(button.dataset.side===side));
@@ -2800,7 +2900,7 @@ if(displayedPrice){
   price.setAttribute('aria-label',p.name+' — SanMar listed price '+displayedPrice);
   actions.append(price);
 }
-card.append(row,actions,preview);$('grid').append(card)}$('more').hidden=limit>=list.length;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===category))}function renderCategories(){
+if(shareView)card.append(actions,preview,voteControls(p,list));else card.append(row,actions,preview);$('grid').append(card)}$('more').hidden=limit>=list.length;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===category))}function renderCategories(){
   const base=viewProducts();
   const visible=new Set(['Footwear','Socks',...base.flatMap(catalogCategories)]);
   if(!visible.has(category))category='All';

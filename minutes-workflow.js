@@ -1748,38 +1748,57 @@
 
   let clubEmailSetupCache;
 
-  function loadClubEmailSetup() {
+  function loadClubEmailSetup(reuse = false) {
     const token = accessToken;
-    const cached = clubEmailSetupCache;
-    if (cached?.token === token && (!cached.expires || cached.expires > Date.now())) return cached.promise;
-    const entry = {token};
-    clubEmailSetupCache = entry;
-    entry.promise = request('clubEmailSetup').then(setup => {
-      entry.expires = Date.now() + 30000;
-      return setup;
-    }, error => {
-      if (clubEmailSetupCache === entry) clubEmailSetupCache = undefined;
-      throw error;
-    });
+    let entry = clubEmailSetupCache;
+    if (!entry || entry.token !== token) {
+      entry = {token};
+      clubEmailSetupCache = entry;
+    }
+    if (entry.value && Date.now() < entry.expires) return Promise.resolve(entry.value);
+    if (!entry.promise) {
+      entry.promise = request('clubEmailSetup').then(setup => {
+        entry.value = setup;
+        entry.expires = Date.now() + 30000;
+        return setup;
+      }).finally(() => {
+        entry.promise = undefined;
+      });
+    }
+    if (reuse && entry.value && Date.now() - entry.expires < 270000) {
+      entry.promise.catch(() => {});
+      return Promise.resolve(entry.value);
+    }
     return entry.promise;
   }
 
-  async function openClubEmail(owner) {
+  async function openClubEmail(owner, fields) {
     message('');
-    const body = screen('Email', 'Loading mailboxes and roster…');
-    const progress = element('progress', '', 'club-mail-progress');
-    progress.setAttribute('aria-label', 'Loading Email');
-    body.append(progress);
-    body.setAttribute('aria-busy', 'true');
+    const needsSetup = clubEmailSetupCache?.token !== accessToken || !clubEmailSetupCache.value ||
+      Date.now() - clubEmailSetupCache.expires >= 270000;
+    if (needsSetup) {
+      fields ||= {subject: input('text', 180), note: clubEmailEditor({})};
+      const body = screen('Email', 'Loading mailboxes and recipients. You can start your message now.');
+      const compose = panel('New message');
+      compose.classList.add('club-mail-compose');
+      compose.append(field('Subject', fields.subject), field('Message', fields.note));
+      const status = element('p', '');
+      status.setAttribute('role', 'status');
+      fields.status = status;
+      body.append(status, compose);
+    }
     try {
-      await drawClubEmail();
+      await drawClubEmail({}, fields);
     } catch (error) {
       if (dialog !== owner || !owner.open) return;
-      screen('Email', 'Email could not load.').append(
-        actions(button('Retry', () => openClubEmail(owner), true)));
+      if (!fields) {
+        const body = screen('Email', 'Email could not load.');
+        body.append(actions(button('Retry', () => openClubEmail(owner), true)));
+      } else {
+        fields.status.textContent = 'Mailboxes and recipients could not load. Your draft is still here.';
+        fields.status.append(actions(button('Retry', () => openClubEmail(owner, fields), true)));
+      }
       message(error.message, true);
-    } finally {
-      body.removeAttribute('aria-busy');
     }
   }
 
@@ -1893,11 +1912,16 @@
   }
 
 
-  async function drawClubEmail(draft = {}) {
+  async function drawClubEmail(draft = {}, fields) {
     const owner = dialog;
     const token = accessToken;
-    const setup = await loadClubEmailSetup();
+    const setup = await loadClubEmailSetup(true);
     if (dialog !== owner || !owner.open || accessToken !== token) return;
+    const focusedDraftField = fields && [fields.subject, fields.note].find(control => control === document.activeElement);
+    const selection = focusedDraftField && focusedDraftField === fields?.note ? window.getSelection() : null;
+    const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+    const subjectSelection = focusedDraftField && focusedDraftField === fields.subject ?
+      [fields.subject.selectionStart, fields.subject.selectionEnd] : null;
     const body = screen('Email', 'Compose a club message, preview recipients, and review readership.');
     const senders = select({'': 'Select a club mailbox'});
     const connectedSenders = setup.senders.filter(item => item.connected);
@@ -2070,11 +2094,11 @@
     }
     cc.value = draft.cc || '';
     bcc.value = draft.bcc || '';
-    const subject = input('text', 180);
-    const note = clubEmailEditor(draft);
+    const subject = fields?.subject || input('text', 180);
+    const note = fields?.note || clubEmailEditor(draft);
     senders.required = subject.required = true;
     search.setAttribute('aria-required', 'true');
-    subject.value = draft.subject || '';
+    if (!fields) subject.value = draft.subject || '';
     const values = () => ({id: draft.id || crypto.randomUUID(), sender: senders.value, audience,
       people: [...selected], cc: cc.value.trim(), bcc: bcc.value.trim(),
       subject: subject.value.trim(), body: note.innerText.replace(/\u00a0/g, ' ').trim(),
@@ -2153,6 +2177,14 @@
     footer.classList.add('club-mail-compose-footer');
     compose.append(addresses, messageField, footer);
     body.append(toolbar, compose);
+    if (focusedDraftField) {
+      focusedDraftField.focus({preventScroll: true});
+      if (subjectSelection) fields.subject.setSelectionRange(...subjectSelection);
+      if (range && fields.note.contains(range.startContainer)) {
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+    }
   }
 
   async function drawClubEmailConnection(clientId, mailbox, draft) {
