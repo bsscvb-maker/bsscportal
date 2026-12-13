@@ -637,3 +637,18 @@ body[data-minutes-guest]{background:#111113}
   padding-top: 12px;
   border-top: 1px solid #dce3e7;
 }
+
+.club-mail-dialog .club-mail-roster {
+  padding: 10px;
+  border: 1px solid #c7d3d8;
+  border-radius: 6px;
+}
+
+.club-mail-group-settings {
+  margin-top: 10px;
+}
+
+.club-mail-group-settings summary {
+  cursor: pointer;
+  margin-bottom: 6px;
+}

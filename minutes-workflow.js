@@ -1749,10 +1749,10 @@
     }
     senders.value = connectedSenders.some(item => item.address === draft.sender) ?
       draft.sender : connectedSenders[0]?.address || '';
-    const audience = select({self: 'Send to myself', individual: 'Find people by name or email',
+    const audience = select({'': 'Choose a group or type a name below', self: 'Send to myself', individual: 'Select roster contacts',
       roster: 'Entire roster', board: 'Board of Directors', prospects: 'Prospects', members: 'All active members'});
     for (const group of setup.groups) audience.add(new Option(group.name, group.id));
-    audience.value = draft.audience || 'self';
+    audience.value = draft.audience || '';
     const selected = new Set(draft.people || []);
     const search = input('search', 120);
     search.placeholder = 'Search roster names or email addresses';
@@ -1760,14 +1760,18 @@
     const selectedCount = element('p', '', 'club-mail-selection');
     selectedCount.setAttribute('aria-live', 'polite');
     const groupName = input('text', 60);
-    const contacts = panel('Roster contacts');
-    contacts.classList.add('club-mail-roster');
-    contacts.append(field('Type a name or email address', search), selectedCount, choices, field('Save selection as a group', groupName),
+    const contacts = element('div', '', 'club-mail-roster');
+    const selections = element('div');
+    selections.append(selectedCount, choices);
+    const groupSettings = element('details', '', 'club-mail-group-settings');
+    groupSettings.append(element('summary', 'Save selection as a group'), field('Group name', groupName),
       actions(button('Save group', run(async () => {
         const {id} = await request('clubEmailSaveGroup', {name: groupName.value, people: [...selected]});
         await drawClubEmail({...values(), audience: id});
         message('Group saved.', false, true);
       }))));
+    selections.append(groupSettings);
+    contacts.append(field('Find a person', search), selections);
     const people = Array.from(new Map(setup.directory.map(person => [person.email, person])).values())
       .sort((a, b) => a.name.localeCompare(b.name));
     function matchingContacts() {
@@ -1796,7 +1800,11 @@
       }));
       if (!matches.length) choices.append(element('p', 'No matching roster contacts.', 'club-mail-selection'));
     }
-    search.oninput = paintContacts;
+    search.oninput = () => {
+      if (search.value.trim()) audience.value = 'individual';
+      selections.hidden = audience.value !== 'individual';
+      paintContacts();
+    };
     search.onkeydown = event => {
       if (event.key === 'ArrowDown') {
         const first = choices.querySelector('input');
@@ -1813,10 +1821,12 @@
       paintContacts();
     };
     paintContacts();
-    contacts.hidden = audience.value !== 'individual';
+    selections.hidden = audience.value !== 'individual';
     audience.onchange = () => {
-      contacts.hidden = audience.value !== 'individual';
-      if (!contacts.hidden) search.focus();
+      selections.hidden = audience.value !== 'individual';
+      if (selections.hidden) search.value = '';
+      else search.focus();
+      paintContacts();
     };
     const subject = input('text', 180);
     const note = textarea(9, 25000);
@@ -1860,6 +1870,7 @@
     const review = run(async () => {
       const data = values();
       const incomplete = [[data.sender, senders, 'Choose a sender.'],
+        [data.audience, search, 'Type a name or choose a recipient group.'],
         [data.audience !== 'individual' || data.people.length, search, 'Select at least one roster contact.'],
         [data.subject, subject, 'Enter a subject.'], [data.body, note, 'Enter a message.']]
         .find(([valid]) => !valid);
