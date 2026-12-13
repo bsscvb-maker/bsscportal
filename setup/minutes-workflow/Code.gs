@@ -50,6 +50,9 @@ function doPost(event) {
     const body = event.postData.contents;
     if (body.length > 7150000) throw Error('Choose a document up to 5 MB.');
     const request = JSON.parse(body);
+    if (['portalAccess', 'portalAdminSnapshot', 'portalSetPermission', 'portalSetCatalogRemoval'].includes(request.action)) {
+      return minutesOutput_({ok: true, ...portalControlRequest_(request, minutesIdentity_(request.token))});
+    }
     if (request.minutesToken) return minutesOutput_({ok: true, ...minutesReadLink_(request)});
     const roster = minutesRoster_();
     if (request.reviewToken) return minutesOutput_({ok: true, ...minutesGuestReview_(request, roster)});
@@ -1225,6 +1228,84 @@ function catalogPlacementRequest_(request, actor) {
     if (file) file.setContent(body);
     else folder.createFile('placements.json', body, 'application/json');
     return {key, placement: placements[key] || null};
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+const PORTAL_WEB_ADMIN = 'bsscvb@boneshakerssocialclub.com';
+const PORTAL_CATALOG_TAB = 'merchandiseCatalog';
+const PORTAL_ACCESS_LEVELS = ['none', 'read', 'write'];
+
+function portalControlState_() {
+  const file = catalogFile_(catalogPlacementFolder_(false), 'portal-control.json');
+  if (!file) return {
+    accounts: {'treasurer@boneshakerssocialclub.com': {[PORTAL_CATALOG_TAB]: 'write'}},
+    removals: {},
+    audit: []
+  };
+  return JSON.parse(file.getBlob().getDataAsString());
+}
+
+function portalControlSave_(state) {
+  const folder = catalogPlacementFolder_(true);
+  const file = catalogFile_(folder, 'portal-control.json');
+  const contents = JSON.stringify(state);
+  if (file) file.setContent(contents);
+  else folder.createFile('portal-control.json', contents, 'application/json');
+}
+
+function portalControlRequest_(request, email) {
+  const {action} = request;
+  const isAdmin = email === PORTAL_WEB_ADMIN;
+  const adminAction = action === 'portalAdminSnapshot' || action === 'portalSetPermission';
+  minutesRequire_(!adminAction || isAdmin, 'Only the web administrator can manage portal access.');
+  if (action === 'portalAccess') {
+    const {accounts, removals} = portalControlState_();
+    const permissions = Object.hasOwn(accounts, email) ? accounts[email] : {};
+    const canReadCatalog = isAdmin || ['read', 'write'].includes(permissions[PORTAL_CATALOG_TAB]);
+    return {email, isAdmin, permissions, ...(canReadCatalog ? {removedStyles: Object.keys(removals)} : {})};
+  }
+  if (action === 'portalAdminSnapshot') {
+    const {accounts, audit} = portalControlState_();
+    return {accounts, audit: audit.slice(-100).reverse()};
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const state = portalControlState_();
+    const event = {actor: email, at: new Date().toISOString()};
+    if (action === 'portalSetPermission') {
+      const account = minutesEmail_(request.email);
+      const {tab, level} = request;
+      minutesRequire_(account && account !== PORTAL_WEB_ADMIN, 'Choose a non-admin Google account.');
+      minutesRequire_(typeof tab === 'string' && /^[a-z][a-z0-9-]*(?:\/[a-z0-9-]+)?$/i.test(tab) &&
+        !['constructor', 'prototype'].includes(tab) && !/^admin(?:istration)?(?:\/|$)/i.test(tab), 'Choose a non-admin portal tab.');
+      minutesRequire_(PORTAL_ACCESS_LEVELS.includes(level), 'Choose a valid access level.');
+      const permissions = state.accounts[account] || {};
+      const previous = Object.hasOwn(permissions, tab) ? permissions[tab] : 'none';
+      if (previous === level) return {permissions};
+      permissions[tab] = level;
+      state.accounts[account] = permissions;
+      state.audit.push({...event, action: 'Change permission', account, tab, previous, level});
+      portalControlSave_(state);
+      return {permissions};
+    }
+
+    minutesRequire_(action === 'portalSetCatalogRemoval', 'Unknown portal access action.');
+    minutesRequire_(isAdmin || state.accounts[email]?.[PORTAL_CATALOG_TAB] === 'write',
+      'This account does not have catalog write access.');
+    const style = typeof request.style === 'string' ? request.style.trim().toUpperCase() : '';
+    minutesRequire_(/^[A-Z0-9][A-Z0-9_.-]{0,49}$/.test(style), 'Choose a valid catalog style.');
+    minutesRequire_(typeof request.removed === 'boolean', 'Choose whether to remove or restore the style.');
+    const {removed} = request;
+    if (Object.hasOwn(state.removals, style) === removed) return {style, removed};
+    if (removed) state.removals[style] = true;
+    else delete state.removals[style];
+    state.audit.push({...event, action: removed ? 'Remove catalog style' : 'Restore catalog style', style});
+    portalControlSave_(state);
+    return {style, removed};
   } finally {
     lock.releaseLock();
   }
