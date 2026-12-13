@@ -900,6 +900,15 @@
           <div class="access-toolbar">
             <label>Account <select name="account"></select></label>
             <label data-other hidden>Google email <input type="email" name="address" autocomplete="off"></label>
+            <label>Role preset <select name="rolePreset">
+              <option value="">Choose a role</option>
+              <option value="vice">Vice President</option>
+              <option value="road">Road Captain</option>
+              <option value="tail">Tail Gunner</option>
+              <option value="sergeant">Sergeant at Arms</option>
+              <option value="director">Director · basic</option>
+            </select></label>
+            <button type="button" data-apply-preset disabled>Apply preset</button>
             <button type="submit" disabled>Save changes</button>
             <button type="button" data-undo disabled>Undo changes</button>
           </div>
@@ -918,6 +927,39 @@
     const status = form.querySelector('[role=status]');
     const save = form.querySelector('button[type=submit]');
     const undo = form.querySelector('[data-undo]');
+    const rolePreset = form.elements.rolePreset;
+    const applyPreset = form.querySelector('[data-apply-preset]');
+    const officerRoles = {
+      'vicepresident@boneshakerssocialclub.com':'vice',
+      'roadcaptain@boneshakerssocialclub.com':'road',
+      'tailgunner@boneshakerssocialclub.com':'tail',
+      'sgtatarms@boneshakerssocialclub.com':'sergeant'
+    };
+    const officerPresets = {
+      vice: {
+        records:'read','records/meeting-minutes':'read','records/club-decisions':'read','records/club-actions':'read',
+        volunteers:'write','volunteers/events':'write','volunteers/volunteer-assignments':'write','volunteers/event-checklist':'write',
+        membership:'read','membership/membership-roster':'read'
+      },
+      road: {
+        bikenights:'write','bikenights/dashboard':'read','bikenights/scorecard':'read','bikenights/raw':'write',
+        volunteers:'read','volunteers/events':'read','volunteers/volunteer-assignments':'read','volunteers/event-checklist':'read'
+      },
+      tail: {
+        bikenights:'read','bikenights/dashboard':'read','bikenights/scorecard':'read','bikenights/raw':'read',
+        volunteers:'read','volunteers/events':'read','volunteers/event-checklist':'read'
+      },
+      sergeant: {
+        records:'read','records/meeting-minutes':'read',
+        membership:'read','membership/membership-roster':'read',
+        volunteers:'read','volunteers/events':'read'
+      },
+      director: {
+        records:'read','records/meeting-minutes':'read','records/club-decisions':'read',
+        volunteers:'read','volunteers/events':'read'
+      }
+    };
+
     const body = form.querySelector('tbody');
     const directory = {
       [administrator]:'Web Administrator',
@@ -942,7 +984,26 @@
       (key.startsWith('membership/') && Object.keys(accounts[accountEmail()] || {}).some(rule => rule.startsWith('membership/'))
         ? 'none' : key.includes('/') ? accounts[accountEmail()]?.[key.split('/')[0]] : 'none') ?? 'none';
     const draftLevel = ([read,write]) => write.checked ? 'write' : read.checked ? 'read' : 'none';
-    const changedRows = () => [...editors].filter(([key,boxes]) => draftLevel(boxes) !== savedLevel(key));
+    const changedRows = () => [...editors].filter(([key,boxes]) => {
+      const next = draftLevel(boxes);
+      if (next !== savedLevel(key)) return true;
+      if (!key.includes('/') || Object.hasOwn(accounts[accountEmail()] || {},key)) return false;
+      const parent = editors.get(key.split('/')[0]);
+      return Boolean(parent) && draftLevel(parent) !== next;
+    });
+    function previewPreset() {
+      if (applyPreset.disabled) return;
+      const preset = officerPresets[rolePreset.value];
+      for (const [key,[read,write]] of editors) {
+        const level = Object.hasOwn(preset,key) ? preset[key] : 'none';
+        read.checked = level === 'read' || level === 'write';
+        write.checked = level === 'write';
+      }
+      status.textContent = 'Suggested permissions checked. Review them before saving.';
+      updateButtons();
+    }
+    rolePreset.onchange = () => updateButtons();
+    applyPreset.onclick = previewPreset;
 
     function drawRow(name, key, children = []) {
       const active = Boolean(key);
@@ -1001,6 +1062,8 @@
       const changed = changedRows().length > 0;
       for (const [read,write] of editors.values()) read.disabled = write.disabled = !editable;
       save.disabled = undo.disabled = !editable || !changed;
+      applyPreset.disabled = !editable || !Object.hasOwn(officerPresets,rolePreset.value);
+      rolePreset.disabled = !editable;
       address.disabled = Boolean(picker.value) || saving;
       picker.disabled = saving;
     }
@@ -1016,7 +1079,9 @@
     }
     picker.onchange = address.oninput = () => {
       status.textContent = accountEmail() === administrator ? 'The Web Administrator has full catalog access.' : '';
+      rolePreset.value = officerRoles[accountEmail()] || '';
       restoreSaved();
+      if (rolePreset.value && !Object.hasOwn(accounts,accountEmail())) previewPreset();
     };
     for (const [key,[read,write]] of editors) {
       const reflect = changedWrite => {
