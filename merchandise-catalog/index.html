@@ -2880,8 +2880,14 @@ function openSharedPhoto(product,side){
   $('productDescription').textContent='';
   const features=$('productQuickFacts');
   const itemNumber=el('dd');
-  itemNumber.append(styleNumberLink(product.style));
-  features.replaceChildren(el('dt','Item number'),itemNumber);
+  itemNumber.className='variant-links';
+  for(const style of new Set([product.style,...product.variants.map(variant=>variant.style)])){
+    itemNumber.append(styleNumberLink(style));
+  }
+  features.replaceChildren(
+    el('dt','Item number'),itemNumber,
+    el('dt','Color'),el('dd',surface.color)
+  );
   $('productSpecifications').replaceChildren();
   $('productMeasurements').replaceChildren();
   status.textContent='Loading product details…';
@@ -3043,7 +3049,6 @@ const sides=el('div');
 sides.className='mockup-sides';
 const categoryLabel=el('small',catalogCategories(p).join(' / '));
 categoryLabel.className='card-category';
-const colorLabel=el('small');
 const swatches=el('div');
 swatches.className='swatches';
 const preview=el('button');
@@ -3069,7 +3074,6 @@ const setSide=side=>{
   preview.textContent=shareView?'View larger':placements.length?'Adjust logo placement':p.style==='J407'?'Add pirate artwork':'Place logo';
   preview.setAttribute('aria-label',preview.textContent+' on '+p.name+(backMockups[p.style]?' '+side:''));
   preview.onclick=()=>shareView||!canEditCatalog?openSharedPhoto(p,side):openPlacement(p,side);
-  colorLabel.textContent=surface.imageKind==='sketch'?'Product sketch':surface.image?'Shown in '+surface.color:'Catalog color: '+surface.color;
   for(const button of sides.children){
     button.setAttribute('aria-pressed',String(button.dataset.side===side));
     button.disabled=button.dataset.side==='back'&&!canShowBack(p);
@@ -3114,8 +3118,8 @@ img.onerror=()=>{img.hidden=true;artwork.hidden=true;artworkSecond.hidden=true;u
 setSide(mockupSide(p));
 card.append(photo);
 if(backMockups[p.style])card.append(sides);
-card.append(el('h2',p.name),categoryLabel,colorLabel);
-card.append(swatches);const row=el('div');row.className='row';const a=el('div');a.className='variant-links';for(const variant of p.variants)a.append(styleNumberLink(variant.style));const check=el('input');check.type='checkbox';check.className='pick';check.checked=selected.has(p.style);check.setAttribute('aria-label','Select '+p.style);check.onchange=()=>{if(check.checked)selected.add(p.style);else selected.delete(p.style);saveChoices('bssc-sanmar-selection',selected);status(list);if($('view').value==='selected')render()};row.append(a,check);
+card.append(el('h2',p.name),categoryLabel);
+card.append(swatches);const row=el('div');row.className='row';const check=el('input');check.type='checkbox';check.className='pick';check.checked=selected.has(p.style);check.setAttribute('aria-label','Select '+p.style);check.onchange=()=>{if(check.checked)selected.add(p.style);else selected.delete(p.style);saveChoices('bssc-sanmar-selection',selected);status(list);if($('view').value==='selected')render()};row.append(check);
 const isRuledOut=ruledOut.has(p.style);
 check.disabled=isRuledOut;
 const decision=el('button',isRuledOut?'Restore':'Rule out');
@@ -3144,7 +3148,7 @@ if(displayedPrice){
   price.setAttribute('aria-label',p.name+' — Listed price '+displayedPrice);
   actions.append(price);
 }
-if(shareView)card.append(a,actions,voteControls(p,list));
+if(shareView)card.append(actions,voteControls(p,list));
 else card.append(row,actions,preview);$('grid').append(card)}$('more').hidden=limit>=list.length;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===category))}function renderCategories(){
   const base=viewProducts();
   const visible=new Set(['Footwear','Socks',...base.flatMap(catalogCategories)]);
