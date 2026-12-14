@@ -129,11 +129,39 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
 #productQuickFacts dd{margin:0 0 8px;color:#ddd}
 #detailStatus{color:#ccc;font-size:.86rem}
 @media(max-width:650px){.product-details-layout{grid-template-columns:1fr;gap:14px}.product-details-body,.product-details-header{padding-inline:12px}}
-.product-card{align-items:center}
-.product-card > h2,.product-card > .card-category,.product-card > .card-actions{width:100%}
-.product-card .row{justify-content:center;flex-wrap:wrap}
-.product-card .variant-links,.product-card .swatches{justify-content:center;flex-wrap:wrap}
-.product-card .imgwrap > .product-photo{object-position:center center}
+.product-card {
+  align-items: center;
+  text-align: center;
+}
+.product-card > * {
+  max-width: 100%;
+}
+.product-card h2 {
+  display: grid;
+  place-items: center;
+  overflow-wrap: anywhere;
+}
+.product-card .row {
+  flex-direction: column;
+  justify-content: center;
+}
+.product-card .variant-links,
+.product-card .swatches,
+.product-card .mockup-sides {
+  justify-content: center;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.product-card .pick {
+  min-height: 20px;
+  margin: 0;
+}
+.product-card .preview-button {
+  width: auto;
+}
+.product-card .imgwrap > .product-photo {
+  object-position: center;
+}
 </style><header><small style="color:#b7cbbf">BONESHAKERS SOCIAL CLUB</small><h1>Merchandise possibilities</h1><p id="catalogTotal"></p></header><main><div class="tools"><input id="search" type="search" placeholder="Search products or style numbers" aria-label="Search products"><select id="view" aria-label="Choose selection"><option value="shortlist">Review list</option><option value="show-all">Browse all eligible styles</option><option value="selected">Selected items</option><option value="ruled-out">Ruled-out items</option></select><select id="color" aria-label="Filter by available color"><option value="">All colors</option><option>Black</option><option>White</option><option>Heather Gray</option><option>Red</option><option>Pink</option></select><a class="catalog-download" href="BSSC-Merchandise-Catalog.pdf?v=20261213-catalog-download" download="BSSC-Merchandise-Catalog.pdf">Download catalog PDF</a><button id="print">Print / Save PDF</button><button id="export">Export selected CSV</button><a class="catalog-download catalog-share-link" href="?view=share" target="_blank" rel="noopener">Open shareable catalog</a><button id="showFeedback" type="button" hidden>Share choices</button></div><nav id="categories" aria-label="Product categories"></nav><p id="catalogPublishStatus" role="status" hidden></p><div id="status" aria-live="polite"></div><div id="grid" class="grid"></div><button id="more" class="more">Show more products</button></main>
 <svg class="filter-definitions" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <filter id="photo-backdrop" color-interpolation-filters="sRGB">
