@@ -28,7 +28,24 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
 .mockup-sides button[aria-pressed="true"]{border-color:#c1352e;background:#331312}
 @media print{.mockup-sides{display:none}}
 .product-photo{filter:url(#photo-backdrop)}
-.product-photo.light{filter:none}
+.product-photo.light,.product-photo.white-cutout{filter:none}
+.product-photo.white-cutout.preparing-cutout{visibility:hidden}
+.imgwrap.white-cutout-stage{background:#000}
+.product-number {
+  position:absolute;
+  z-index:3;
+  inset:8px auto auto 8px;
+  min-width:1.5em;
+  padding:1px 4px;
+  border-radius:4px;
+  color:#73e998;
+  background:#0a0a0add;
+  font-size:.8rem;
+  font-weight:700;
+  line-height:1.5;
+  font-variant-numeric:tabular-nums;
+  pointer-events:none;
+}
 .imgwrap.light-product-photo{background:#fff}
 .light-product-photo .photo-missing{color:#333}
 .product-photo.sketch{filter:invert(1)}
@@ -1996,6 +2013,9 @@ const reviewStyles=new Set(["BC3483","LPC54V","PC54P","KP1500","S535","W668","PC
 const sanMarDisplayedPrices = new Map(Object.entries({"632":"$21.00","8800":"$14.64","94001":"$62.10","425044":"$211.27","KP1500":"$16.54","W668":"$37.98","J407":"$56.98","C948":"$22.34","CCET0":"$21.90","BG514":"$24.56","A500":"$13.98","KS01":"$11.38","SP24":"$22.80","LK5434":"$40.22","EB755":"$91.80","J763":"$75.98","JST90":"$37.98","CT89098101":"$36.95","CT89240105":"$70.63","PT42":"$27.34","CTGF0622":"$36.75","CTSC4223":"$15.75","PE100":"$23.74","CS410":"$36.92","K600":"$20.68","K110":"$18.98","DT6113":"$24.78","ST241":"$42.44","LST280":"$55.86","NL9087":"$34.54","L217":"$34.10","LNEA530":"$45.52","OG821":"$74.00","EB2560":"$51.84","JST72":"$29.04","ST274":"$38.76","LW100":"$29.04","BB18007":"$46.95","LW680":"$46.92","LK750":"$22.34","MRB1070":"$35.00","MMB700":"$13.40","MMB201":"$49.16","TMB500":"$83.85","BG619":"$11.14","NKN1003478":"$304.29","BP40":"$45.58","NEB600":"$15.50","NKDM3976":"$38.30","BG941":"$14.98","CT103542":"$50.00","ST349P":"$12.40","CTB11":"$55.00","RW25":"$56.50","CSV60":"$75.98","A705":"$22.98","CTA202":"$33.00","CTA267":"$33.00","CT105086":"$13.45","BP90":"$24.82","CT104485":"$33.00","CTGL0511":"$31.50","WW4258":"$28.42","WW4560":"$20.63","PC107":"$28.00+"}));
 const reviewProducts=allProducts.filter(p=>reviewStyles.has(p.style));
 const ruledOut=new Set();
+let removalRevision=0;
+let removalWrites=0;
+let removalReadInProgress=false;
 let canSaveRemoval=false;
 const catalogBridge=window.frameElement?.id==='merchandiseCatalogFrame' && typeof window.parent.bsscSharedCatalog==='function' ? (action,data)=>window.parent.bsscSharedCatalog(window,action,data) : null;
 const shareView=new URLSearchParams(location.search).get('view')==='share';
@@ -2091,6 +2111,7 @@ async function loadPublishedPlacements(){
 function refreshPublishedPlacements(){
   if(document.visibilityState==='visible'&&!$('placement').open&&!$('sharedPhoto').open){
     loadPublishedPlacements();
+    refreshReviewRemovals();
   }
 }
 document.addEventListener('visibilitychange',refreshPublishedPlacements);
@@ -2417,12 +2438,78 @@ function mockupSide(product){
   return preferred==='back'&&canShowBack(product)?'back':'front';
 }
 function photoOffset(product){return product.style==='BG514'?20:0}
+const whiteCutouts=new Map();
+function removeWhitePhotoBackground(image){
+  const {naturalWidth:width,naturalHeight:height}=image;
+  const canvas=document.createElement('canvas');
+  canvas.width=width;
+  canvas.height=height;
+  const context=canvas.getContext('2d',{willReadFrequently:true});
+  context.drawImage(image,0,0);
+  const pixels=context.getImageData(0,0,width,height);
+  const {data}=pixels;
+  const total=width*height;
+  const pending=new Uint32Array(total);
+  const marked=new Uint8Array(total);
+  let end=0;
+  function visit(index){
+    if(marked[index])return;
+    const offset=index*4;
+    const min=Math.min(data[offset],data[offset+1],data[offset+2]);
+    const max=Math.max(data[offset],data[offset+1],data[offset+2]);
+    if(data[offset+3]&&(min<250||max-min>5))return;
+    marked[index]=1;
+    pending[end++]=index;
+  }
+  for(let x=0;x<width;x++){visit(x);visit(total-width+x);}
+  for(let y=1;y<height-1;y++){visit(y*width);visit((y+1)*width-1);}
+  for(let start=0;start<end;start++){
+    const index=pending[start];
+    data[index*4+3]=0;
+    if(index%width)visit(index-1);
+    if(index%width!==width-1)visit(index+1);
+    if(index>=width)visit(index-width);
+    if(index<total-width)visit(index+width);
+  }
+  if(!end)return Promise.resolve(image.currentSrc);
+  context.putImageData(pixels,0,0);
+  return new Promise((resolve,reject)=>canvas.toBlob(blob=>{
+    if(blob)resolve(URL.createObjectURL(blob));
+    else reject(Error('The white product photo could not be prepared.'));
+  },'image/png'));
+}
 function styleProductPhoto(image,surface){
   const sketch=surface.imageKind==='sketch';
-  const light=Boolean(surface.image)&&!sketch&&['White','Heather Gray','Pink'].includes(surface.family);
+  const white=Boolean(surface.image)&&!sketch&&surface.family==='White';
+  const light=Boolean(surface.image)&&!sketch&&['Heather Gray','Pink'].includes(surface.family);
+  const stage=image.closest('.imgwrap');
   image.classList.toggle('sketch',sketch);
   image.classList.toggle('light',light);
-  image.closest('.imgwrap')?.classList.toggle('light-product-photo',light);
+  image.classList.toggle('white-cutout',white);
+  stage?.classList.toggle('white-cutout-stage',white);
+  stage?.classList.toggle('light-product-photo',light);
+  image.classList.remove('preparing-cutout');
+  image.onPhotoCutoutLoad&&image.removeEventListener('load',image.onPhotoCutoutLoad);
+  image.onPhotoCutoutLoad=null;
+  if(!white)return;
+  image.classList.add('preparing-cutout');
+  const source=new URL(surface.image,location.href).href;
+  const prepare=async()=>{
+    if(image.currentSrc!==source||!image.complete||!image.naturalWidth)return;
+    image.removeEventListener('load',prepare);
+    try{
+      if(!whiteCutouts.has(source))whiteCutouts.set(source,removeWhitePhotoBackground(image));
+      const cutout=await whiteCutouts.get(source);
+      if(image.onPhotoCutoutLoad===prepare&&image.currentSrc===source)image.src=cutout;
+    }catch{
+      whiteCutouts.delete(source);
+    }finally{
+      if(image.onPhotoCutoutLoad===prepare)image.classList.remove('preparing-cutout');
+    }
+  };
+  image.onPhotoCutoutLoad=prepare;
+  image.addEventListener('load',prepare);
+  queueMicrotask(prepare);
 }
 function surfaceFor(product,side){
   const family=selectedColor(product);
@@ -2958,7 +3045,7 @@ function cardPhotoCenter(image){
   cardPhotoCenters.set(image.currentSrc,center);
   return center;
 }
-function render(){const list=matches();$('grid').replaceChildren();status(list);if(!list.length)$('grid').append(el('p',category==='Footwear'?'No footwear styles in this view.':'No styles match these filters.'));for(const p of list.slice(0,limit)){const card=el('article');
+function render(){const list=matches();$('grid').replaceChildren();status(list);if(!list.length)$('grid').append(el('p',category==='Footwear'?'No footwear styles in this view.':'No styles match these filters.'));for(const [index,p] of list.slice(0,limit).entries()){const card=el('article');
 card.className='product-card';
 const photo=el('div');
 photo.className='imgwrap';
@@ -2980,7 +3067,10 @@ photoButton.className='photo-hit-target';
 photoButton.type='button';
 photoButton.setAttribute('aria-label','Details and photos for '+p.name);
 photoButton.onclick=()=>openSharedPhoto(p,mockupSide(p));
-photo.append(photoContent,unavailable,photoButton);
+const number=el('span',String(index+1));
+number.className='product-number';
+number.setAttribute('aria-label','Item '+(index+1)+' of '+list.length);
+photo.append(photoContent,unavailable,photoButton,number);
 const originalOffset=photoOffset(p);
 const centerPhoto=()=>{
   if(!img.naturalWidth||img.hidden)return;
@@ -3075,6 +3165,8 @@ decision.hidden=!canSaveRemoval;
 decision.onclick=async()=>{
   if(!canSaveRemoval)return;
   decision.disabled=true;
+  removalRevision++;
+  removalWrites++;
   try{
     const {removed}=await catalogBridge('portalSetCatalogRemoval',{style:p.style,removed:!isRuledOut});
     if(removed)ruledOut.add(p.style);
@@ -3084,6 +3176,8 @@ decision.onclick=async()=>{
   }catch(error){
     $('status').textContent=error.message;
     decision.disabled=false;
+  }finally{
+    removalWrites--;
   }
 };
 const actions=el('div');actions.className='card-actions';
@@ -3102,14 +3196,29 @@ else card.append(actions,preview);$('grid').append(card)}$('more').hidden=limit>
   $('categories').replaceChildren();
   for(const c of ['All',...categories.filter(c=>visible.has(c))]){const b=el('button',c);b.onclick=()=>{category=c;limit=defaultLimit();render()};$('categories').append(b)}};renderCategories();$('search').oninput=$('color').onchange=()=>{limit=defaultLimit();render()};$('view').onchange=()=>{limit=defaultLimit();renderCategories();render()};$('more').onclick=()=>{limit+=80;render()};$('print').onclick=async()=>{limit=allProducts.length;render();document.querySelectorAll('img').forEach(i=>i.loading='eager');await Promise.all([...document.images].map(i=>i.decode().catch(()=>{})));window.print()};
 loadPublishedPlacements();
-if(!shareView&&catalogBridge){
-  catalogBridge('portalAccess').then(({removedStyles,canWrite})=>{
-    for(const style of removedStyles||[])ruledOut.add(style);
-    canSaveRemoval=canWrite;
+async function refreshReviewRemovals(){
+  if(shareView||!catalogBridge||removalWrites||removalReadInProgress)return;
+  removalReadInProgress=true;
+  const revision=removalRevision;
+  try{
+    const {removedStyles,canWrite}=await catalogBridge('portalAccess');
+    if(revision!==removalRevision||removalWrites||!Array.isArray(removedStyles))return;
+    const canRemove=Boolean(canWrite);
+    const changed=canSaveRemoval!==canRemove||ruledOut.size!==removedStyles.length||
+      removedStyles.some(style=>!ruledOut.has(style));
+    if(!changed)return;
+    canSaveRemoval=canRemove;
+    ruledOut.clear();
+    for(const style of removedStyles)ruledOut.add(style);
     renderCategories();
     render();
-  }).catch(error=>{$('status').textContent=error.message;});
+  }catch(error){
+    $('status').textContent=error.message;
+  }finally{
+    removalReadInProgress=false;
+  }
 }
+refreshReviewRemovals();
 if(!shareView&&window.frameElement?.id==='merchandiseCatalogFrame'&&typeof window.parent.bsscCatalogWrite==='function'){
   window.parent.bsscCatalogWrite('catalogPlacementPermission').then(result=>{
     canEditCatalog=result.canEdit===true;
