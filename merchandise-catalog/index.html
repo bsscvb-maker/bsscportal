@@ -2445,6 +2445,16 @@ function removeWhitePhotoBackground(image){
   canvas.width=width;
   canvas.height=height;
   const context=canvas.getContext('2d',{willReadFrequently:true});
+  if(new URL(image.currentSrc,location.href).pathname.endsWith('/r103-white-front.webp')){
+    // This photo's white shoulder blends into its backdrop. Trace its outline
+    // so the sleeve retains the original fabric pixels.
+    context.save();
+    context.scale(width/420,height/630);
+    context.clip(new Path2D("M 201 0 C 188 5 190 22 174 33 C 158 42 128 46 110 56 C 91 67 85 94 77 123 C 68 152 62 182 54 206 C 44 239 43 269 41 301 L 39 352 Q 38 358 47 359 L 94 359 Q 103 359 102 349 L 101 311 L 97 263 C 98 247 106 234 108 222 C 111 199 117 186 123 171 C 119 205 126 229 132 250 C 136 270 130 295 125 319 C 117 363 117 414 112 454 C 107 503 106 548 99 591 Q 96 600 107 603 C 144 615 182 614 205 611 L 211 629 C 255 627 320 617 355 605 Q 364 601 361 592 C 350 540 348 487 338 439 C 335 415 325 393 322 373 Q 344 380 358 376 C 364 367 368 342 372 321 C 378 291 383 259 380 235 C 376 197 358 145 348 105 C 340 77 339 59 316 51 C 301 45 285 43 270 39 C 262 28 259 15 248 4 Q 242 0 229 0 Z M 308 208 C 313 222 318 237 325 251 C 331 267 321 287 314 303 Q 307 320 303 326 C 304 314 302 292 300 272 C 299 255 303 231 308 208 Z"),'evenodd');
+    context.drawImage(image,0,0,420,630);
+    context.restore();
+    return whiteCutoutUrl(canvas);
+  }
   context.drawImage(image,0,0);
   const pixels=context.getImageData(0,0,width,height);
   const {data}=pixels;
@@ -2473,6 +2483,9 @@ function removeWhitePhotoBackground(image){
   }
   if(!end)return Promise.resolve(image.currentSrc);
   context.putImageData(pixels,0,0);
+  return whiteCutoutUrl(canvas);
+}
+function whiteCutoutUrl(canvas){
   return new Promise((resolve,reject)=>canvas.toBlob(blob=>{
     if(blob)resolve(URL.createObjectURL(blob));
     else reject(Error('The white product photo could not be prepared.'));
