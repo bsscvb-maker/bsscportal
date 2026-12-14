@@ -196,7 +196,7 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
       </div>
       <label>Left to right <input id="placementX" type="range" min="0" max="100" value="50"></label>
       <label>Top to bottom <input id="placementY" type="range" min="0" max="100" value="46"></label>
-      <label>Rotation <output id="placementDegrees" for="placementRotation">0°</output><input id="placementRotation" type="range" min="0" max="360" value="0"></label>
+      <label>Rotation <output id="placementDegrees" for="placementRotation">0°</output><input id="placementRotation" type="range" min="-180" max="180" value="0"></label>
       <label>Image size <input id="placementSize" type="range" min="5" max="45" value="18"></label>
     </div>
   </div>
@@ -2957,6 +2957,7 @@ function placeArtwork(image,placement){
     image.hidden=false;
   }).catch(()=>{});
 }
+const logoRotationDrafts=new WeakMap();
 function activeLogo(){
   return activePlacement?.layers[activePlacement.selectedIndex];
 }
@@ -2970,8 +2971,12 @@ function updatePlacement(event){
   logo.x=Number($('placementX').value);
   logo.y=Number($('placementY').value);
   logo.size=Number($('placementSize').value);
-  if(event?.target.id==='placementRotation')logo.rotation=Number($('placementRotation').value);
-  $('placementDegrees').textContent=(logo.rotation??0)+'°';
+  const rotation=logoRotationDrafts.get(logo);
+  if(event?.target.id==='placementRotation'){
+    rotation.adjustment=Number($('placementRotation').value);
+    logo.rotation=((rotation.base+rotation.adjustment)%360+360)%360;
+  }
+  $('placementDegrees').textContent=rotation.adjustment+'°';
   paintEditorArt();
   placementFeedback('');
 }
@@ -2982,8 +2987,12 @@ function selectLogo(index){
   $('placementX').value=logo?.x??50;
   $('placementY').value=logo?.y??48;
   $('placementSize').value=logo?.size??16;
-  $('placementRotation').value=logo?.rotation??0;
-  $('placementDegrees').textContent=(logo?.rotation??0)+'°';
+  if(logo&&!logoRotationDrafts.has(logo)){
+    logoRotationDrafts.set(logo,{base:logo.rotation??0,adjustment:0});
+  }
+  const adjustment=logoRotationDrafts.get(logo)?.adjustment??0;
+  $('placementRotation').value=adjustment;
+  $('placementDegrees').textContent=adjustment+'°';
   for(const id of ['placementX','placementY','placementSize','placementRotation','artFile'])$(id).disabled=!logo;
   $('pickLogoOne').hidden=!logo;
   $('pickLogoOne').setAttribute('aria-pressed',String(index===0));
