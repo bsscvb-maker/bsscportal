@@ -28,10 +28,9 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
 .mockup-sides button[aria-pressed="true"]{border-color:#c1352e;background:#331312}
 @media print{.mockup-sides{display:none}}
 .product-photo{filter:url(#photo-backdrop)}
-.product-photo.light{filter:url(#light-photo-backdrop)}
-.imgwrap.white-product-photo{background:#0b0b0b}
-.product-photo.white-product{filter:none;opacity:1}
-.product-photo.white-product:not(.photo-masked){visibility:hidden}
+.product-photo.light{filter:none}
+.imgwrap.light-product-photo{background:#fff}
+.light-product-photo .photo-missing{color:#333}
 .product-photo.sketch{filter:invert(1)}
 .photo-missing{padding:15px;color:#cfcfcf;font-size:.85rem;text-align:center}
 .imgwrap img.artwork{position:absolute;height:auto;transform:translate(-50%,-50%);pointer-events:none;z-index:1}
@@ -189,11 +188,6 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
     <feComponentTransfer result="trimmed-mask"><feFuncA type="linear" slope="12" intercept="-0.9"/></feComponentTransfer>
     <feMorphology in="trimmed-mask" operator="erode" radius="0.65" result="backdrop-mask"/>
     <feComposite in="SourceGraphic" in2="backdrop-mask" operator="in"/>
-  </filter>
-  <filter id="light-photo-backdrop" color-interpolation-filters="sRGB">
-    <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -.3333 -.3333 -.3334 0 1"/>
-    <feComponentTransfer result="light-mask"><feFuncA type="linear" slope="19" intercept="-0.17"/></feComponentTransfer>
-    <feComposite in="SourceGraphic" in2="light-mask" operator="in"/>
   </filter>
 </svg>
 <dialog id="placement" aria-labelledby="placementTitle">
@@ -2394,79 +2388,12 @@ function mockupSide(product){
   return preferred==='back'&&canShowBack(product)?'back':'front';
 }
 function photoOffset(product){return product.style==='BG514'?20:0}
-const whitePhotoPreviews=new Map();
-function maskWhitePhoto(image){
-  const {naturalWidth:width,naturalHeight:height}=image;
-  const canvas=document.createElement('canvas');
-  canvas.width=width;
-  canvas.height=height;
-  const context=canvas.getContext('2d',{willReadFrequently:true});
-  context.drawImage(image,0,0);
-  const pixels=context.getImageData(0,0,width,height);
-  const data=pixels.data;
-  const total=width*height;
-  const queue=new Uint32Array(total);
-  const background=new Uint8Array(total);
-  let end=0;
-  function mark(index){
-    if(background[index])return;
-    const offset=index*4;
-    // Follow only nearly neutral white pixels connected to the outside of the photo.
-    // The garment keeps its original whites and shading inside the outline.
-    const min=Math.min(data[offset],data[offset+1],data[offset+2]);
-    const max=Math.max(data[offset],data[offset+1],data[offset+2]);
-    if(data[offset+3]>0&&(min<249||max-min>4))return;
-    background[index]=1;
-    queue[end++]=index;
-  }
-  for(let x=0;x<width;x++){mark(x);mark(total-width+x);}
-  for(let y=1;y<height-1;y++){mark(y*width);mark(y*width+width-1);}
-  for(let start=0;start<end;start++){
-    const index=queue[start];
-    data[index*4+3]=0;
-    if(index%width)mark(index-1);
-    if(index%width!==width-1)mark(index+1);
-    if(index>=width)mark(index-width);
-    if(index<total-width)mark(index+width);
-  }
-  if(!end)return Promise.resolve(image.currentSrc);
-  context.putImageData(pixels,0,0);
-  return new Promise((resolve,reject)=>canvas.toBlob(blob=>{
-    if(blob)resolve(URL.createObjectURL(blob));
-    else reject(Error('Photo backdrop could not be prepared.'));
-  },'image/webp',0.97));
-}
-function prepareWhitePhoto(image,source){
-  const url=new URL(source,location.href).href;
-  const loaded=()=>{
-    if(image.currentSrc!==url||image.dataset.whitePhoto!==url)return;
-    let preview=whitePhotoPreviews.get(url);
-    if(!preview){
-      preview=Promise.resolve().then(()=>maskWhitePhoto(image));
-      whitePhotoPreviews.set(url,preview);
-    }
-    preview.then(prepared=>{
-      if(image.dataset.whitePhoto!==url||image.currentSrc!==url)return;
-      image.src=prepared;
-      image.classList.add('photo-masked');
-    }).catch(()=>{
-      whitePhotoPreviews.delete(url);
-      if(image.dataset.whitePhoto===url)image.classList.add('photo-masked');
-    });
-  };
-  image.dataset.whitePhoto=url;
-  image.addEventListener('load',loaded,{once:true});
-}
 function styleProductPhoto(image,surface){
   const sketch=surface.imageKind==='sketch';
-  const white=Boolean(surface.image)&&!sketch&&surface.family==='White';
+  const light=Boolean(surface.image)&&!sketch&&['White','Heather Gray','Pink'].includes(surface.family);
   image.classList.toggle('sketch',sketch);
-  image.classList.toggle('light',!white&&['Heather Gray','Pink'].includes(surface.family));
-  image.classList.toggle('white-product',white);
-  image.classList.remove('photo-masked');
-  delete image.dataset.whitePhoto;
-  if(white)prepareWhitePhoto(image,surface.image);
-  image.parentElement?.classList.toggle('white-product-photo',white);
+  image.classList.toggle('light',light);
+  image.closest('.imgwrap')?.classList.toggle('light-product-photo',light);
 }
 function surfaceFor(product,side){
   const family=selectedColor(product);
