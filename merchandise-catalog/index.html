@@ -159,6 +159,29 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
 .product-card .preview-button {
   width: auto;
 }
+.photo-hit-target {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: inherit;
+}
+.photo-hit-target:focus-visible {
+  outline: 2px solid #e26760;
+  outline-offset: -4px;
+}
+.shared-photo-content { position: absolute; inset: 0; }
+.shared-photo-content > .product-photo { position: absolute; inset: 0; }
+.photo-rotation-controls {
+  margin: 10px auto 0;
+  max-width: 455px;
+  text-align: center;
+}
+.photo-rotation-controls input { width: 100%; min-width: 0; }
+@media print { .photo-hit-target { display: none; } }
 .card-photo-content {
   position: absolute;
   inset: 0;
@@ -221,10 +244,18 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
   <div class="product-details-layout">
     <div>
       <div class="imgwrap shared-photo-stage">
-        <img id="sharedProduct" class="product-photo" alt="" hidden>
-        <img id="sharedArtwork" class="artwork" alt="" hidden>
-        <img id="sharedArtworkSecond" class="artwork" alt="" hidden>
+        <div id="sharedPhotoContent" class="shared-photo-content">
+          <img id="sharedProduct" class="product-photo" alt="" hidden>
+          <img id="sharedArtwork" class="artwork" alt="" hidden>
+          <img id="sharedArtworkSecond" class="artwork" alt="" hidden>
+        </div>
         <span id="galleryUnavailable" class="photo-missing" hidden>Product-only photo unavailable</span>
+        <button id="showPhotoRotation" class="photo-hit-target" type="button" aria-label="Rotate product photo"
+                aria-controls="photoRotationControls" aria-expanded="false"></button>
+      </div>
+      <div id="photoRotationControls" class="photo-rotation-controls" hidden>
+        <label for="photoRotation">Rotate photo <output id="photoRotationDegrees" for="photoRotation">0°</output></label>
+        <input id="photoRotation" type="range" min="-180" max="180" value="0">
       </div>
       <div id="galleryAngles" class="gallery-angles" role="group" aria-label="Product photos"></div>
     </div>
@@ -2754,7 +2785,24 @@ function styleNumberLink(style){
   link.rel='noopener noreferrer';
   return link;
 }
+function rotateSharedPhoto(){
+  const degrees=Number($('photoRotation').value);
+  const radians=degrees*Math.PI/180;
+  const scale=1/(Math.abs(Math.cos(radians))+Math.abs(Math.sin(radians)));
+  $('sharedPhotoContent').style.transform='rotate('+degrees+'deg) scale('+scale+')';
+  $('photoRotationDegrees').textContent=degrees+'°';
+}
+$('photoRotation').oninput=rotateSharedPhoto;
+$('showPhotoRotation').onclick=()=>{
+  $('photoRotationControls').hidden=false;
+  $('showPhotoRotation').setAttribute('aria-expanded','true');
+  $('photoRotation').focus();
+};
 function openSharedPhoto(product,side){
+  $('photoRotationControls').hidden=true;
+  $('showPhotoRotation').setAttribute('aria-expanded','false');
+  $('photoRotation').value=0;
+  rotateSharedPhoto();
   const token=++galleryRequest;
   const dialog=$('sharedPhoto');
   const surface=surfaceFor(product,side);
@@ -2774,6 +2822,8 @@ function openSharedPhoto(product,side){
     angle=chosen;
     const current=chosen?.surface;
     image.hidden=!current?.image;
+    $('showPhotoRotation').hidden=image.hidden;
+    $('photoRotation').disabled=image.hidden;
     $('galleryUnavailable').hidden=Boolean(current?.image);
     if(current?.image){
       image.src=current.image;
@@ -2821,6 +2871,8 @@ function openSharedPhoto(product,side){
   image.onerror=()=>{
     if(token!==galleryRequest)return;
     image.hidden=true;
+    $('showPhotoRotation').hidden=true;
+    $('photoRotation').disabled=true;
     $('galleryUnavailable').hidden=false;
     placeArtwork($('sharedArtwork'),null);
     placeArtwork($('sharedArtworkSecond'),null);
@@ -2971,7 +3023,11 @@ const unavailable=el('span','Product-only image unavailable','photo-missing');
 const photoContent=el('div');
 photoContent.className='card-photo-content';
 photoContent.append(img,artwork,artworkSecond);
-photo.append(photoContent,unavailable);
+const photoButton=el('button','','photo-hit-target');
+photoButton.type='button';
+photoButton.setAttribute('aria-label','Details and photos for '+p.name);
+photoButton.onclick=()=>openSharedPhoto(p,mockupSide(p));
+photo.append(photoContent,unavailable,photoButton);
 const originalOffset=photoOffset(p);
 const centerPhoto=()=>{
   if(!img.naturalWidth||img.hidden)return;
@@ -3088,14 +3144,8 @@ if(displayedPrice){
   price.setAttribute('aria-label',p.name+' — Listed price '+displayedPrice);
   actions.append(price);
 }
-if(shareView)card.append(a,actions,preview,voteControls(p,list));
-else{
-  const details=el('button','Details & photos','preview-button');
-  details.type='button';
-  details.setAttribute('aria-label','Details & photos for '+p.name);
-  details.onclick=()=>openSharedPhoto(p,mockupSide(p));
-  card.append(row,actions,details,preview);
-}$('grid').append(card)}$('more').hidden=limit>=list.length;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===category))}function renderCategories(){
+if(shareView)card.append(a,actions,voteControls(p,list));
+else card.append(row,actions,preview);$('grid').append(card)}$('more').hidden=limit>=list.length;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===category))}function renderCategories(){
   const base=viewProducts();
   const visible=new Set(['Footwear','Socks',...base.flatMap(catalogCategories)]);
   if(!visible.has(category))category='All';
