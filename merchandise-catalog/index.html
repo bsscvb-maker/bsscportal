@@ -28,7 +28,7 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
 .mockup-sides button[aria-pressed="true"]{border-color:#c1352e;background:#331312}
 @media print{.mockup-sides{display:none}}
 .product-photo{filter:url(#photo-backdrop)}
-.product-photo.light,.product-photo.white-cutout{filter:none}
+.product-photo.light,.product-photo.white-cutout,.product-photo.finished-mockup{filter:none}
 .product-photo.white-cutout.preparing-cutout{visibility:hidden}
 .imgwrap.white-cutout-stage{background:#000}
 .product-number {
@@ -1289,7 +1289,7 @@ const products=[
   {"style": "BG430", "name": "Port Authority\u00ae Clear Stadium Tote", "image": "product-photos/bbf8fd1351c549d2dbd50d33.webp", "categories": ["Bags"], "color": "Clear/ Black", "palette": ["Black"], "variants": [{"style": "BG430", "name": "Port Authority\u00ae Clear Stadium Tote"}]},
   {"style": "BG230", "name": "Port Authority\u00ae Clear Backpack", "image": "product-photos/72524314f2de0ed3b2f72d3a.webp", "categories": ["Bags"], "color": "Clear/ Black", "palette": ["Black"], "variants": [{"style": "BG230", "name": "Port Authority\u00ae Clear Backpack"}]},
   {"style": "BG213", "name": "Port Authority\u00ae Crush Ripstop Backpack", "image": "product-photos/232e08d217dd05e83d0b214c.webp", "categories": ["Bags"], "color": "Black", "palette": ["Black"], "variants": [{"style": "BG213", "name": "Port Authority\u00ae Crush Ripstop Backpack"}]},
-  {"style": "425044", "name": "OGIO\u00ae Vision 2.0", "image": "product-photos/2eb933670407618a49edbb72.webp", "categories": ["Bags"], "color": "Black/ Red", "palette": ["Black"], "variants": [{"style": "425044", "name": "OGIO\u00ae Vision 2.0"}]},
+  {"style": "425044", "name": "OGIO\u00ae Vision 2.0", "image": "product-photos/ogio-vision-425044-bssc.webp", "imageKind": "finished-mockup", "categories": ["Bags"], "color": "Black/ Red", "palette": ["Black"], "variants": [{"style": "425044", "name": "OGIO\u00ae Vision 2.0"}]},
   {"style": "425043", "name": "OGIO\u00ae XL (Xtra-Light) 2.0", "image": "product-photos/0a1a9300603abaf94ce1d2a6.webp", "categories": ["Bags"], "color": "Red", "palette": ["Red"], "variants": [{"style": "425043", "name": "OGIO\u00ae XL (Xtra-Light) 2.0"}]},
   {"style": "BG421", "name": "Port Authority\u00ae  Beach Wash\u00ae Tote", "image": "product-photos/f0e857174dd5dba4a33ec006.webp", "categories": ["Bags"], "color": "Black", "palette": ["Black"], "variants": [{"style": "BG421", "name": "Port Authority\u00ae  Beach Wash\u00ae Tote"}]},
   {"style": "BG217", "name": "Port Authority\u00ae Circuit Backpack", "image": "product-photos/37dd6f48e9c6d52c498782eb.webp", "categories": ["Bags"], "color": "Black", "palette": ["Black"], "variants": [{"style": "BG217", "name": "Port Authority\u00ae Circuit Backpack"}]},
@@ -1461,7 +1461,7 @@ const products=[
   {"style": "BG990S", "name": "Port Authority\u00ae Small Colorblock Sport Duffel", "image": "product-photos/ae9447f0dba300caefcc111f.webp", "categories": ["Bags"], "color": "True Red/ Black", "palette": ["Black"], "variants": [{"style": "BG990S", "name": "Port Authority\u00ae Small Colorblock Sport Duffel"}], "imageKind": "sketch"},
   {"style": "BG970", "name": "Port Authority\u00ae Gym Bag", "image": "product-photos/93c3baf4614d70072cdbbd6b.webp", "categories": ["Bags"], "color": "Black", "palette": ["Black", "Pink", "Red"], "variants": [{"style": "BG970", "name": "Port Authority\u00ae Gym Bag"}]},
   {"style": "BG611", "name": "Port Authority\u00ae Pocket Cinch Pack", "image": "product-photos/a7c7768f0c11d6ba8d3db4ba.webp", "categories": ["Bags"], "color": "True Red/ Black", "palette": ["Black"], "variants": [{"style": "BG611", "name": "Port Authority\u00ae Pocket Cinch Pack"}]},
-  {"style": "BG304", "name": "Port Authority\u00ae Messenger Briefcase", "image": "product-photos/5cce1416c79145855eec8141.webp", "categories": ["Bags"], "color": "Black", "palette": ["Black", "Red"], "variants": [{"style": "BG304", "name": "Port Authority\u00ae Messenger Briefcase"}], "imageKind": "sketch"},
+  {"style": "BG304", "name": "Port Authority\u00ae Messenger Briefcase", "image": "product-photos/sanmar-bg304-black-front.webp", "categories": ["Bags"], "color": "Black", "palette": ["Black", "Red"], "variants": [{"style": "BG304", "name": "Port Authority\u00ae Messenger Briefcase"}]},
   {"style": "BG306", "name": "Port Authority\u00ae Computer Messenger", "image": "product-photos/ab60bd6ac748bd23273c4946.webp", "categories": ["Bags"], "color": "Black", "palette": ["Black"], "variants": [{"style": "BG306", "name": "Port Authority\u00ae Computer Messenger"}], "imageKind": "sketch"},
   {"style": "BG800", "name": "Port Authority\u00ae Voyager Sports Duffel", "image": "product-photos/a66918544d0b58cab8d4fc56.webp", "categories": ["Bags"], "color": "Black", "palette": ["Black"], "variants": [{"style": "BG800", "name": "Port Authority\u00ae Voyager Sports Duffel"}], "imageKind": "sketch"},
   {"style": "BG203", "name": "Port Authority\u00ae Value Backpack", "image": "product-photos/f3afe70983a30894ca4e4dd4.webp", "categories": ["Bags"], "color": "Black", "palette": ["Black", "Red"], "variants": [{"style": "BG203", "name": "Port Authority\u00ae Value Backpack"}], "imageKind": "sketch"},
@@ -2240,7 +2240,7 @@ const frontPlacements={
   "TMB500":[51,36,17],
   "BG619":[50,47,18],
   "NKN1003478":[53,47,10],
-  "BG304":[50,61,18],
+  "BG304":[54,31,15],
   "BP40":[51,32,14],
   "BG614":[50,40,18],
   "NEB600":[50,52,18],
@@ -2484,6 +2484,7 @@ function styleProductPhoto(image,surface){
   const light=Boolean(surface.image)&&!sketch&&['Heather Gray','Pink'].includes(surface.family);
   const stage=image.closest('.imgwrap');
   image.classList.toggle('sketch',sketch);
+  image.classList.toggle('finished-mockup',surface.imageKind==='finished-mockup');
   image.classList.toggle('light',light);
   image.classList.toggle('white-cutout',white);
   stage?.classList.toggle('white-cutout-stage',white);
@@ -2547,6 +2548,7 @@ function originalArtworksFor(product,side){
   return [{x,y,size,url:product.style==='PC54P'?bikesForTykesArtwork:bsscArtwork}];
 }
 function artworksFor(product,side){
+  if(surfaceFor(product,side).imageKind==='finished-mockup')return [];
   const layers=originalArtworksFor(product,side);
   if(artPlacements.has(artworkKey(product,side)))return layers;
   // Use the viewer's right for defaults. A published placement takes priority.
@@ -3073,7 +3075,7 @@ number.setAttribute('aria-label','Item '+(index+1)+' of '+list.length);
 photo.append(photoContent,unavailable,photoButton,number);
 const originalOffset=photoOffset(p);
 const centerPhoto=()=>{
-  if(!img.naturalWidth||img.hidden)return;
+  if(!img.naturalWidth||img.hidden||img.classList.contains('finished-mockup'))return;
   try{
     const center=cardPhotoCenter(img);
     if(center)photoContent.style.transform='translate('+center[0]+'%,'+(center[1]-originalOffset)+'%)';
@@ -3107,7 +3109,7 @@ const setSide=side=>{
   placeArtwork(artwork,surface.image?placements[0]:null);
   placeArtwork(artworkSecond,surface.image?placements[1]:null);
   preview.disabled=!surface.image&&!shareView;
-  preview.hidden=!shareView&&!(canEditCatalog&&catalogPublishedReady);
+  preview.hidden=surface.imageKind==='finished-mockup'||(!shareView&&!(canEditCatalog&&catalogPublishedReady));
   preview.textContent=shareView?'View larger':placements.length?'Adjust logo placement':p.style==='J407'?'Add pirate artwork':'Place logo';
   preview.setAttribute('aria-label',preview.textContent+' on '+p.name+(backMockups[p.style]?' '+side:''));
   preview.onclick=()=>shareView||!canEditCatalog?openSharedPhoto(p,side):openPlacement(p,side);
