@@ -159,7 +159,13 @@ article .imgwrap img,.placement-stage img{padding:0;height:100%;width:100%;objec
 .product-card .preview-button {
   width: auto;
 }
-.product-card .imgwrap > .product-photo {
+.card-photo-content {
+  position: absolute;
+  inset: 0;
+}
+.card-photo-content > .product-photo {
+  position: absolute;
+  inset: 0;
   object-position: center;
 }
 </style><header><small style="color:#b7cbbf">BONESHAKERS SOCIAL CLUB</small><h1>Merchandise possibilities</h1><p id="catalogTotal"></p></header><main><div class="tools"><input id="search" type="search" placeholder="Search products or style numbers" aria-label="Search products"><select id="view" aria-label="Choose selection"><option value="shortlist">Review list</option><option value="show-all">Browse all eligible styles</option><option value="selected">Selected items</option><option value="ruled-out">Ruled-out items</option></select><select id="color" aria-label="Filter by available color"><option value="">All colors</option><option>Black</option><option>White</option><option>Heather Gray</option><option>Red</option><option>Pink</option></select><button id="print">Print / Save PDF</button><button id="export">Export selected CSV</button><a class="catalog-download catalog-share-link" href="?view=share" target="_blank" rel="noopener">Open shareable catalog</a><button id="showFeedback" type="button" hidden>Share choices</button></div><nav id="categories" aria-label="Product categories"></nav><p id="catalogPublishStatus" role="status" hidden></p><div id="status" aria-live="polite"></div><div id="grid" class="grid"></div><button id="more" class="more">Show more products</button></main>
@@ -2906,6 +2912,48 @@ function status(list){
   $('status').textContent=list.length.toLocaleString()+' styles · '+selected.size+' selected · '+ruledOut.size+' ruled out';
 }
 function defaultLimit(){return $('view').value==='shortlist'?reviewProducts.length:80}
+const cardPhotoCenters=new Map();
+function cardPhotoCenter(image){
+  if(cardPhotoCenters.has(image.currentSrc))return cardPhotoCenters.get(image.currentSrc);
+  const size=96;
+  const scale=size/Math.max(image.naturalWidth,image.naturalHeight);
+  const width=Math.max(1,Math.round(image.naturalWidth*scale));
+  const height=Math.max(1,Math.round(image.naturalHeight*scale));
+  const canvas=document.createElement('canvas');
+  canvas.width=width;
+  canvas.height=height;
+  const context=canvas.getContext('2d',{willReadFrequently:true});
+  context.drawImage(image,0,0,width,height);
+  const pixels=context.getImageData(0,0,width,height).data;
+  const topRight=4*(width-1),bottomLeft=4*width*(height-1);
+  const corners=[0,topRight,bottomLeft,pixels.length-4];
+  const median=values=>values.sort((a,b)=>a-b)[1];
+  const background=[0,1,2,3].map(channel=>median(corners.map(corner=>pixels[corner+channel])));
+  const columns=new Uint16Array(width),rows=new Uint16Array(height);
+  let count=0;
+  for(let y=0;y<height;y++){
+    for(let x=0;x<width;x++){
+      const i=4*(y*width+x);
+      if(pixels[i+3]<48)continue;
+      if(background[3]>=48&&Math.max(Math.abs(pixels[i]-background[0]),
+        Math.abs(pixels[i+1]-background[1]),Math.abs(pixels[i+2]-background[2]))<26)continue;
+      columns[x]++;
+      rows[y]++;
+      count++;
+    }
+  }
+  const midpoint=axis=>{
+    // Trim stray pixels and faint shadows at the edges of the foreground.
+    const trim=Math.max(1,Math.floor(count*.0075));
+    let first=0,last=axis.length-1;
+    for(let total=axis[first];first<last&&total<trim;)total+=axis[++first];
+    for(let total=axis[last];last>first&&total<trim;)total+=axis[--last];
+    return (axis.length-1-first-last)*50/size;
+  };
+  const center=count>=width*height*.015?[midpoint(columns),midpoint(rows)]:null;
+  cardPhotoCenters.set(image.currentSrc,center);
+  return center;
+}
 function render(){const list=matches();$('grid').replaceChildren();status(list);if(!list.length)$('grid').append(el('p',category==='Footwear'?'No footwear styles in this view.':'No styles match these filters.'));for(const p of list.slice(0,limit)){const card=el('article');
 card.className='product-card';
 const photo=el('div');
@@ -2920,7 +2968,21 @@ const artworkSecond=el('img');
 artworkSecond.className='artwork';
 artworkSecond.alt='';
 const unavailable=el('span','Product-only image unavailable','photo-missing');
-photo.append(img,artwork,artworkSecond,unavailable);
+const photoContent=el('div');
+photoContent.className='card-photo-content';
+photoContent.append(img,artwork,artworkSecond);
+photo.append(photoContent,unavailable);
+const originalOffset=photoOffset(p);
+const centerPhoto=()=>{
+  if(!img.naturalWidth||img.hidden)return;
+  try{
+    const center=cardPhotoCenter(img);
+    if(center)photoContent.style.transform='translate('+center[0]+'%,'+(center[1]-originalOffset)+'%)';
+  }catch{
+    // Keep the image's original positioning if its pixels cannot be read.
+  }
+};
+img.addEventListener('load',centerPhoto);
 const sides=el('div');
 sides.className='mockup-sides';
 const categoryLabel=el('small',catalogCategories(p).join(' / '));
@@ -2937,8 +2999,12 @@ const setSide=side=>{
   img.alt=p.name+(backMockups[p.style]?' '+side:'');
   img.hidden=!surface.image;
   unavailable.hidden=Boolean(surface.image);
-  img.style.transform='translateY('+photoOffset(p)+'%)';
-  if(surface.image)img.src=surface.image;
+  photoContent.style.transform='';
+  img.style.transform='translateY('+originalOffset+'%)';
+  if(surface.image){
+    img.src=surface.image;
+    if(img.complete)centerPhoto();
+  }
   else img.removeAttribute('src');
   placeArtwork(artwork,surface.image?placements[0]:null);
   placeArtwork(artworkSecond,surface.image?placements[1]:null);
