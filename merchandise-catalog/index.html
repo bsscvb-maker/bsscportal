@@ -2513,14 +2513,10 @@ function originalArtworksFor(product,side){
   return [{x,y,size,url:product.style==='PC54P'?bikesForTykesArtwork:bsscArtwork}];
 }
 function artworksFor(product,side){
-  const layers=originalArtworksFor(product,side);
-  const chestApparel=product.categories.some(category=>['T-Shirts','Shirts','Polos','Sweatshirts'].includes(category)) ||
-    /\b(?:t-?shirts?|tees?|polos?|jackets?|hoodies?|sweatshirts?|blouses?|crewnecks?|pullovers?)\b/i.test(product.name);
-  if(side!=='front'||!chestApparel)return layers;
-  // On these front-facing photos, the wearer's left chest is on the viewer's right.
-  return layers.map(logo=>logo.x>=55&&logo.x<=72&&logo.y>=20&&logo.y<=50
-    ?{...logo,x:100-logo.x}
-    :logo);
+  // Photo coordinates are measured from the viewer's left edge.
+  return originalArtworksFor(product,side).map(logo=>
+    logo.x<50?{...logo,x:100-logo.x}:logo
+  );
 }
 function expandPlacementFrame(expand){
   const frame=window.frameElement;
