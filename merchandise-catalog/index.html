@@ -2054,23 +2054,52 @@ function fetchPublishedArtwork(ref){
   }
   return artworkRequests.get(ref);
 }
+let placementRevision=0;
+let placementReadInProgress=false;
 async function loadPublishedPlacements(){
+  if(placementReadInProgress||activePlacement?.saving)return;
+  const revision=placementRevision;
+  placementReadInProgress=true;
   const status=$('catalogPublishStatus');
-  status.hidden=false;
-  status.textContent='Loading published logo placements…';
+  if(!catalogPublishedReady){
+    status.hidden=false;
+    status.textContent='Loading published logo placements…';
+  }
   try{
-    const {placements}=await readCatalogService({catalogPlacements:'1'});
+    const {placements}=await readCatalogService({catalogPlacements:'1',refresh:String(Date.now())});
+    if(revision!==placementRevision||activePlacement?.saving)return;
+    const updated=new Map();
     for(const [key,entry] of Object.entries(placements||{})){
       const layers=Array.isArray(entry?.layers)?entry.layers.filter(validSavedLogo).slice(0,2):[];
-      if(Array.isArray(entry?.layers))artPlacements.set(key,{layers,reference:entry.reference});
+      if(Array.isArray(entry?.layers))updated.set(key,{layers,reference:entry.reference});
     }
+    const changed=!catalogPublishedReady||JSON.stringify([...artPlacements])!==JSON.stringify([...updated]);
+    artPlacements.clear();
+    for(const [key,value] of updated)artPlacements.set(key,value);
     catalogPublishedReady=true;
     status.hidden=true;
+    if(changed)render();
   }catch(error){
-    status.hidden=false;
-    status.textContent='Published logo placements are temporarily unavailable.';
+    if(!catalogPublishedReady){
+      status.hidden=false;
+      status.textContent='Published logo placements are temporarily unavailable.';
+    }
+  }finally{
+    placementReadInProgress=false;
   }
-  render();
+}
+function refreshPublishedPlacements(){
+  if(document.visibilityState==='visible'&&!$('placement').open&&!$('sharedPhoto').open){
+    loadPublishedPlacements();
+  }
+}
+document.addEventListener('visibilitychange',refreshPublishedPlacements);
+window.addEventListener('focus',refreshPublishedPlacements);
+if(window.frameElement?.id==='merchandiseCatalogFrame'){
+  window.parent.addEventListener('focus',refreshPublishedPlacements);
+  window.addEventListener('pagehide',()=>{
+    window.parent.removeEventListener('focus',refreshPublishedPlacements);
+  },{once:true});
 }
 // Percent coordinates are measured against each product-only photo in a square frame.
 const frontPlacements={
@@ -2431,8 +2460,10 @@ function originalArtworksFor(product,side){
   return [{x,y,size,url:product.style==='PC54P'?bikesForTykesArtwork:bsscArtwork}];
 }
 function artworksFor(product,side){
-  // Photo coordinates are measured from the viewer's left edge.
-  return originalArtworksFor(product,side).map(logo=>
+  const layers=originalArtworksFor(product,side);
+  if(artPlacements.has(artworkKey(product,side)))return layers;
+  // Use the viewer's right for defaults. A published placement takes priority.
+  return layers.map(logo=>
     logo.x<50?{...logo,x:100-logo.x}:logo
   );
 }
@@ -2619,6 +2650,7 @@ async function publishPlacement(reset=false){
   const body=dialog.querySelector('.placement-body');
   body.inert=true;
   draft.saving=true;
+  placementRevision++;
   for(const control of [$('applyPlacement'),$('clearPlacement'),close])control.disabled=true;
   placementFeedback(reset?'Restoring the catalog placement…':'Publishing to the shared catalog…');
   try{
