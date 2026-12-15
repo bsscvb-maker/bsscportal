@@ -2520,7 +2520,7 @@
         'On behalf of BoneShakers Social Club, welcome. We’ve received and reviewed your required paperwork, and you are officially listed as a Prospect. This is your official confirmation that your prospecting period has begun.',
         'Prospecting lasts a minimum of three months. It may be extended if more time is needed for your evaluation. During this period, we’ll review your attendance, participation, reliability, conduct, and how you represent the club and treat others.',
         'If you already have a sponsor, please stay in touch with them. If you don’t, club leadership will assign one. Your sponsor will help you get involved, understand expectations, and answer questions along the way.',
-        'You’ll receive a separate invitation to BSSC Foundations training. Please complete the course before patching in as a full member. If you’ve already started training, you can continue from where you left off.',
+        'You’ll be assigned BSSC Foundations, a seven-section course on the club’s history, how it operates, and what we expect of prospects and members. It covers conduct, sponsorship, participation, and ride and event safety. You’ll receive a separate training invitation. Please complete the course before patching in as a full member.',
         'We’re glad to have you with us and look forward to seeing you at club events. If you have questions about what comes next, please reply to this email.',
         president + '\nPresident\nBoneShakers Social Club'
       ].join('\n\n')
