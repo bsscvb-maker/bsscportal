@@ -97,7 +97,11 @@
     });
     if (!response.ok) throw Error('The minutes service is temporarily unavailable.');
     const result = await response.json();
-    if (!result.ok) throw Error(result.error || 'The minutes service could not complete this request.');
+    if (!result.ok) {
+      const error = Error(result.error || 'The minutes service could not complete this request.');
+      error.serviceResponse = true;
+      throw error;
+    }
     return result;
   }
 
@@ -2412,7 +2416,8 @@
         if (current.sendError || !current.processed) break;
       }
     } catch (error) {
-      problem = 'The portal lost confirmation from Gmail. Check delivery status before sending again.';
+      problem = error.serviceResponse ? error.message :
+        'The portal lost confirmation from Gmail. Check delivery status before sending again.';
     }
     if (dialog !== owner || !owner.open || token !== accessToken) return;
     showClubEmailSendResult(current, problem || current.sendError);
