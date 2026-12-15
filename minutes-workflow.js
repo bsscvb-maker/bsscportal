@@ -1073,7 +1073,7 @@
       ['Emails sent', rows.length, 'Emails sent with a tracked link.', rows],
       ['Links opened', opened.length, 'How many of those links were opened at least once.', opened],
       ['Link open rate', rate(opened.length, rows.length), 'The percent of sent links that were opened.', rows,
-        row => row.firstOpenedAt ? 'Opened' : 'Still unopened'],
+        row => row.firstOpenedAt ? (subject === 'message' ? 'Link opened' : 'Opened') : (subject === 'message' ? 'No recorded link visit' : 'Still unopened')],
       ['Typical wait to open', durationLabel(openingSpread(rows).median), 'Time from sending to opening. Half the waits were shorter and half were longer.',
         rows.filter(row => openingDelay(row) !== null), row => durationLabel(openingDelay(row))],
       ['Average time on page', values[0], 'About how long the ' + subject + ' page was open and in use per visit.', viewed,
@@ -1090,8 +1090,8 @@
         rows.filter(row => !row.firstOpenedAt)]
     ];
     const email = subject === 'message';
-    const emailLabels = ['Recipients', 'Opened link', 'Open rate', 'Median time to open', 'Avg. active time',
-      'Latest visit', 'Return visits', 'Avg. scroll depth', 'PDF downloads', 'Unopened'];
+    const emailLabels = ['Sent with tracked link', 'Opened link', 'Link open rate', 'Median time to open link', 'Avg. active time',
+      'Latest visit', 'Return visits', 'Avg. scroll depth', 'PDF requests', 'No recorded link visit'];
     const positions = email ? [0, 1, 9, 2, 3, 4, 5, 6, 7, 8] : metrics.map((_, index) => index);
     if (email) cards.classList.add('club-mail-stats-grid');
     for (const index of positions) {
@@ -2422,7 +2422,7 @@
   async function drawClubEmailHistory(showRemoved = false) {
     const {history, canRemoveSent} = await request('clubEmailHistory', {includeRemoved: showRemoved});
     const body = screen(showRemoved ? 'Removed Sent Items' : 'Sent Items',
-      showRemoved ? 'Restore a message to the portal Sent Items list.' : 'Select a message to review delivery and readership.');
+      showRemoved ? 'Restore a message to the portal Sent Items list.' : 'Select a message to review send status and private-link activity.');
     const toolbar = actions(button('New message', run(() => drawClubEmail()), true));
     if (canRemoveSent) toolbar.append(button(showRemoved ? 'Sent Items' : 'View removed',
       run(() => drawClubEmailHistory(!showRemoved))));
@@ -2464,19 +2464,19 @@
       controls.append(button('Continue sending', run(() => sendClubEmail(record)), true));
     }
     const rows = sentWithTracking(record.recipients);
-    const timeline = panel('When recipients opened the message');
+    const timeline = panel('When recipients opened the private link');
     if (rows.length) timeline.append(responseChart(rows), openingTimeline(rows, false, row => row.name || row.email));
     else timeline.append(element('p', 'No sent links to track yet.'));
     const details = panel('Recipient activity');
     const states = {sent: 'Accepted by Gmail', queued: 'Queued', rejected: 'Rejected by Gmail',
       sending: 'Confirmation pending', uncertain: 'Send unconfirmed'};
-    details.append(engagementTable(['Name', 'Email', 'Field', 'Send status', 'Sent (ET)', 'First opened (ET)', 'Time to open',
+    details.append(engagementTable(['Name', 'Email', 'Field', 'Send status', 'Sent (ET)', 'First link open (ET)', 'Time to open link',
       'Last viewed (ET)', 'Visits', 'Return visits', 'Active time', 'Scroll depth', 'PDF downloads'],
     record.recipients.map(row => [row.name, row.email, {cc: 'Cc', bcc: 'Bcc'}[row.recipientType] || 'To', states[row.deliveryState] || row.deliveryState,
       shownTime(row.sentAt), shownTime(row.firstOpenedAt), durationLabel(openingDelay(row)), shownTime(row.lastViewedAt),
       row.visits || 0, Math.max(0, (row.visits || 0) - 1), durationLabel(row.viewingSeconds == null ? null : 1000 * row.viewingSeconds),
       row.scrollDepth == null ? '—' : row.scrollDepth + '%', row.pdfDownloads || 0])));
-    body.append(controls, element('p', 'Stats reflect activity on the private web link.'),
+    body.append(controls, element('p', 'Only visits to the private “Open on the web” link count here. People can read or reply to the email in their inbox without recording a link visit.'),
       dashboardCards(rows, 'message'), timeline, details);
   }
 
