@@ -2366,7 +2366,7 @@
       return [check, ...values];
     });
     recipients.append(rows.length ? engagementTable(headers, rows) : element('p', 'No recipients in this selection.'));
-    const controls = actions(button('Back to compose', run(() => drawClubEmail(revisedData()))), send);
+    const controls = actions(button(data.prospectReference ? 'Back to prospect review' : 'Back to compose', run(() => data.prospectReference ? drawProspectReviews() : drawClubEmail(revisedData()))), send);
     if (!mailbox.connected) controls.append(element('p', 'Connect this mailbox before sending.'));
     if (preview.recipients.some(row => row.recipientType && row.recipientType !== 'to')) {
       recipients.append(element('p', 'Each recipient gets a separate copy with their own tracking link.'));
@@ -2529,9 +2529,9 @@
 
   async function prospectApplications() {
     const year = new Intl.DateTimeFormat('en-US', {year: 'numeric', timeZone: 'America/New_York'}).format(new Date());
-    const [[intake, roster], {history}] = await Promise.all([
+    const [[intake, roster], {history}, {approvals}] = await Promise.all([
       getSheetRanges(["'Vetting_Raw'!A1:AS1000", "'" + year + "'!A1:AC900"], MEMBERSHIP_SPREADSHEET_ID),
-      request('clubEmailHistory')
+      request('clubEmailHistory', {includeRemoved: true}), request('clubEmailProspectApprovals')
     ]);
     const normalized = value => String(value || '').trim().toLowerCase();
     const records = ([headers = [], ...rows]) => rows.map(row => Object.fromEntries(headers.flatMap((header, i) =>
@@ -2548,12 +2548,14 @@
       const first = member['First Name'];
       const name = [first, member['Last Name']].join(' ');
       return {name, first, email, row, member, signed: signed.has(email),
+        approval: approvals.find(item => item.reference === row.Reference && item.email === email),
         campaign: history.find(item => item.title === welcomeSubject(name) && item.sender === welcomeMailbox)};
     }).reverse();
   }
 
   async function previewWelcome(application) {
     const test = !application;
+    if (!test && !application.approval) throw Error('Approve this prospect before previewing the welcome letter.');
     const recipient = test ? welcomeMailbox : application.email;
     const setup = await loadClubEmailSetup();
     const mailbox = setup.senders.find(item => item.address === welcomeMailbox && item.connected);
@@ -2561,6 +2563,7 @@
     const president = await currentWelcomePresident();
     const letter = test ? welcomeLetter('Jamie', 'Jamie Rider', true, president) : welcomeLetter(application.first, application.name, false, president);
     const data = {...letter, id: crypto.randomUUID(), sender: welcomeMailbox, audience: 'individual',
+      ...(!test ? {prospectReference: application.row.Reference} : {}),
       ...(setup.combinedRecipients ? {audiences: [], excluded: []} : {}),
       people: [recipient], cc: '', bcc: ''};
     const preview = await request('clubEmailPreview', data);
@@ -2587,18 +2590,27 @@
       ...[1, 2, 3].map(n => ['Hang-around event ' + n,
         [answers['hangaround' + n + 'Date'], answers['hangaround' + n + 'Event']].filter(Boolean).join(' · ') || 'Not listed'])
     ]));
+    if (application.approval) {
+      body.append(element('p', 'Approved as a Prospect by ' + application.approval.approvedBy + ' on ' +
+        shownTime(application.approval.approvedAt) + ' ET. Review the welcome letter before sending it.'));
+      body.append(actions(button('Back', run(drawProspectReviews)),
+        button('Preview welcome letter', run(() => previewWelcome(application)), true)));
+      return;
+    }
     const confirmation = input('checkbox');
-    const label = element('label', ' I reviewed the required paperwork and confirm this prospect is ready for the welcome letter.');
+    const label = element('label', ' I reviewed the required paperwork and confirm this applicant is approved as a Prospect.');
     label.prepend(confirmation);
     body.append(label);
-    const send = button('Preview welcome letter', run(async () => {
+    const approve = button('Approve as Prospect', run(async () => {
       const current = (await prospectApplications()).find(item => item.email === email && item.row.Reference === row.Reference);
       if (!current || current.campaign) throw Error('This application changed. Return to Prospect review to check its current status.');
-      await previewWelcome(current);
+      const {approval} = await request('clubEmailApproveProspect', {email, reference: row.Reference});
+      reviewProspect({...current, approval});
+      message('Prospect approved. You can now preview the welcome letter.', false, true);
     }), true);
-    send.disabled = true;
-    confirmation.addEventListener('change', () => { send.disabled = !confirmation.checked; });
-    body.append(actions(button('Back', run(drawProspectReviews)), send));
+    approve.disabled = true;
+    confirmation.addEventListener('change', () => { approve.disabled = !confirmation.checked; });
+    body.append(actions(button('Back', run(drawProspectReviews)), approve));
   }
 
   async function drawProspectReviews(loadedApplications) {
@@ -2610,11 +2622,13 @@
       body.append(element('p', 'No new prospect applications are available to review.'));
       return;
     }
-    body.append(engagementTable(['Prospect', 'Submitted (ET)', 'Welcome letter'], applications.map(application => [
-      application.name, application.row.Timestamp, application.campaign
+    body.append(engagementTable(['Prospect', 'Submitted (ET)', 'Approval', 'Welcome letter'], applications.map(application => [
+      application.name, application.row.Timestamp,
+      application.approval ? 'Approved as Prospect' : application.campaign ? 'Welcome record exists' : 'Awaiting review',
+      application.campaign
         ? button('View send status and metrics', run(async () =>
             drawClubEmailStats(await request('clubEmailStats', {id: application.campaign.id}))))
-        : button('Review application', () => reviewProspect(application), true)
+        : button(application.approval ? 'Open approved application' : 'Review application', () => reviewProspect(application), true)
     ])));
   }
 
