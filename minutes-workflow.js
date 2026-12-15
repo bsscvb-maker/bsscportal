@@ -1570,12 +1570,18 @@
     programLogo.src = 'assets/bft-logo.webp';
     programLogo.alt = 'Bikes for Tykes';
     programLogo.width = programLogo.height = 90;
-    const logos = element('div');
-    logos.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:24px;grid-column:1/-1';
-    programLogo.style.cssText = 'background:#e1e5e8;border-radius:8px;padding:6px;box-sizing:content-box';
-    logos.append(logo, programLogo);
-    heading.style.gridColumn = '1 / -1';
-    masthead.append(logos, heading);
+    if (reader && record.sender) {
+      masthead.classList.add('club-email-masthead');
+      heading.classList.add('club-email-heading');
+      masthead.append(logo, heading, programLogo);
+    } else {
+      const logos = element('div');
+      logos.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:24px;grid-column:1/-1';
+      programLogo.style.cssText = 'background:#e1e5e8;border-radius:8px;padding:6px;box-sizing:content-box';
+      logos.append(logo, programLogo);
+      heading.style.gridColumn = '1 / -1';
+      masthead.append(logos, heading);
+    }
     const paper = element('section', '', 'minutes-member-content');
     const lines = record.publishedLayout || record.publishedText.split('\n').map(text => text.trim()).filter(Boolean).map(text => ({text}));
     if (record.sender && record.bodyHtml) paper.append(emailRichFragment(parseEmailRich(record.bodyHtml)));

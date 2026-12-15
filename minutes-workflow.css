@@ -794,3 +794,13 @@ body[data-minutes-guest]{background:#111113}
 }
 .club-mail-group-person:has(input:not(:disabled)) { cursor: pointer; }
 .club-mail-group-person:has(input:not(:disabled)):hover { background: #f3f6f7; }
+
+.club-email-masthead {
+  --email-logo-width: clamp(46px, 11vw, 72px);
+  grid-template-columns: var(--email-logo-width) minmax(0, 1fr) var(--email-logo-width);
+  gap: clamp(8px, 2vw, 22px);
+  padding: clamp(16px, 4vw, 30px);
+}
+.club-email-masthead img { width: 100%; }
+.club-email-masthead img:first-child { width: 82%; justify-self: center; }
+.club-email-heading { text-align: center; overflow-wrap: anywhere; }
