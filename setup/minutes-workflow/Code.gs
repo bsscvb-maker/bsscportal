@@ -1144,7 +1144,7 @@ function clubEmailSendBatch_(file, record) {
     file.setContent(JSON.stringify(record));
     const url = MINUTES.portal + 'minutes-read.html#email-' + record.id + '.' + row.link;
     const message = minutesMessage_(record, person.email, record.title,
-      'Use your private link to read the full message from BoneShakers Social Club.',
+      'You’ve received a message from BoneShakers Social Club. Please click the button below to read the full message on our club website.',
       'View message', url);
     let confirmed;
     try {
