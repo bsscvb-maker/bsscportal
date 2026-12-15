@@ -2495,24 +2495,42 @@
   const welcomeMailbox = 'president@boneshakerssocialclub.com';
   let welcomeCheckToken;
 
-  function welcomeLetter(first, name, test) {
+  async function currentWelcomePresident() {
+    const year = new Intl.DateTimeFormat('en-US', {year: 'numeric', timeZone: 'America/New_York'}).format(new Date());
+    const [headings = [], ...officers] = await getSheetValues("'Officer List'!A1:AZ120", MEMBERSHIP_SPREADSHEET_ID, 'FORMATTED_VALUE', false);
+    const rank = heading => Number(heading.match(/#(\d+)/)?.[1] || 0);
+    const columns = headings.map((value, index) => ({heading: String(value || '').trim(), index}))
+      .filter(({heading}) => new RegExp('^' + year + '-(?:Voted|Update#\\d+)', 'i').test(heading))
+      .sort((a, b) => rank(b.heading) - rank(a.heading));
+    const presidents = officers.filter(row => /^president$/i.test(String(row[0] || '').trim()));
+    const name = presidents.length === 1 && columns.map(({index}) => String(presidents[0][index] || '').trim()).find(Boolean);
+    if (!name) throw Error('The current President could not be confirmed in Officer List.');
+    return name;
+  }
+
+  function welcomeSubject(name, test) {
+    return (test ? 'TEST — ' : '') + 'Welcome to BoneShakers — Prospect Confirmation for ' + name;
+  }
+
+  function welcomeLetter(first, name, test, president) {
     return {
-      subject: (test ? 'TEST — ' : '') + 'Welcome to BoneShakers — Prospect Confirmation for ' + name,
+      subject: welcomeSubject(name, test),
       body: [
         'Hi ' + first + ',',
         'On behalf of BoneShakers Social Club, welcome. We’ve received and reviewed your required paperwork, and you are officially listed as a Prospect. This is your official confirmation that your prospecting period has begun.',
         'Prospecting lasts a minimum of three months. It may be extended if more time is needed for your evaluation. During this period, we’ll review your attendance, participation, reliability, conduct, and how you represent the club and treat others.',
         'If you already have a sponsor, please stay in touch with them. If you don’t, club leadership will assign one. Your sponsor will help you get involved, understand expectations, and answer questions along the way.',
         'We’re glad to have you with us and look forward to seeing you at club events. If you have questions about what comes next, please reply to this email.',
-        'Todd Humphrey\nPresident\nBoneShakers Social Club'
+        president + '\nPresident\nBoneShakers Social Club'
       ].join('\n\n')
     };
   }
 
   async function prospectApplications() {
+    const year = new Intl.DateTimeFormat('en-US', {year: 'numeric', timeZone: 'America/New_York'}).format(new Date());
     const [intake, roster, {history}] = await Promise.all([
       getSheetValues("'Vetting_Raw'!A1:AS1000", MEMBERSHIP_SPREADSHEET_ID, 'FORMATTED_VALUE', false),
-      getSheetValues("'2026'!A1:AC900", MEMBERSHIP_SPREADSHEET_ID, 'FORMATTED_VALUE', false),
+      getSheetValues("'" + year + "'!A1:AC900", MEMBERSHIP_SPREADSHEET_ID, 'FORMATTED_VALUE', false),
       request('clubEmailHistory')
     ]);
     const normalized = value => String(value || '').trim().toLowerCase();
@@ -2530,7 +2548,7 @@
       const first = member['First Name'];
       const name = [first, member['Last Name']].join(' ');
       return {name, first, email, row, member, signed: signed.has(email),
-        campaign: history.find(item => item.title === welcomeLetter(first, name).subject && item.sender === welcomeMailbox)};
+        campaign: history.find(item => item.title === welcomeSubject(name) && item.sender === welcomeMailbox)};
     }).reverse();
   }
 
@@ -2540,7 +2558,8 @@
     const setup = await loadClubEmailSetup();
     const mailbox = setup.senders.find(item => item.address === welcomeMailbox && item.connected);
     if (!mailbox) throw Error('Connect the President mailbox in Email before sending.');
-    const letter = test ? welcomeLetter('Jamie', 'Jamie Rider', true) : welcomeLetter(application.first, application.name);
+    const president = await currentWelcomePresident();
+    const letter = test ? welcomeLetter('Jamie', 'Jamie Rider', true, president) : welcomeLetter(application.first, application.name, false, president);
     const data = {...letter, id: crypto.randomUUID(), sender: welcomeMailbox, audience: 'individual',
       ...(setup.combinedRecipients ? {audiences: [], excluded: []} : {}),
       people: [recipient], cc: '', bcc: ''};
