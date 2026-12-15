@@ -138,6 +138,7 @@
   }
 
   function screen(title, subtitle) {
+    dialog.querySelector('[data-delete-sent]')?.remove();
     const body = dialog.querySelector('[data-flow-body]');
     body.querySelector('[data-minutes-comment-panel]')?.dispose();
     body.replaceChildren(element('h2', title), element('p', subtitle, 'minutes-flow-subtitle'));
@@ -2444,7 +2445,41 @@
       body.append(panel(showRemoved ? 'No removed messages' : 'No sent messages'));
       return;
     }
+    const selected = new Set();
+    const bulk = canRemoveSent && !showRemoved;
     const columns = ['Subject', 'From', 'Sent (ET)'];
+    let deleteButton;
+    const syncDelete = () => {
+      deleteButton.disabled = !selected.size;
+      deleteButton.textContent = selected.size ? 'Delete (' + selected.size + ')' : 'Delete';
+      deleteButton.style.opacity = selected.size ? '1' : '0.55';
+    };
+    if (bulk) {
+      columns.unshift('Select');
+      const header = dialog.querySelector('.minutes-flow-header');
+      deleteButton = button('Delete', run(async () => {
+        const ids = [...selected];
+        if (!ids.length || !window.confirm('Delete ' + ids.length + ' selected message(s) from Sent Items? You can restore them under View removed. This does not delete Gmail messages.')) return;
+        list.inert = true;
+        let done = 0;
+        try {
+          for (const id of ids) {
+            deleteButton.textContent = 'Deleting ' + (done + 1) + '/' + ids.length;
+            await request('clubEmailRemoveFromSent', {id});
+            done++;
+          }
+        } finally {
+          list.inert = false;
+          syncDelete();
+          await drawClubEmailHistory(false);
+        }
+        message('Moved ' + done + ' message(s) to Removed Sent Items.', false, true);
+      }));
+      deleteButton.dataset.deleteSent = '';
+      deleteButton.style.cssText = 'margin-left:auto;background:#a5152e;color:white;border-color:#a5152e;flex-shrink:0';
+      header.lastElementChild.before(deleteButton);
+      syncDelete();
+    }
     if (canRemoveSent) columns.push('Actions');
     const list = engagementTable(columns, visible.map(item => {
       const cells = [
@@ -2452,6 +2487,19 @@
         item.sender, shownTime(item.createdAt)
       ];
       if (canRemoveSent) {
+        if (bulk) {
+          const check = input('checkbox');
+          check.autocomplete = 'off';
+          check.checked = false;
+          check.style.cssText = 'width:19px;height:19px;min-height:0;margin:3px;cursor:pointer;accent-color:#a5152e;box-shadow:none';
+          check.setAttribute('aria-label', 'Select ' + item.title + ' ' + shownTime(item.createdAt));
+          check.addEventListener('change', () => {
+            if (check.checked) selected.add(item.id);
+            else selected.delete(item.id);
+            syncDelete();
+          });
+          cells.unshift(check);
+        }
         const action = showRemoved ? 'Restore' : 'Remove';
         const control = button(action, run(async () => {
           if (!showRemoved && !window.confirm('Remove this message from the portal Sent Items list? You can restore it later.')) return;
