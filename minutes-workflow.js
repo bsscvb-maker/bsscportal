@@ -2491,7 +2491,115 @@
       dashboardCards(rows, 'message'), timeline, details);
   }
 
-  function open(id, emailLink, isMail = false) {
+
+  const welcomeMailbox = 'president@boneshakerssocialclub.com';
+  let welcomeCheckToken;
+
+  function welcomeLetter(first, name, test) {
+    return {
+      subject: (test ? 'TEST — ' : '') + 'Welcome to BoneShakers — Prospect Confirmation for ' + name,
+      body: [
+        'Hi ' + first + ',',
+        'On behalf of BoneShakers Social Club, welcome. We’ve received and reviewed your required paperwork, and you are officially listed as a Prospect. This is your official confirmation that your prospecting period has begun.',
+        'Prospecting lasts a minimum of three months. It may be extended if more time is needed for your evaluation. During this period, we’ll review your attendance, participation, reliability, conduct, and how you represent the club and treat others.',
+        'If you already have a sponsor, please stay in touch with them. If you don’t, club leadership will assign one. Your sponsor will help you get involved, understand expectations, and answer questions along the way.',
+        'We’re glad to have you with us and look forward to seeing you at club events. If you have questions about what comes next, please reply to this email.',
+        'Todd Humphrey\nPresident\nBoneShakers Social Club'
+      ].join('\n\n')
+    };
+  }
+
+  async function prospectApplications() {
+    const [intake, roster, {history}] = await Promise.all([
+      getSheetValues("'Vetting_Raw'!A1:AS1000", MEMBERSHIP_SPREADSHEET_ID, 'FORMATTED_VALUE', false),
+      getSheetValues("'2026'!A1:AC900", MEMBERSHIP_SPREADSHEET_ID, 'FORMATTED_VALUE', false),
+      request('clubEmailHistory')
+    ]);
+    const normalized = value => String(value || '').trim().toLowerCase();
+    const records = ([headers = [], ...rows]) => rows.map(row => Object.fromEntries(headers.flatMap((header, i) =>
+      header && headers.indexOf(header) === i ? [[header, String(row[i] ?? '').trim()]] : [])));
+    const prospects = new Map(records(roster).filter(row => normalized(row.Status) === 'prospect' && row.Email)
+      .map(row => [normalized(row.Email), row]));
+    const source = records(intake);
+    const signed = new Set(source.filter(row => normalized(row['Record Type']) === 'code of conduct')
+      .map(row => normalized(row.Email)).filter(Boolean));
+    const recent = source.filter(row => normalized(row['Record Type']) === 'membership application' &&
+      row.Timestamp >= '2026-12-14' && row.Reference && prospects.has(normalized(row.Email)));
+    return Array.from(new Map(recent.map(row => [normalized(row.Email), row])), ([email, row]) => {
+      const member = prospects.get(email);
+      const first = member['First Name'];
+      const name = [first, member['Last Name']].join(' ');
+      return {name, first, email, row, member, signed: signed.has(email),
+        campaign: history.find(item => item.title === welcomeLetter(first, name).subject && item.sender === welcomeMailbox)};
+    }).reverse();
+  }
+
+  async function previewWelcome(application) {
+    const test = !application;
+    const recipient = test ? welcomeMailbox : application.email;
+    const setup = await loadClubEmailSetup();
+    const mailbox = setup.senders.find(item => item.address === welcomeMailbox && item.connected);
+    if (!mailbox) throw Error('Connect the President mailbox in Email before sending.');
+    const letter = test ? welcomeLetter('Jamie', 'Jamie Rider', true) : welcomeLetter(application.first, application.name);
+    const data = {...letter, id: crypto.randomUUID(), sender: welcomeMailbox, audience: 'individual',
+      ...(setup.combinedRecipients ? {audiences: [], excluded: []} : {}),
+      people: [recipient], cc: '', bcc: ''};
+    const preview = await request('clubEmailPreview', data);
+    if (preview.recipients.length !== 1 || preview.recipients[0].email.toLowerCase() !== recipient ||
+        (preview.recipients[0].recipientType || 'to') !== 'to') {
+      throw Error('The email service did not confirm the intended sole recipient.');
+    }
+    drawClubEmailPreview(data, preview, mailbox);
+  }
+
+  function reviewProspect(application) {
+    const {name, email, row, member, signed} = application;
+    const body = screen('Review prospect', name);
+    let answers = {};
+    try { answers = JSON.parse(row['Raw JSON'] || '{}') || {}; } catch (_) {}
+    body.append(engagementTable(['Item', 'Details'], [
+      ['Email', email], ['Application submitted (ET)', row.Timestamp], ['Reference', row.Reference],
+      ['Sponsor', row.SponsorName || member.Sponsor || 'To be assigned'],
+      ['Code of Conduct', signed || /^yes$/i.test(member['Code of Conduct Signed']) ? 'Signature on file' : 'Check signature'],
+      ['Waiver', member.Waiver || 'Check waiver'],
+      ['Vehicle', [row.MotoYear, row.MotoMake, row.MotoModel].filter(Boolean).join(' ') || 'See application'],
+      ['Phone', row.Phone || 'Not listed'], ['Emergency contact', row.EmergencyName || 'Not listed'],
+      ['Reason for joining', row.WhyJoin || 'Not listed'], ['Club or community experience', row.Background || 'Not listed'],
+      ...[1, 2, 3].map(n => ['Hang-around event ' + n,
+        [answers['hangaround' + n + 'Date'], answers['hangaround' + n + 'Event']].filter(Boolean).join(' · ') || 'Not listed'])
+    ]));
+    const confirmation = input('checkbox');
+    const label = element('label', ' I reviewed the required paperwork and confirm this prospect is ready for the welcome letter.');
+    label.prepend(confirmation);
+    body.append(label);
+    const send = button('Preview welcome letter', run(async () => {
+      const current = (await prospectApplications()).find(item => item.email === email && item.row.Reference === row.Reference);
+      if (!current || current.campaign) throw Error('This application changed. Return to Prospect review to check its current status.');
+      await previewWelcome(current);
+    }), true);
+    send.disabled = true;
+    confirmation.addEventListener('change', () => { send.disabled = !confirmation.checked; });
+    body.append(actions(button('Back', run(drawProspectReviews)), send));
+  }
+
+  async function drawProspectReviews() {
+    const body = screen('Prospect review', 'Review new applications before sending an official welcome letter.');
+    body.append(actions(button('President-only test', run(() => previewWelcome())),
+      button('Sent Items', run(drawClubEmailHistory))));
+    const applications = await prospectApplications();
+    if (!applications.length) {
+      body.append(element('p', 'No new prospect applications are available to review.'));
+      return;
+    }
+    body.append(engagementTable(['Prospect', 'Submitted (ET)', 'Welcome letter'], applications.map(application => [
+      application.name, application.row.Timestamp, application.campaign
+        ? button('View send status and metrics', run(async () =>
+            drawClubEmailStats(await request('clubEmailStats', {id: application.campaign.id}))))
+        : button('Review application', () => reviewProspect(application), true)
+    ])));
+  }
+
+  function open(id, emailLink, isMail = false, prospectReview = false) {
     if (dialog?.dataset.busy) return;
     const opening = ++openRequest;
     if (dialog?.open) dialog.close();
@@ -2523,7 +2631,8 @@
     }, {once: true});
     owner.showModal();
     if (isMail) {
-      openClubEmail(owner);
+      if (prospectReview) run(drawProspectReviews)();
+      else openClubEmail(owner);
       return;
     }
     screen('Meeting minutes', 'Loading…');
@@ -2628,17 +2737,35 @@
   if (authGate) {
     const emailButton = document.getElementById('clubEmailButton');
     if (emailButton) emailButton.onclick = () => open(undefined, undefined, true);
+    const prospectButton = emailButton && button('Prospect review', () => open(undefined, undefined, true, true));
+    if (prospectButton) {
+      prospectButton.hidden = true;
+      prospectButton.classList.add('signout-btn');
+      emailButton.after(prospectButton);
+    }
     const syncReadership = () => {
       if (authGate.classList.contains('hidden')) {
         const token = accessToken;
         prepareReadership().then(allowed => {
           if (!emailButton || token !== accessToken || !authGate.classList.contains('hidden')) return;
           emailButton.hidden = !allowed;
-          if (allowed) loadClubEmailSetup().catch(() => {});
+          if (prospectButton) prospectButton.hidden = !allowed;
+          if (allowed) {
+            loadClubEmailSetup().catch(() => {});
+            if (welcomeCheckToken !== token) {
+              welcomeCheckToken = token;
+              prospectApplications().then(applications => {
+                if (accessToken === token && authGate.classList.contains('hidden') && !dialog?.open &&
+                    applications.some(application => !application.campaign)) open(undefined, undefined, true, true);
+              }).catch(() => {});
+            }
+          }
         });
       }
       else {
         if (emailButton) emailButton.hidden = true;
+        if (prospectButton) prospectButton.hidden = true;
+        welcomeCheckToken = undefined;
         readershipPermission = undefined;
         clubEmailSetupCache = undefined;
         overviewRequest = undefined;
