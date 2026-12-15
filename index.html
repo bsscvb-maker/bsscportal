@@ -5555,7 +5555,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
           <div class="market-vendor-row"><div class="market-vendor-stat"><span>Current Vendor Order</span><strong>${esc(at(12,1)||'$0.00')}</strong></div><div class="market-vendor-stat"><span>Vendor Minimum</span><strong>${esc(at(12,6)||'$0.00')}</strong></div><div class="market-vendor-stat"><span>Still Needed</span><strong>${esc(cash(vendorNeeded))}</strong></div></div>
           <div class="market-progress"><span style="width:${progress}%"></span></div><p class="market-progress-note">${progress}% of the vendor minimum reached</p>
           <span class="market-status-pill ${vendorReady?'ready':''}">${vendorReady?'Ready to Submit':'On Hold'}</span>
-          <div class="market-vendor-action"><button class="market-send-vendor-order" id="marketplaceSendVendorOrder" type="button" ${MARKETPLACE_AUTOMATION_URL?'':'disabled'} data-minimum-met="${vendorReady?'true':'false'}" data-current-order="${vendorOrder}" data-vendor-minimum="${vendorMinimum}">Send Vendor Order</button><span class="market-vendor-action-note">${!MARKETPLACE_AUTOMATION_URL?'Automation connection needs to be completed.':!vendorReady?'Below minimum. An authorized override requires a password and reason.':'Sends the current vendor order email.'}</span></div>
+          <div class="market-vendor-action"><button class="market-send-vendor-order" id="marketplaceSendVendorOrder" type="button" ${MARKETPLACE_AUTOMATION_URL?'':'disabled'} data-minimum-met="${vendorReady?'true':'false'}" data-current-order="${vendorOrder}" data-vendor-minimum="${vendorMinimum}">Review Vendor Order</button><span class="market-vendor-action-note">${!MARKETPLACE_AUTOMATION_URL?'Automation connection needs to be completed.':!vendorReady?'Below minimum. In the review, check Send the vendor order and enter the override reason and password.':'Review the vendor and in-house lists before sending.'}</span></div>
         </div></section>
         <section class="market-action-card"><h3>Cash Due at Next Meeting</h3><div class="market-action-body"><span class="market-collection-label">${due.length?`${due.length} customer${due.length===1?'':'s'} to follow up`:'No cash payments outstanding'}</span><div class="market-owed-list">${owedLines.length?owedLines.map(esc).join('<br>'):'No cash due.'}</div></div></section>
       </div>
@@ -5632,6 +5632,10 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
 }
 
     function submitMarketplaceVendorOrder() {
+      if (marketplaceVendorOrderPopup) {
+        if (!marketplaceVendorOrderPopup.closed) marketplaceVendorOrderPopup.focus();
+        return;
+      }
       const button = document.getElementById('marketplaceSendVendorOrder');
       if (!MARKETPLACE_AUTOMATION_URL) {
         alert('The Marketplace Automation connection is not set up yet.');
@@ -5649,43 +5653,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
         return;
       }
 
-      const minimumMet = button && button.dataset.minimumMet === 'true';
-      const fields = [['action', 'sendVendorOrder'], ['accessToken', accessToken]];
-      if (minimumMet) {
-        if (!window.confirm('Send the current vendor order email now?')) {
-          resultWindow.close();
-          return;
-        }
-      } else {
-        const formatMoney = value => Number(value || 0).toLocaleString('en-US', {
-          style: 'currency',
-          currency: 'USD',
-        });
-        const currentOrder = Number(button.dataset.currentOrder || 0);
-        const vendorMinimum = Number(button.dataset.vendorMinimum || 0);
-        if (!window.confirm(
-          `Current order: ${formatMoney(currentOrder)}. Vendor minimum: ${formatMoney(vendorMinimum)}.\\n\\nSend below minimum with a manual override?`
-        )) {
-          resultWindow.close();
-          return;
-        }
-
-        const overrideReason = window.prompt('Enter the reason for sending below the vendor minimum:');
-        if (overrideReason === null || !overrideReason.trim()) {
-          resultWindow.close();
-          alert('A reason is required. The vendor order was not sent.');
-          return;
-        }
-        const overridePassword = window.prompt('Enter the Marketplace override password:');
-        if (overridePassword === null || !overridePassword.trim()) {
-          resultWindow.close();
-          alert('The override password is required. The vendor order was not sent.');
-          return;
-        }
-        fields.push(['overrideReason', overrideReason.trim()]);
-        fields.push(['overridePassword', overridePassword.trim()]);
-      }
-
+      const fields = [['action', 'previewFulfillment'], ['accessToken', accessToken]];
       const requestId = 'vendor-order-' + Date.now() + '-' + Math.random().toString(36).slice(2);
       fields.push(['requestId', requestId]);
 
@@ -5709,10 +5677,17 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
         button.disabled = true;
         button.classList.remove('is-complete');
         button.classList.add('is-processing');
-        button.textContent = 'Sending...';
+        button.textContent = 'Review open';
       }
       const note = document.querySelector('.market-vendor-action-note');
-      if (note) note.textContent = 'Sending vendor order...';
+      if (note) note.textContent = 'Review the items in the new tab. Below minimum, check Send the vendor order and enter your reason and password. Close the tab when finished.';
+      const watch = setInterval(() => {
+        if (marketplaceVendorOrderRequestId !== requestId) return clearInterval(watch);
+        if (resultWindow.closed) {
+          clearInterval(watch);
+          finishVendorReview(requestId, null);
+        }
+      }, 1000);
       form.submit();
       form.remove();
     }
@@ -5720,31 +5695,48 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
     document.addEventListener('click', event => {
       if (event.target.closest('#marketplaceSendVendorOrder')) submitMarketplaceVendorOrder();
     });
-    window.addEventListener('message', event => {
-      const result = event.data || {};
-      if (event.source !== marketplaceVendorOrderPopup) return;
-      if (result.type !== 'bssc-marketplace-vendor-order-result') return;
-      if (!marketplaceVendorOrderRequestId || result.requestId !== marketplaceVendorOrderRequestId) return;
+    function vendorOutcome(result, cleared) {
+      const detail = String(result?.message || '');
+      if (result?.success === true && /Vendor order sent:\s*\$/i.test(detail) && cleared) {
+        return ['Vendor Order Sent', detail, true];
+      }
+      if (/Vendor order held|No vendor-made items|Nothing sent|No emails were sent|Nothing new sent/i.test(detail)) {
+        return ['Review Vendor Order', detail, false];
+      }
+      return ['Check order status', (detail || 'Review closed.') + ' Vendor send unverified. Check Sent and the order tracker before retrying.', false];
+    }
 
+    async function finishVendorReview(id, result) {
+      if (!id || id !== marketplaceVendorOrderRequestId) return;
+      marketplaceVendorOrderRequestId = '';
+      const original = document.getElementById('marketplaceSendVendorOrder');
+      const hadOrder = Number(original?.dataset.currentOrder) > 0;
+      if (original) original.textContent = 'Checking order…';
+      let refreshed = false;
+      try {
+        await loadMarketplaceData();
+        refreshed = document.getElementById('marketDashboardStatus')?.textContent === 'Marketplace dashboard connected to Google Sheets.';
+      } catch (_) { /* Keep the result unverified on a failed refresh. */ }
+      marketplaceVendorOrderPopup = null;
       const button = document.getElementById('marketplaceSendVendorOrder');
       const note = document.querySelector('.market-vendor-action-note');
-      if (button) {
-        button.classList.remove('is-processing');
-        if (result.success) {
-          button.classList.add('is-complete');
-          button.textContent = 'Vendor Order Sent';
-          button.disabled = true;
-        } else {
-          button.classList.remove('is-complete');
-          button.textContent = 'Send Vendor Order';
-          button.disabled = false;
-        }
-      }
-      if (note) note.textContent = result.message || (result.success ? 'Vendor order sent.' : 'Vendor order was not sent.');
-      marketplaceVendorOrderPopup = null;
-      marketplaceVendorOrderRequestId = '';
-    });
+      if (!button) return;
+      const cleared = refreshed && hadOrder && button !== original && Number(button.dataset.currentOrder) === 0;
+      const [label, detail, sent] = vendorOutcome(result, cleared);
+      button.classList.remove('is-processing');
+      button.classList.toggle('is-complete', sent);
+      button.textContent = label;
+      button.disabled = sent;
+      if (note) note.textContent = detail;
+      if (label === 'Check order status') alert(detail);
+    }
 
+    window.addEventListener('message', event => {
+      const result = event.data || {};
+      if (result.type !== 'bssc-marketplace-vendor-order-result') return;
+      if (event.source !== marketplaceVendorOrderPopup && !/^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/i.test(event.origin)) return;
+      finishVendorReview(result.requestId, result);
+    });
 
     function renderSalesHistoryHeading(rows) {
       const at = (row, column) => String((rows[row] && rows[row][column]) || '');
