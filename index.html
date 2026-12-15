@@ -8687,9 +8687,18 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       const key = (row, hs) => ['Last Name','First Name'].map(label => norm(row[hs.findIndex(h => norm(h) === norm(label))])).join('|');
       const old = new Map();
       previousRows.slice(1).forEach(row => { const k=key(row,oldHeaders); if(k!=='|' && !old.has(k)) old.set(k,row); else if(old.has(k)) old.set(k,null); });
+      const applications = new Set();
+      const typeIndex = rawHeaders.findIndex(h=>norm(h)==='recordtype');
+      const emailIndex = rawHeaders.findIndex(h=>norm(h)==='email');
+      const emailKey = value => String(value || '').toLowerCase().trim();
       const firstRenewals = new Map();
       const latest = new Map(), jsonCol = rawHeaders.findIndex(h=>norm(h)==='rawjson');
       renewalRows.slice(1).forEach((row,index) => {
+        if (norm(row[typeIndex]) === 'membershipapplication') {
+          const email = emailKey(row[emailIndex]);
+          if (email) applications.add(email);
+          return;
+        }
         try {
           const p=JSON.parse(row[jsonCol] || '{}'), k=norm(p.lastName)+'|'+norm(p.firstName);
           const submittedTime=Date.parse(p.submittedAt || '');
@@ -8737,7 +8746,9 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
         while(row.length<headers.length) row.push('');
         const first=renewalOrder.get(k);
         row.renewalSubmittedAt = first ? first.time : null;
-        const automatic = [first ? renewalDateFormat.format(new Date(first.time)) : '', first ? first.number : ''];
+        const initialEnrollment = !first && applications.has(emailKey(row[col('Email')]));
+        const automatic = first ? [renewalDateFormat.format(new Date(first.time)), first.number]
+          : initialEnrollment ? ['New Member', 'N/A'] : ['', ''];
         row.push(...automatic.map((value, i) => {
           const column = roster2027SheetColumns + i;
           return isManual(column) ? original[column] ?? '' : value;
