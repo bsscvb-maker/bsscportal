@@ -2528,9 +2528,8 @@
 
   async function prospectApplications() {
     const year = new Intl.DateTimeFormat('en-US', {year: 'numeric', timeZone: 'America/New_York'}).format(new Date());
-    const [intake, roster, {history}] = await Promise.all([
-      getSheetValues("'Vetting_Raw'!A1:AS1000", MEMBERSHIP_SPREADSHEET_ID, 'FORMATTED_VALUE', false),
-      getSheetValues("'" + year + "'!A1:AC900", MEMBERSHIP_SPREADSHEET_ID, 'FORMATTED_VALUE', false),
+    const [[intake, roster], {history}] = await Promise.all([
+      getSheetRanges(["'Vetting_Raw'!A1:AS1000", "'" + year + "'!A1:AC900"], MEMBERSHIP_SPREADSHEET_ID),
       request('clubEmailHistory')
     ]);
     const normalized = value => String(value || '').trim().toLowerCase();
@@ -2601,11 +2600,11 @@
     body.append(actions(button('Back', run(drawProspectReviews)), send));
   }
 
-  async function drawProspectReviews() {
+  async function drawProspectReviews(loadedApplications) {
     const body = screen('Prospect review', 'Review new applications before sending an official welcome letter.');
     body.append(actions(button('President-only test', run(() => previewWelcome())),
       button('Sent Items', run(drawClubEmailHistory))));
-    const applications = await prospectApplications();
+    const applications = Array.isArray(loadedApplications) ? loadedApplications : await prospectApplications();
     if (!applications.length) {
       body.append(element('p', 'No new prospect applications are available to review.'));
       return;
@@ -2618,7 +2617,7 @@
     ])));
   }
 
-  function open(id, emailLink, isMail = false, prospectReview = false) {
+  function open(id, emailLink, isMail = false, prospectReview = false, loadedApplications) {
     if (dialog?.dataset.busy) return;
     const opening = ++openRequest;
     if (dialog?.open) dialog.close();
@@ -2650,7 +2649,7 @@
     }, {once: true});
     owner.showModal();
     if (isMail) {
-      if (prospectReview) run(drawProspectReviews)();
+      if (prospectReview) run(() => drawProspectReviews(loadedApplications))();
       else openClubEmail(owner);
       return;
     }
@@ -2775,7 +2774,7 @@
               welcomeCheckToken = token;
               prospectApplications().then(applications => {
                 if (accessToken === token && authGate.classList.contains('hidden') && !dialog?.open &&
-                    applications.some(application => !application.campaign)) open(undefined, undefined, true, true);
+                    applications.some(application => !application.campaign)) open(undefined, undefined, true, true, applications);
               }).catch(() => {});
             }
           }
