@@ -4118,8 +4118,9 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
           const varianceClass = targetId === 'financeBaselineTable' && headerName.includes('variance') && Number.isFinite(numericValue) ? (numericValue < 0 ? 'variance-over' : 'variance-good') : '';
           const duesStatus = String(shownValue).trim().toLowerCase();
           const duesClass = isRoster2027 && rosterHeader(sourceColumnIndex) === 'duespaid' && !['yes','paid','exempt','waived','true','1'].includes(duesStatus) ? 'membership-dues-unpaid' : '';
+          const grayRosterCell=isRoster2027 && !String(shownValue??'').trim() && formulaValue.endsWith('"BSSC roster gray")');
           const baseClass = suspended ? 'attendance-suspended-cell' : editable ? 'editable-cell' : (editMode && formulaValue.startsWith('=') ? 'formula-cell' : '');
-          return `<td class="${[baseClass,varianceClass,duesClass,isTransaction2026 && columnIndex === 4 ? 'transaction-category' : '',isTransaction2026 && [1,2,16].includes(columnIndex) ? 'transaction-extra' : ''].filter(Boolean).join(' ')}" ${targetId === 'financeTallyTable' || isTransaction2026 ? `data-label="${esc(isTransaction2026 && columnIndex === 10 ? 'Chase balance' : isTransaction2026 && columnIndex === 11 ? 'Ledger balance' : finalHeaders[columnIndex] || `Column ${columnIndex + 1}`)}"` : ''} ${editable ? `contenteditable="true" spellcheck="false" data-edit-cell="true" data-sheet="${esc(editOptions.sheetName)}" data-row="${sourceRowNumber}" data-column="${sourceColumnIndex}" data-value="${esc(shownValue)}"` : ''}>${newMemberLink ? `<button class="year-count-member-link" type="button" data-new-members-year="${esc(item.row[0])}" aria-label="View ${esc(shownValue)} new members in ${esc(item.row[0])}">${esc(shownValue)}</button>` : esc(shownValue)}</td>`;
+          return `<td ${grayRosterCell?'style="background:#d1d5db!important" title="Excluded from missing information"':''} class="${[baseClass,varianceClass,duesClass,isTransaction2026 && columnIndex === 4 ? 'transaction-category' : '',isTransaction2026 && [1,2,16].includes(columnIndex) ? 'transaction-extra' : ''].filter(Boolean).join(' ')}" ${targetId === 'financeTallyTable' || isTransaction2026 ? `data-label="${esc(isTransaction2026 && columnIndex === 10 ? 'Chase balance' : isTransaction2026 && columnIndex === 11 ? 'Ledger balance' : finalHeaders[columnIndex] || `Column ${columnIndex + 1}`)}"` : ''} ${editable ? `contenteditable="true" spellcheck="false" data-edit-cell="true" data-sheet="${esc(editOptions.sheetName)}" data-row="${sourceRowNumber}" data-column="${sourceColumnIndex}" data-value="${esc(shownValue)}"` : ''}>${newMemberLink ? `<button class="year-count-member-link" type="button" data-new-members-year="${esc(item.row[0])}" aria-label="View ${esc(shownValue)} new members in ${esc(item.row[0])}">${esc(shownValue)}</button>` : esc(shownValue)}</td>`;
         }).join('')}</tr>`;
       }).join('')}</tbody></table></div>`;
       if (targetId === 'membershipContent') setupRosterFloatingHeader(target);
@@ -4970,6 +4971,11 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
         label.textContent=headers[column] || 'Column '+columnNumberToLetters(column+1);
         field.rows=1;
         field.value=String(original[column]??'');
+        if(!field.value && String(editOptions.formulaRows[row-1]?.[column]??'').endsWith('"BSSC roster gray")')){
+          field.style.background='#d1d5db';
+          field.placeholder='Excluded from missing information';
+          field.addEventListener('input',()=>field.style.background=field.value?'':'#d1d5db');
+        }
         const initial=field.value;
         field.oninput=()=>{
           let value=field.value.trim();
