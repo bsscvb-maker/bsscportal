@@ -4054,7 +4054,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
         return label !== '' || indexedData.some(item => String(item.row[index] ?? '').trim());
       });
       const finalHeaders = displayColumns.map(i => headers[i] || '');
-      const editButton = editOptions ? `<button class="dashboard-edit-btn ${editMode ? 'active' : ''}" data-toggle-edit="${targetId}" aria-pressed="${editMode}">${editMode ? (isTransaction2026 || isBftTracking || isHonorary ? 'Close Editor' : 'Done Editing') : 'Edit Data'}</button>` : '';
+      const editButton = editOptions ? `<button class="dashboard-edit-btn ${editMode ? 'active' : ''}" data-toggle-edit="${targetId}" aria-pressed="${editMode}">${editMode ? (isTransaction2026 || isBftTracking || isHonorary || isRoster2027 ? 'Close Editor' : 'Done Editing') : 'Edit Data'}</button>` : '';
       const exportButton = `<button class="export-data-btn" type="button" data-export-table="${targetId}">Export Data</button>`;
       const namesOnlyButton = targetId === 'membershipContent' && currentMembershipSheet === '2026 - Non Renewal' ? '<button class="export-data-btn" type="button" data-download-non-renewal-names>Download Names Only</button>' : '';
       const newTransactionButton = targetId === 'financeTransactions2026Table' ? `<button class="new-transaction-btn" data-new-transaction="true">＋ New Transaction</button>` : (isBftTracking ? `<button class="new-transaction-btn" data-new-bft-donation="true">＋ New Donation</button>` : '');
@@ -4076,8 +4076,8 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       }
       if (!Number.isFinite(ticketPrice) || ticketPrice <= 0) ticketPrice = 20;
       const ticketPriceBar = isTicketLedger ? `<div class="ticket-price-bar"><strong>Ticket Cost</strong><span class="ticket-price-value" data-ticket-price="true" data-value="${ticketPrice}" ${editMode ? 'contenteditable="true" spellcheck="false"' : ''}>${money(ticketPrice)}</span></div>` : '';
-      const editHelp = editMode ? (isTransaction2026 || isBftTracking || isHonorary ? '<div class="edit-help" role="status"><strong>Check the box next to the row you want to edit.</strong> Only the checked row will open. Review the fields before saving.</div>' : '<div class="edit-help">Edit mode is on. Click any cell and type. Changed cells turn yellow; click “Done editing” to save everything.</div>') : '';
-      target.innerHTML = `${toolbar}${editHelp}${ticketPriceBar}<div class="table-wrap${isYearCount ? ' year-count-wrap' : isNumberedRoster ? ` membership-roster-wrap${isRoster2027 ? ' membership-roster-2027' : ''}` : ''}"><table data-rendered-table="${targetId}" class="${tableClass}${isTransaction2026 && editMode ? ' transaction-picking' : isBftTracking && editMode ? ' tracking-picking' : ''}" ${isTicketLedger ? `data-ticket-group-start="${ticketGroupStart}"` : ''}><thead>${groupedHeader}<tr>${(isTransaction2026 || isBftTracking || isHonorary) && editMode ? '<th class="transaction-pick-cell">Edit</th>' : ''}${isTransaction2026 ? '<th class="transaction-row-number">Row</th>' : ''}${isLifer ? '<th class="lifer-row-number">Row</th>' : ''}${isNumberedRoster ? '<th class="lifer-row-number">#</th>' : ''}${finalHeaders.map((header,index) => `<th class="${isTransaction2026 && index === 4 ? 'transaction-category' : isTransaction2026 && index === 7 ? 'transaction-activity' : isTransaction2026 && [1,2,16].includes(index) ? 'transaction-extra' : ''}">${esc(isTransaction2026 && index === 10 ? 'Chase balance' : isTransaction2026 && index === 11 ? 'Ledger balance' : header)}</th>`).join('')}</tr></thead><tbody>${indexedData.map((item, rosterIndex) => {
+      const editHelp = editMode ? (isTransaction2026 || isBftTracking || isHonorary || isRoster2027 ? '<div class="edit-help" role="status"><strong>Check the box next to the row you want to edit.</strong> Only the checked row will open. Review the fields before saving.</div>' : '<div class="edit-help">Edit mode is on. Click any cell and type. Changed cells turn yellow; click “Done editing” to save everything.</div>') : '';
+      target.innerHTML = `${toolbar}${editHelp}${ticketPriceBar}<div class="table-wrap${isYearCount ? ' year-count-wrap' : isNumberedRoster ? ` membership-roster-wrap${isRoster2027 ? ' membership-roster-2027' : ''}` : ''}"><table data-rendered-table="${targetId}" class="${tableClass}${isTransaction2026 && editMode ? ' transaction-picking' : isBftTracking && editMode ? ' tracking-picking' : ''}" ${isTicketLedger ? `data-ticket-group-start="${ticketGroupStart}"` : ''}><thead>${groupedHeader}<tr>${(isTransaction2026 || isBftTracking || isHonorary) && editMode ? '<th class="transaction-pick-cell">Edit</th>' : ''}${isTransaction2026 ? '<th class="transaction-row-number">Row</th>' : ''}${isLifer ? '<th class="lifer-row-number">Row</th>' : ''}${isRoster2027 && editMode ? '<th class="lifer-row-number">Edit</th>' : isNumberedRoster ? '<th class="lifer-row-number">#</th>' : ''}${finalHeaders.map((header,index) => `<th class="${isTransaction2026 && index === 4 ? 'transaction-category' : isTransaction2026 && index === 7 ? 'transaction-activity' : isTransaction2026 && [1,2,16].includes(index) ? 'transaction-extra' : ''}">${esc(isTransaction2026 && index === 10 ? 'Chase balance' : isTransaction2026 && index === 11 ? 'Ledger balance' : header)}</th>`).join('')}</tr></thead><tbody>${indexedData.map((item, rosterIndex) => {
         const labels = item.row.map(value => String(value).trim().toLowerCase());
         const isSubtotal = labels.some(value => value.includes('subtotal'));
         const isTotal = !isSubtotal && labels.some(value => value === 'total' || value.endsWith(' total') || value.includes('total with locks'));
@@ -4100,11 +4100,11 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
         const readyForPickup = /^(true|yes|1)$/i.test(String(item.row[14] || '').trim());
         const orderHandedOut = /^(true|yes|1)$/i.test(String(item.row[15] || '').trim());
         const orderStages = [paymentDue?'payment':'',(!sentToVendor&&!orderHandedOut)?'unsent':'',(sentToVendor&&!readyForPickup&&!orderHandedOut)?'vendor':'',(readyForPickup&&!orderHandedOut)?'pickup':'',orderHandedOut?'complete':''].filter(Boolean).join(' ');
-        return `<tr class="${rowClasses}" ${isRoster2027 ? `data-roster-source-row="${sourceRowNumber}" ${newRenewal ? `data-renewal-expires="${renewalTime + 86400000}"` : ''}` : ''} ${isTransaction2026 || isBftTracking || isHonorary ? `data-transaction-row="${sourceRowNumber}" data-source-index="${item.sourceIndex}"` : ''} ${isOrder ? `data-market-stages="${orderStages}" data-market-order-id="${esc(orderId)}"` : ''}>${isHonorary && editMode ? `<td class="transaction-pick-cell"><input type="checkbox" data-pick-honorary aria-label="Edit honorary member row ${sourceRowNumber}"></td>` : ''}${isTransaction2026 && editMode ? `<td class="transaction-pick-cell" data-label="Edit"><input type="checkbox" data-pick-transaction aria-label="Edit row ${sourceRowNumber}: ${esc(String(item.row[headers.findIndex(header => /^description$/i.test(String(header || '').trim()))] || 'Transaction'))}"></td>` : ''}${isBftTracking && editMode ? `<td class="transaction-pick-cell" data-label="Edit"><input type="checkbox" data-pick-bft-row aria-label="Edit ${esc(String(item.row[0] || `row ${sourceRowNumber}`))}: ${esc(String(item.row[1] || 'Donation'))}"></td>` : ''}${isTransaction2026 ? `<td class="transaction-row-number" data-label="Row">${sourceRowNumber}</td>` : ''}${isLifer ? `<td class="lifer-row-number" data-label="Row">${sourceRowNumber}</td>` : ''}${isNumberedRoster ? `<td class="lifer-row-number" data-label="#">${rosterIndex + 1}${newRenewal ? '<span class="new-renewal-badge" title="Submitted within the last 24 hours">New renewal</span>' : ''}</td>` : ''}${finalHeaders.map((_, columnIndex) => {
+        return `<tr class="${rowClasses}" ${isRoster2027 ? `data-roster-source-row="${sourceRowNumber}" ${newRenewal ? `data-renewal-expires="${renewalTime + 86400000}"` : ''}` : ''} ${isTransaction2026 || isBftTracking || isHonorary || isRoster2027 ? `data-transaction-row="${sourceRowNumber}" data-source-index="${item.sourceIndex}"` : ''} ${isOrder ? `data-market-stages="${orderStages}" data-market-order-id="${esc(orderId)}"` : ''}>${isHonorary && editMode ? `<td class="transaction-pick-cell"><input type="checkbox" data-pick-honorary aria-label="Edit honorary member row ${sourceRowNumber}"></td>` : ''}${isTransaction2026 && editMode ? `<td class="transaction-pick-cell" data-label="Edit"><input type="checkbox" data-pick-transaction aria-label="Edit row ${sourceRowNumber}: ${esc(String(item.row[headers.findIndex(header => /^description$/i.test(String(header || '').trim()))] || 'Transaction'))}"></td>` : ''}${isBftTracking && editMode ? `<td class="transaction-pick-cell" data-label="Edit"><input type="checkbox" data-pick-bft-row aria-label="Edit ${esc(String(item.row[0] || `row ${sourceRowNumber}`))}: ${esc(String(item.row[1] || 'Donation'))}"></td>` : ''}${isTransaction2026 ? `<td class="transaction-row-number" data-label="Row">${sourceRowNumber}</td>` : ''}${isLifer ? `<td class="lifer-row-number" data-label="Row">${sourceRowNumber}</td>` : ''}${isNumberedRoster ? `<td class="lifer-row-number" data-label="#">${isRoster2027 && editMode ? `<input type="checkbox" style="width:20px;height:20px;accent-color:#b5212b;cursor:pointer" data-pick-member="${sourceRowNumber}" aria-label="Edit ${esc([item.row[headers.findIndex((_,i)=>rosterHeader(i)==='firstname')],item.row[headers.findIndex((_,i)=>rosterHeader(i)==='lastname')]].filter(Boolean).join(' ') || 'row '+sourceRowNumber)}">` : rosterIndex + 1}${newRenewal ? '<span class="new-renewal-badge" title="Submitted within the last 24 hours">New renewal</span>' : ''}</td>` : ''}${finalHeaders.map((_, columnIndex) => {
           const sourceColumnIndex = displayColumns[columnIndex];
           const formulaValue = editOptions && editOptions.formulaRows && editOptions.formulaRows[item.sourceIndex] ? String(editOptions.formulaRows[item.sourceIndex][sourceColumnIndex] || '') : '';
           const suspended = isLockedAttendanceCell(editOptions, item.row, headers, sourceColumnIndex);
-          const editable = editMode && !suspended && !isTransaction2026 && !isBftTracking && !isHonorary && (isRoster2027 || !formulaValue.startsWith('='));
+          const editable = editMode && !suspended && !isTransaction2026 && !isBftTracking && !isHonorary && !isRoster2027 && !formulaValue.startsWith('=');
           let shownValue = item.row[sourceColumnIndex] ?? '';
           if (sourceColumnIndex === roadColumn) shownValue = String(shownValue).toUpperCase();
           if (isTicketLedger && columnIndex === ticketGroupStart + 2) {
@@ -4138,7 +4138,13 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
         const showing = target.querySelector('.data-table').classList.toggle('show-transaction-details');
         detailToggle.textContent = showing ? 'Hide month, year & notes' : 'Show month, year & notes';
       });
-      if (toggleButton) toggleButton.addEventListener('click', () => isTransaction2026 || isBftTracking || isHonorary ? toggleTransactionVerticalEditing(targetId) : toggleTableEditing(targetId, toggleButton));
+      if (toggleButton) toggleButton.addEventListener('click', () => isTransaction2026 || isBftTracking || isHonorary || isRoster2027 ? toggleTransactionVerticalEditing(targetId) : toggleTableEditing(targetId, toggleButton));
+      if (isRoster2027 && editMode) {
+        const cache=tableRenderCache[targetId];
+        target.querySelectorAll('[data-pick-member]').forEach(box=>box.onchange=()=>{
+          if(box.checked)editRosterMember(box,cache,displayColumns,roadColumn);
+        });
+      }
       if (isHonorary && editMode) {
         target.querySelector('[data-add-honorary]')?.addEventListener('click',()=>openHonoraryPersonForm(headers,[],null,editOptions));
         target.querySelectorAll('[data-pick-honorary]').forEach(checkbox=>checkbox.addEventListener('change',()=>{
@@ -4935,12 +4941,87 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       return local.toISOString().slice(0,10);
     }
 
+    function editRosterMember(box, cache, columns, roadColumn) {
+      const {rows,editOptions}=cache;
+      const row=Number(box.dataset.pickMember), original=rows[row-1], headers=rows[0];
+      const dialog=document.createElement('dialog');
+      dialog.setAttribute('aria-labelledby','memberEditorTitle');
+      dialog.style.cssText='padding:0;border:0;border-radius:14px;width:min(540px,94vw);margin:auto;background:white;color:#171717;box-shadow:0 16px 80px #0006';
+      dialog.innerHTML=`<style>dialog.member-editor::backdrop{background:#101218aa}
+        .member-editor .fields{overflow:auto;padding:16px 22px}
+        .member-editor label{display:block;margin-bottom:14px;font-size:14px;font-weight:700}
+        .member-editor textarea{display:block;width:100%;box-sizing:border-box;padding:10px;margin-top:5px;border:1px solid #adb3ba;border-radius:7px;font:16px/1.35 system-ui;color:#171717;background:white;resize:vertical;field-sizing:content}
+        .member-editor textarea.changed{background:#fff5cb;border-color:#b07800}
+        .member-editor button{padding:10px 16px;border:none;border-radius:7px;font-weight:bold;cursor:pointer}
+        </style><div style="display:flex;flex-direction:column;max-height:85dvh">
+        <div style="background:#151515;color:white;padding:16px 22px;border-bottom:4px solid #b5212b">2027 Membership
+        <div id="memberEditorTitle" style="font-size:21px;font-weight:bold"></div></div>
+        <div class="fields"></div>
+        <div style="padding:12px 20px;border-top:1px solid #ddd;text-align:right">
+        <div role="alert" style="text-align:left;color:#991b1b"></div>
+        <button type="button">Cancel</button> <button type="button" style="background:#ad202b;color:white">Save Changes</button></div></div>`;
+      dialog.className='member-editor';
+      dialog.querySelector('#memberEditorTitle').textContent=box.getAttribute('aria-label');
+      const [cancel,save]=dialog.querySelectorAll('button'), error=dialog.querySelector('[role=alert]');
+      const changes=new Map();
+      save.disabled=true;
+      const inputs=columns.map(column=>{
+        const label=document.createElement('label'), field=document.createElement('textarea');
+        label.textContent=headers[column] || 'Column '+columnNumberToLetters(column+1);
+        field.rows=1;
+        field.value=String(original[column]??'');
+        const initial=field.value;
+        field.oninput=()=>{
+          let value=field.value.trim();
+          if(column===roadColumn)value=value.toUpperCase();
+          if(field.value===initial || value===initial)changes.delete(column);
+          else changes.set(column,{spreadsheetId:editOptions.spreadsheetId,sheet:'2027',row,column,value});
+          field.classList.toggle('changed',changes.has(column));
+          save.disabled=!changes.size;
+        };
+        label.append(field);
+        dialog.querySelector('.fields').append(label);
+        return field;
+      });
+      dialog.onclose=()=>{box.checked=false;dialog.remove()};
+      cancel.onclick=()=>{if(!changes.size||confirm('Discard your unsaved changes?'))dialog.close()};
+      dialog.oncancel=e=>{e.preventDefault();if(!cancel.disabled)cancel.click()};
+      save.onclick=async()=>{
+        const edits=[...changes.values()];
+        if(!edits.length || save.disabled)return;
+        error.textContent='';
+        save.disabled=cancel.disabled=true;
+        inputs.forEach(field=>field.readOnly=true);
+        save.textContent='Saving…';
+        try {
+          if(cache!==tableRenderCache.membershipContent || currentMembershipSheet!=='2027')throw Error('Roster changed. Reopen the member.');
+          if(!window.BSSCLms?.validateRosterEdits)throw Error('Refresh the portal to restore training verification.');
+          await window.BSSCLms.validateRosterEdits(edits,cache);
+          await save2027RosterEdits(edits,editOptions.formulaRows);
+        } catch(e) {
+          error.textContent=e.message||'Could not confirm save. Check the roster before retrying.';
+          save.disabled=cancel.disabled=false;
+          inputs.forEach(field=>field.readOnly=false);
+          save.textContent='Save Changes';
+          return;
+        }
+        dialog.close();
+        if(currentMembershipSheet==='2027'){
+          tableEditModes.membershipContent=false;
+          await loadMembershipSheet('2027',true);
+        }
+      };
+      document.body.append(dialog);
+      dialog.showModal();
+    }
+
     function toggleTransactionVerticalEditing(targetId) {
       const args = tableRenderCache[targetId];
       if (!args) return;
       if (tableEditModes[targetId]) {
         tableEditModes[targetId] = false;
         renderDataTable(args.targetId,args.statusId,args.rows,args.headerRowIndex,args.maxColumns,args.editOptions);
+        if(targetId==='membershipContent' && currentMembershipSheet==='2027')setupMobileRosterView(args.rows,'2027');
         return;
       }
       tableEditModes[targetId] = true;
