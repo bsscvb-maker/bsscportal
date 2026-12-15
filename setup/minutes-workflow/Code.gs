@@ -1143,13 +1143,9 @@ function clubEmailSendBatch_(file, record) {
     entries[person.email] = 'sending';
     file.setContent(JSON.stringify(record));
     const url = MINUTES.portal + 'minutes-read.html#email-' + record.id + '.' + row.link;
-    const message = record.bodyHtml ? {
-      to: person.email, subject: record.title,
-      htmlBody: '<!doctype html><html><body>' + record.bodyHtml +
-        '<p style="margin:24px 0 0;font:13px Arial,sans-serif;color:#52616b"><a href="' + minutesHtml_(url) +
-        '">Open on the web</a></p></body></html>'
-    } : minutesMessage_(record, person.email, record.title,
-      'You have a message from BoneShakers Social Club.', 'Open on the web', url);
+    const message = minutesMessage_(record, person.email, record.title,
+      'Use your private link to read the full message from BoneShakers Social Club.',
+      'View message', url);
     let confirmed;
     try {
       const senderName = /^[a-z0-9 ()-]+$/i.test(record.senderName) ? record.senderName : '';
