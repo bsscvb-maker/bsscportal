@@ -2412,7 +2412,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
             <section class="sponsor-panel" data-finance-panel="bft"><div class="coming-soon"><h2>Bikes for Tykes (BFT)</h2><div class="data-status" id="financeBftStatus">Open this tab to load Bikes for Tykes finance.</div><div id="financeBftTable"></div></div></section>
             <section class="sponsor-panel" data-finance-panel="lineitem"><div class="coming-soon"><h2>Line-Item Budget</h2><div class="data-status" id="financeLineItemStatus">Open this tab to load the line-item budget.</div><div id="financeLineItemTable"></div></div></section>
             <section class="sponsor-panel" data-finance-panel="baseline"><div class="coming-soon"><h2>Operating Budget – Baseline</h2><div class="data-status" id="financeBaselineStatus">Open this tab to load the baseline.</div><div id="financeBaselineTable"></div></div></section>
-            <section class="sponsor-panel" data-finance-panel="transactions2026"><div class="coming-soon"><h2>Transactions-2026</h2><div class="data-status" id="financeTransactions2026Status">Open this tab to load current transactions.</div><div id="financeTransactions2026Table"></div></div></section>
+            <section class="sponsor-panel" data-finance-panel="transactions2026"><div class="coming-soon"><h2>Transactions-2026</h2><button class="open-btn" type="button" id="refreshFinanceLedger">Refresh transactions</button><div class="data-status" id="financeTransactions2026Status" role="status">Open this tab to load current transactions.</div><div id="financeTransactions2026Table"></div></div></section>
             <section class="sponsor-panel" data-finance-panel="reconciliation"><div class="coming-soon"><h2>Reconciliation</h2><div class="data-status" id="financeReconciliationStatus">Open this tab to review uncleared ledger entries.</div><div id="financeReconciliationTable"></div></div></section>
             <section class="sponsor-panel" data-finance-panel="transactions2025"><div class="coming-soon"><h2>Transactions-2025</h2><div class="data-status" id="financeTransactions2025Status">Open this tab to load historical transactions.</div><div id="financeTransactions2025Table"></div></div></section>
             <section class="sponsor-panel" data-finance-panel="tally"><div class="coming-soon"><h2>Tally 2026</h2><div class="data-status" id="financeTallyStatus">Open this tab to load the tally transfer log.</div><div id="financeTallyTable"></div></div></section>
@@ -4126,6 +4126,14 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       }).join('')}</tbody></table></div>`;
       if (targetId === 'membershipContent') setupRosterFloatingHeader(target);
       status.textContent = `${indexedData.length} row${indexedData.length === 1 ? '' : 's'} loaded from Google Sheets${editOptions ? (editMode ? ' — edit mode is on.' : ' — view mode.') : '.'}`;
+      if (isTransaction2026 && editOptions?.loadedAt) {
+        const loadedAt = editOptions.loadedAt.toLocaleString('en-US', {
+          timeZone:'America/New_York', month:'short', day:'numeric',
+          hour:'numeric', minute:'2-digit', second:'2-digit', timeZoneName:'short'
+        });
+        const newestRow = indexedData.reduce((latest, item) => Math.max(latest, item.sourceIndex + 1), 0);
+        status.textContent += ` Last loaded ${loadedAt}. Latest ledger row: ${newestRow}.`;
+      }
       if (isLifer) {
         const summary = rows.slice(1).filter(row => /^(Active|Deceased|Inactive Lifer|Grand Total)$/i.test(String(row[9] || '').trim()));
         status.classList.add('lifer-summary');
@@ -9316,6 +9324,16 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       }catch(error){status.textContent='Could not load the 2027 budget draft. Sign in or refresh and try again.';}
     }
 
+    document.getElementById('refreshFinanceLedger').addEventListener('click', async event => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        await loadFinanceTab('transactions2026', true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+
     async function loadFinanceTab(key, force = false) {
       if (key === "budget2027") { await loadBudget2027(); return; }
       if (!key) return;
@@ -9341,9 +9359,13 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
           if (restored) { loadedFinanceTabs.delete('dashboard'); await loadFinanceTab(key,true); return; }
         }
         if (key === 'transactions2026') buildFinanceTransactionOptions(listRows,rows,historicalRows);
-        const editOptions = config.editable ? {sheetName:config.sheet,spreadsheetId:FINANCE_SPREADSHEET_ID,formulaRows:formulas,reverseRows:key === 'transactions2026'} : null;
+        const editOptions = config.editable ? {sheetName:config.sheet,spreadsheetId:FINANCE_SPREADSHEET_ID,formulaRows:formulas,reverseRows:key === 'transactions2026', loadedAt:new Date()} : null;
         if (key === 'tally') renderFinanceTally(rows);
         else renderDataTable(config.target,config.status,rows,config.header,config.columns,editOptions);
+        if (key === 'transactions2026') {
+          const table = document.getElementById(config.target).querySelector('.data-table');
+          table?.parentElement?.scrollTo({top:0});
+        }
         loadedFinanceTabs.add(key);
       } catch (error) { document.getElementById(config.status).textContent = `${config.sheet} could not load from Google Sheets.`; }
     }
