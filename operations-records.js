@@ -776,3 +776,23 @@
   const previous=renderRecordsDashboard;
   renderRecordsDashboard=function(){previous.apply(this,arguments);const grid=document.querySelector('#recordsWorkspace .records-dashboard-cards');if(!grid||grid.querySelector('[data-contact-directory]'))return;const button=document.createElement('button');button.type='button';button.className='collection-card records-dashboard-card';button.dataset.contactDirectory='true';button.innerHTML='<div class="dashboard-art collection-photo-art" aria-hidden="true"><img src="assets/club-records/contacts-directory-v1.webp" alt="" decoding="async"></div><div class="dashboard-card-body"><h3>Contacts</h3><div class="dashboard-card-footer"><span>Business cards & contact information</span></div></div>';button.onclick=openContacts;const next=[...grid.children].find(c=>(c.querySelector('h3')?.textContent||'').localeCompare('Contacts')>0);grid.insertBefore(button,next||null);};
 })();
+
+
+/* Show archived working files alongside their meeting's official documents. */
+(function(){
+  const originalMinutesDocumentLinks = minutesDocumentLinks;
+  minutesDocumentLinks = function(meeting, notes){
+    const officialLinks = originalMinutesDocumentLinks(meeting, notes);
+    const reference = 'Meeting Record ID: ' + meeting[0];
+    const workingLinks = (clubCache['Club Records'] || []).slice(1)
+      .filter(record => record[0] && record[2] === 'Meeting Working Files' &&
+        String(record[7] || '').split(/\r?\n/).includes(reference))
+      .map(record => {
+        const url = clubSafeLink(record[6]);
+        return url ? '<a class="open-btn" href="' + esc(url) +
+          '" target="_blank" rel="noopener noreferrer">' + esc(record[1]) + '</a>' : '';
+      }).filter(Boolean);
+    if (!workingLinks.length) return officialLinks;
+    return officialLinks + '<h4>Archived working files</h4>' + workingLinks.join('');
+  };
+})();
