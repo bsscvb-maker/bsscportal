@@ -2434,7 +2434,7 @@
   async function drawClubEmailHistory(showRemoved = false) {
     const {history, canRemoveSent} = await request('clubEmailHistory', {includeRemoved: showRemoved});
     const body = screen(showRemoved ? 'Removed Sent Items' : 'Sent Items',
-      showRemoved ? 'Restore a message to the portal Sent Items list.' : 'Select a message to review send status and private-link activity.');
+      showRemoved ? 'Restore a message to the portal Sent Items list.' : 'Select a message to read the original and review delivery and private-link activity.');
     const toolbar = actions(button('New message', run(() => drawClubEmail()), true));
     if (canRemoveSent) toolbar.append(button(showRemoved ? 'Sent Items' : 'View removed',
       run(() => drawClubEmailHistory(!showRemoved))));
@@ -2522,6 +2522,12 @@
     if (record.recipients.some(row => ['queued', 'rejected'].includes(row.deliveryState))) {
       controls.append(button('Continue sending', run(() => sendClubEmail(record)), true));
     }
+    const copy = panel('Sent message');
+    const content = element('div', '', 'minutes-member-content');
+    content.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;min-width:0';
+    if (record.bodyHtml) content.append(emailRichFragment(parseEmailRich(record.bodyHtml)));
+    else content.textContent = record.bodyText || 'No saved message body is available for this item.';
+    copy.append(content);
     const rows = sentWithTracking(record.recipients);
     const timeline = panel('When recipients opened the private link');
     if (rows.length) timeline.append(responseChart(rows), openingTimeline(rows, false, row => row.name || row.email));
@@ -2535,7 +2541,7 @@
       shownTime(row.sentAt), shownTime(row.firstOpenedAt), durationLabel(openingDelay(row)), shownTime(row.lastViewedAt),
       row.visits || 0, Math.max(0, (row.visits || 0) - 1), durationLabel(row.viewingSeconds == null ? null : 1000 * row.viewingSeconds),
       row.scrollDepth == null ? '—' : row.scrollDepth + '%', row.pdfDownloads || 0])));
-    body.append(controls, element('p', 'Only visits to the private “Open on the web” link count here. People can read or reply to the email in their inbox without recording a link visit.'),
+    body.append(controls, copy, element('p', 'Only visits to the private “Open on the web” link count here. People can read or reply to the email in their inbox without recording a link visit.'),
       dashboardCards(rows, 'message'), timeline, details);
   }
 
