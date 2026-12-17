@@ -1028,7 +1028,8 @@ function clubEmailRequest_(request, actor, roster) {
   }
 
   if (action === 'clubEmailStats') {
-    return clubEmailStats_(minutesRecord_(minutesStorage_(), request.id, 'email-').record);
+    const {record} = minutesRecord_(minutesStorage_(), request.id, 'email-');
+    return {...clubEmailStats_(record), bodyHtml: record.bodyHtml || '', bodyText: record.publishedText || ''};
   }
 
   if (action === 'clubEmailPreview') {
