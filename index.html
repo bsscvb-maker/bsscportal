@@ -9438,7 +9438,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
 
     async function readTaskIntake() {
       if (!accessToken) throw new Error('Sign in to the portal to view automatic intake.');
-      return (await getSheetValues("'BSSC Task Intake'!A2:N", taskIntakeBook)).slice();
+      return (await getSheetValues("'BSSC Task Intake'!A2:P", taskIntakeBook)).slice();
     }
 
     window.taskIntake = {
@@ -9446,7 +9446,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       ready: () => Boolean(accessToken),
       async preview(id) {
         if (!id) return null;
-        const rows = await getSheetValues("'Email Previews'!A2:C1000", taskIntakeBook);
+        const rows = await getSheetValues("'Email Previews'!A2:C", taskIntakeBook);
         const row = rows.find(row => row[0] === id);
         if (!row?.[1]) return null;
         try { return JSON.parse(row[1]); } catch { throw Error('This saved email preview could not be read.'); }
@@ -10524,7 +10524,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
           renderModuleLoading();
         }
       } else if (key === 'websiteAnalytics') { window.BSSCWebsiteAnalytics.render(taskGrid); }
-      else if (key === 'tracker') { taskGrid.innerHTML='';document.getElementById('trackerWorkspace').classList.add('active');const frame=document.getElementById('taskTrackerFrame');if(!frame.getAttribute('src'))frame.src='task-tracker-command.html?v=20261213-access&load='+Date.now();
+      else if (key === 'tracker') { taskGrid.innerHTML='';document.getElementById('trackerWorkspace').classList.add('active');const frame=document.getElementById('taskTrackerFrame');if(!frame.getAttribute('src'))frame.src='task-tracker-command.html?v=20261219-email-details&load='+Date.now();
       } else if (key === 'shipments') {
         taskGrid.replaceChildren();
         document.getElementById('shipmentsWorkspace').classList.add('active');

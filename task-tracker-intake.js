@@ -114,7 +114,7 @@
     const priority = get('workPriority').value;
     const visible = items.filter(item => inScope(item)
       && (!priority || item.priority === priority)
-      && [item.title, item.notes, category(item)].filter(Boolean).join(' ').toLowerCase().includes(query)
+      && [item.title, item.description, item.notes, category(item)].filter(Boolean).join(' ').toLowerCase().includes(query)
     ).sort(compare);
 
     const results = get('workResults');
@@ -197,6 +197,7 @@
     const email = emailSource(item);
     const details = make('section', '', 'work-source');
     details.append(make('h3', email ? 'Saved email' : 'Source details'));
+    if (item.description) details.append(make('p', item.description, 'work-email-note'));
     if (email) {
       const preview = make('div', 'Loading saved email…', 'work-email-preview');
       details.append(preview);
@@ -422,6 +423,11 @@
       }
     };
     task.append(title);
+    if (item.description) {
+      const summary = make('p', item.description, 'work-email-note');
+      summary.style.margin = '0';
+      task.append(summary);
+    }
     const [date, time] = addedColumns(item.added);
     const added = make('span', date, 'work-added');
     const clock = make('span', time, 'work-time');
@@ -557,10 +563,10 @@
       const rows = await api.read();
       if (revision !== intakeRevision) return;
       const unique = new Map();
-      for (const [id, source, title, , due, link, status, added, priority, evidence, evidenceLink, project, decision, company] of rows) {
+      for (const [id, source, title, , due, link, status, added, priority, evidence, evidenceLink, project, decision, company, , description] of rows) {
         if (!id || !title || unique.has(id)) continue;
         const reviewChoice = decision || (status === 'Open' || status === 'Done' ? 'Accepted' : 'Needs review');
-        unique.set(id, {id, source, title, added, due, link, status, project, company, evidence, evidenceLink,
+        unique.set(id, {id, source, title, added, due, link, status, project, company, evidence, evidenceLink, description,
           priority:intakePriorities[priority] || 'tier3', reviewChoice, review:reviewChoice === 'Needs review', complete:status === 'Done'});
 
       }
