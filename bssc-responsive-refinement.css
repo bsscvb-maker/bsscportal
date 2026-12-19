@@ -35,7 +35,7 @@ html[data-bssc-standalone] :is(.toolbar,.actions,.form-actions){flex-wrap:wrap;m
 @media screen and (min-width:761px) and (max-width:1024px){.topbar{height:auto!important;min-width:0;flex-wrap:wrap!important}.topbar>.user{flex:1 1 100%!important;min-width:0!important;max-width:100%!important;flex-wrap:wrap!important;justify-content:flex-start!important}.topbar .portal-account-email{max-width:100%;overflow-wrap:anywhere}.topbar .portal-build-row{flex:1 1 100%;min-width:0;max-width:100%;justify-content:flex-start!important}.topbar .portal-build-stamp{max-width:100%;white-space:normal!important;overflow-wrap:anywhere}.topbar .portal-search{min-width:0;max-width:100%}.topbar .portal-browser-controls{flex:0 0 auto}}
 
 /* Allow the desktop header to wrap before account controls overflow the viewport. */
-@media screen and (min-width:1025px) and (max-width:1500px){
+@media screen and (min-width:1025px) and (max-width:1600px){
   .topbar{height:auto!important;min-height:76px;flex-wrap:wrap!important;padding-block:10px}
   .topbar>div:has(>.page-title){min-width:0;max-width:100%}
   .topbar>.user{flex:0 1 auto!important;min-width:0!important;max-width:100%!important;flex-wrap:wrap!important}
