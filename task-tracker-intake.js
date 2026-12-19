@@ -59,8 +59,19 @@
     });
   }
 
+  function isRoutineChaseAlert(item) {
+    if (!item.id || !/^https:\/\/mail\.google\.com\//i.test(item.link || '')) return false;
+    const title = item.title || '';
+    const description = item.description || '';
+    if (/\b(?:fraud|suspicious|unrecognized|unauthorized|verify|security|clos(?:e|ed|ing|ure)|suspend(?:ed|ing)?|action required|contact Chase|respond by|reply by)\b/i.test(title)) return false;
+    if (/^\s*(?:Review:\s*)?Chase\b/i.test(title)
+      && /^Informational (?:daily account summary|balance threshold notification|debit card alert|deposit confirmation)\b/i.test(description)) return true;
+    const subject = title.replace(/^\s*(?:Review:\s*)?(?:Chase\s*[—–:-]\s*)?/i, '');
+    return /^(?:Your daily summary for account ending in|Your account.s available balance is (?:above|below) your .* limit for account ending in|Your debit card transaction .* from account ending in)\b/i.test(subject);
+  }
+
   function inScope(item, filter = scope) {
-    if (item.status === 'Dismissed') return false;
+    if (item.status === 'Dismissed' || isRoutineChaseAlert(item)) return false;
     if (filter === 'complete') return item.complete;
     if (item.complete) return false;
     if (filter === 'review') return item.review;
