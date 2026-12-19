@@ -128,7 +128,7 @@
       return;
     }
     const heading = make('div', '', 'work-column-head');
-    for (const label of ['Date added', 'Time', 'Task description', 'Company', 'Category', 'Due date', 'Priority', 'Review', 'Done']) {
+    for (const label of ['Date added', 'Time', 'Task description', 'Company', 'Category', 'Due date', 'Priority', 'Review', 'Actions']) {
       heading.append(make('span', label));
     }
     results.append(heading);
@@ -383,6 +383,78 @@
     }
   }
 
+  function openTaskActions(item) {
+    const dialog = get('workTaskActions');
+    const title = get('workTaskActionsTitle');
+    const message = get('workTaskActionsMessage');
+    const complete = get('workTaskComplete');
+    const remove = get('workTaskDelete');
+    const close = get('workTaskActionsClose');
+    title.textContent = item.title;
+    message.textContent = '';
+    complete.textContent = item.complete ? 'Reopen' : 'Complete';
+    complete.hidden = false;
+    remove.textContent = 'Delete task';
+    close.textContent = 'Cancel';
+    let confirming = false;
+    const setBusy = busy => {
+      complete.disabled = remove.disabled = close.disabled = busy;
+    };
+    dialog.oncancel = event => {
+      if (close.disabled) event.preventDefault();
+    };
+    close.onclick = () => dialog.close();
+    complete.onclick = async () => {
+      setBusy(true);
+      const saved = await completeItem(item);
+      setBusy(false);
+      if (saved) dialog.close();
+      else message.textContent = get('workFeedback').textContent || 'Could not update the task. Refresh and try again.';
+    };
+    remove.onclick = async () => {
+      if (!confirming) {
+        confirming = true;
+        complete.hidden = true;
+        remove.textContent = 'Confirm delete';
+        message.textContent = /^https:\/\/mail\.google\.com\//i.test(item.link || '')
+          ? 'Delete this task from the tracker? The original stays in Gmail.'
+          : 'Delete this task from the tracker?';
+        close.focus();
+        return;
+      }
+      setBusy(true);
+      const saved = await deleteTask(item);
+      setBusy(false);
+      if (saved) dialog.close();
+      else message.textContent = get('workFeedback').textContent || 'Could not delete the task. Refresh and try again.';
+    };
+    dialog.showModal();
+  }
+
+  async function deleteTask(item) {
+    const key = item.id || item.task.id;
+    if (savingTasks.has(key)) return false;
+    savingTasks.add(key);
+    renderWork();
+    try {
+      const saved = item.task
+        ? await persist(tasks.filter(task => task.id !== item.task.id))
+        : await saveIntake(item, 'Dismissed');
+      if (!saved) return false;
+      const feedback = get('workFeedback');
+      feedback.dataset.tone = 'success';
+      feedback.textContent = 'Task deleted.';
+      feedback.hidden = false;
+      return true;
+    } catch (error) {
+      showError(error.message);
+      return false;
+    } finally {
+      savingTasks.delete(key);
+      renderWork();
+    }
+  }
+
   function rowSelect(item, label, value, options) {
     const select = make('select', '', 'work-row-field work-' + label.toLowerCase());
     select.setAttribute('aria-label', label + ' for ' + item.title);
@@ -501,19 +573,14 @@
       }
       return apply(company, previous, {company:value});
     };
-    const done = make('label', '', 'work-done');
-    const checkbox = make('input', '');
-    checkbox.type = 'checkbox';
-    checkbox.checked = item.complete;
-    checkbox.setAttribute('aria-label', (item.complete ? 'Reopen: ' : 'Mark complete: ') + item.title);
-    checkbox.onchange = async () => {
-      checkbox.disabled = true;
-      if (!await completeItem(item)) {
-        checkbox.checked = item.complete;
-        checkbox.disabled = false;
-      }
-    };
-    done.append(checkbox);
+    const done = make('div', '', 'work-done');
+    const button = make('button', 'Actions', 'work-view-email work-row-actions');
+    button.type = 'button';
+    button.disabled = savingTasks.has(item.id || item.task.id);
+    button.setAttribute('aria-label', 'Actions for ' + item.title);
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.onclick = () => openTaskActions(item);
+    done.append(button);
     row.append(added, clock, task, company, group, due, priority, review, done);
     return row;
   }
