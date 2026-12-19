@@ -88,7 +88,10 @@
     if (sort === 'category') return category(a).localeCompare(category(b)) || a.title.localeCompare(b.title);
     if (sort === 'title') return a.title.localeCompare(b.title);
     const byDue = (a.due || '9999').localeCompare(b.due || '9999');
-    if (sort === 'due') return byDue || a.title.localeCompare(b.title);
+    if (sort === 'due') {
+      const rank = {tier1:0,tier2:1,tier3:2};
+      return byDue || ((rank[a.priority] ?? 3) - (rank[b.priority] ?? 3)) || a.title.localeCompare(b.title);
+    }
     const addedAt = item => new Date(item.added || 0).getTime() || 0;
     return addedAt(b) - addedAt(a);
   }
