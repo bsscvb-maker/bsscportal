@@ -32,7 +32,8 @@ var partners=[
 {name:"Brothers Flooring",href:"https://flooringcontractorportsmouthva.com/",crop:"background-size:617% 1181%;background-position:23.3% 95.3%"},
 {name:"Boujiee Dogs",href:"https://www.facebook.com/profile.php?id=100089664885554",img:"https://img1.wsimg.com/isteam/ip/6b7b89b2-dd4f-422d-8d29-7971f64bd923/boujiee-dogs-cocktails-sponsor-logo-transparen.png"},
 {name:"Elevation 27",href:"https://www.elevation27.com/",img:"https://img1.wsimg.com/isteam/ip/a61a7501-5b4e-4a14-8b09-6b6b40dc23cf/Elevation27.png"},
-{name:"Courthouse Horizons",href:"https://courthousehorizons.com/the-venue/",img:"https://img1.wsimg.com/isteam/ip/6b7b89b2-dd4f-422d-8d29-7971f64bd923/courthouse-horizons-sponsor-logo-transparent.png"},
+{name:"Princess Anne Courthouse Volunteer Rescue Squad",href:"https://pachvrs.org/",img:"https://bsscvb-maker.github.io/bsscportal/assets/pachvrs-logo.webp"},
+{name:"Beach Towing",href:"https://www.beachtowing757.com/",img:"https://bsscvb-maker.github.io/bsscportal/assets/beach-towing-logo.webp"},
 {name:"YMCA",href:"https://www.ymcashr.org/",crop:"height:130px;margin:0;background-size:674% 1850%;background-position:66.2% 85.15%;clip-path:none"}
 ];
 document.querySelectorAll("[data-bssc-partners]").forEach(function(el){
