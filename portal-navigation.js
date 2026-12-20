@@ -82,7 +82,7 @@
       frame:moduleKey()==='tracker'?document.getElementById('taskTrackerFrame')?.contentWindow?.portalTaskNavigation?.capture():null};
   }
   function announce(message){notice.textContent=message;clearTimeout(announce.timer);announce.timer=setTimeout(()=>notice.textContent='',3500);}
-  function update(){if(!home())workspace()?.querySelectorAll('button').forEach(b=>{if(!b.closest('dialog')&&isLocalBack(b)&&!b.hasAttribute('data-portal-legacy-back'))b.setAttribute('data-portal-legacy-back','');});back.disabled=!past.length&&!document.querySelector('dialog[open]');forward.disabled=!future.length;refresh.disabled=refreshing;}
+  function update(){if(!home())workspace()?.querySelectorAll('button').forEach(b=>{if(b.matches('[data-membership-sub],[data-membership-area]'))b.removeAttribute('data-portal-legacy-back');else if(!b.closest('dialog')&&isLocalBack(b)&&!b.hasAttribute('data-portal-legacy-back'))b.setAttribute('data-portal-legacy-back','');});back.disabled=!past.length&&!document.querySelector('dialog[open]');forward.disabled=!future.length;refresh.disabled=refreshing;}
   function push(list,item){list.push(item);if(list.length>limit)list.shift();}
   function commit(){
     if(pending&&pending.signature!==signature()){push(past,pending);future.length=0;pending=null;}
@@ -140,7 +140,7 @@
     return !actions.test((control.textContent||control.getAttribute('aria-label')||'').trim());
   }
   function isLocalBack(control){
-    if(!control||control.closest('.portal-browser-controls'))return false;
+    if(!control||control.closest('.portal-browser-controls')||control.matches('[data-membership-sub],[data-membership-area]'))return false;
     return [...control.attributes].some(a=>/^data-(?:.*-)?back$/.test(a.name))||/^(?:←\s*(?:back|club|all|dashboard|governance|member|finance|storage|vendors|events|meeting|return|records)|‹\s*back|back\b|go back\b)/i.test((control.textContent||'').trim());
   }
   document.addEventListener('click',event=>{
