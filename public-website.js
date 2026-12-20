@@ -1,7 +1,7 @@
 /* BoneShakers public website content. Update values and events here once for all connected pages. */
 (function(){
 "use strict";
-var d={lifetime:"$443,898.20",bicycles:"2,100+",average:"123+",since:"2005",bikeCost:"$150",buildDate:"December 5, 2026",ytd:"$53,076.00",asOf:"October 15, 2026"};
+var d={lifetime:"$444,761.85",bicycles:"2,100+",average:"123+",since:"2005",bikeCost:"$150",buildDate:"December 5, 2026",ytd:"$53,939.65",asOf:"December 20, 2026"};
 var events=[
 {date:"2026-10-17",title:"YMCA Greenbrier Trunk or Treat",time:"Time: see event details",place:"Greenbrier Family YMCA · 1033 Greenbrier Parkway, Chesapeake"},
 {date:"2026-10-20",title:"BoneShakers Bike Night",time:"7–9 PM",place:"AJ Gators · 1993 Sandbridge Road, Virginia Beach"},
@@ -16,6 +16,20 @@ var events=[
 ];
 document.querySelectorAll("[data-bssc-counter]").forEach(function(el){var v=d[el.dataset.bsscCounter];if(v)el.dataset.bsscTarget=v.replace(/[^0-9]/g,"");});
 document.querySelectorAll("[data-bssc-metric]").forEach(function(el){var v=d[el.dataset.bsscMetric];if(v)el.textContent=v;});
+/* Use the same public finance data as the homepage, keeping verified fallbacks offline. */
+(function(){
+var money=new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"});
+function refreshGiving(){
+fetch("https://bsscvb-maker.github.io/bsscportal/public-giving-totals.json",{cache:"no-store",credentials:"omit"}).then(function(response){if(!response.ok)throw Error("Giving data unavailable");return response.json();}).then(function(data){
+if(!Number.isFinite(data.lifetime)||!Number.isFinite(data.ytd)||data.lifetime<0||data.ytd<0||data.ytd>data.lifetime)return;
+["lifetime","ytd"].forEach(function(key){
+var value=money.format(data[key]);d[key]=value;
+document.querySelectorAll('[data-bssc-metric="'+key+'"]').forEach(function(el){el.dataset.bsscGivingFinal=value;if(el.dataset.bsscCountState!=="running")el.textContent=value;});
+});
+}).catch(function(){/* Retain the most recent verified value. */});
+}
+refreshGiving();setInterval(refreshGiving,300000);
+})();
 var today=new Intl.DateTimeFormat("en-CA",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 document.querySelectorAll("[data-bssc-events]").forEach(function(el){
 var n=Number(el.dataset.bsscEvents)||3;
@@ -116,7 +130,7 @@ document.querySelectorAll('[data-bssc-metric="lifetime"]').forEach(function(el){
 if(el.dataset.bsscCountup)return;el.dataset.bsscCountup='true';
 var finalText=el.textContent,target=Number(finalText.replace(/[^0-9.]/g,'')),from=Math.min(432000,target);
 if(!Number.isFinite(target)||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-function run(){var start=null;function tick(now){if(start===null)start=now;var t=Math.min(1,(now-start)/5200),eased=1-Math.pow(1-t,4);el.textContent=(from+(target-from)*eased).toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:2});if(t<1)requestAnimationFrame(tick);else el.textContent=finalText;}requestAnimationFrame(tick);}
+function run(){var start=null;el.dataset.bsscCountState="running";function tick(now){if(start===null)start=now;var t=Math.min(1,(now-start)/5200),eased=1-Math.pow(1-t,4),latest=el.dataset.bsscGivingFinal||finalText,latestTarget=Number(latest.replace(/[^0-9.]/g,""));el.textContent=(from+(latestTarget-from)*eased).toLocaleString("en-US",{style:"currency",currency:"USD",minimumFractionDigits:2,maximumFractionDigits:2});if(t<1)requestAnimationFrame(tick);else{el.textContent=latest;el.dataset.bsscCountState="complete";}}requestAnimationFrame(tick);}
 if('IntersectionObserver'in window){var io=new IntersectionObserver(function(entries){if(entries.some(function(e){return e.isIntersecting})){io.disconnect();run()}},{threshold:.4});io.observe(el);}else run();
 });
 })();
