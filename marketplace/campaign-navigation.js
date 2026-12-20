@@ -204,6 +204,14 @@
   }
   let selected = null;
   let apparelFilter = "";
+  // Keep the selected apparel filter in the URL so refresh, share, and history
+  // all show the same inventory view.
+  const apparelRoutes = new Map([
+    ["men", "Men's Apparel"],
+    ["women", "Women's Apparel"],
+    ["unisex", "Unisex Apparel"],
+  ]);
+  const apparelSlug = value => [...apparelRoutes].find(([, category]) => category === value)?.[0] || "";
   const button = (label, action) => {
     const control = newElement("button", "", label);
     control.type = "button";
@@ -218,6 +226,9 @@
     const url = new URL(host === window ? "https://boneshakerssocialclub.com/marketplace" : host.location.href);
     if (group) url.searchParams.set("category", group.id);
     else url.searchParams.delete("category");
+    const filter = group?.id === "apparel" ? apparelSlug(apparelFilter) : "";
+    if (filter) url.searchParams.set("apparel", filter);
+    else url.searchParams.delete("apparel");
     return url;
   }
 
@@ -272,11 +283,12 @@
     updateVisibility();
   }
 
-  function navigate(group, writeHistory = true, moveFocus = true) {
-    const changed = selected !== group;
+  function navigate(group, writeHistory = true, moveFocus = true, requestedFilter = "") {
+    const nextFilter = group?.id === "apparel" && apparelSlug(requestedFilter) ? requestedFilter : "";
+    const changed = selected !== group || apparelFilter !== nextFilter;
     selected = group;
-    apparelFilter = "";
-    if (changed && writeHistory && host !== window) host.history.pushState(null, "", routeUrl(group));
+    apparelFilter = nextFilter;
+    if (changed && writeHistory && host !== window) host.history.pushState(host.history.state, "", routeUrl(group));
     updateView();
     if (moveFocus) scrollToShop();
   }
@@ -319,8 +331,7 @@
 
   for (const value of ["", ...groups[0].categories]) {
     const tab = button(value || "All Apparel", () => {
-      apparelFilter = value;
-      updateView();
+      navigate(groups[0], true, false, value);
     });
     tab.dataset.apparel = value;
     apparelTabs.append(tab);
@@ -373,7 +384,7 @@
 
   function applyUrl(moveFocus) {
     const params = new URLSearchParams(host === window ? "" : host.location.search);
-    navigate(byId(params.get("category")), false, moveFocus);
+    navigate(byId(params.get("category")), false, moveFocus, apparelRoutes.get(params.get("apparel")) || "");
   }
   renderCatalog();
   applyUrl(false);
