@@ -39,7 +39,7 @@ el.innerHTML=list.map(function(e){var dt=new Date(e.date+"T12:00:00");return '<a
 });
 
 var style=document.createElement("style");
-style.textContent='.bssc-partners{padding:32px 0;max-width:1180px;margin:0 auto;text-align:center;font-family:Verdana,sans-serif}.bssc-partner-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px}.bssc-partner-card{display:flex;flex-direction:column;align-items:center;gap:12px;border:1px solid #444;border-radius:16px;padding:16px;text-decoration:none;color:#fff;background:#111;font-size:15px;font-weight:bold}.bssc-partner-card img{width:160px;height:130px;object-fit:contain}.bssc-partner-crop{width:160px;height:130px;display:block;background-repeat:no-repeat}.bssc-partner-card:focus-visible{outline:3px solid #ffaaa4;outline-offset:3px}.bssc-partner-card .bssc-partner-crop[aria-label="YMCA"]{width:160px!important;max-width:none!important;height:130px!important;flex:none;transform:scale(.74);transform-origin:center}';
+style.textContent='.bssc-partners{padding:32px 0;max-width:1180px;margin:0 auto;text-align:center;font-family:Verdana,sans-serif}.bssc-partner-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px}.bssc-partner-card{display:flex;flex-direction:column;align-items:center;gap:12px;border:1px solid #444;border-radius:16px;padding:16px;text-decoration:none;color:#fff;background:#111;font-size:15px;font-weight:bold}.bssc-partner-card img{width:160px;height:130px;object-fit:contain}.bssc-partner-crop{width:160px;height:130px;display:block;background-repeat:no-repeat}.bssc-partner-card:focus-visible{outline:3px solid #ffaaa4;outline-offset:3px}.bssc-ymca-mark{display:block;flex:none;width:min(100%,112px);height:130px;background:url(https://www.ymcashr.org/themes/custom/openy_lily/img/logo-color.webp) left center/243px 85px no-repeat}.bssc-partner-card img[alt="Beach Towing"]{transform:scale(1.1)}';
 document.head.appendChild(style);
 var poster="https://img1.wsimg.com/isteam/ip/6b7b89b2-dd4f-422d-8d29-7971f64bd923/Boneshakers%20Motorcycle%20Riders%20Poster.png";
 var partners=[
@@ -47,12 +47,12 @@ var partners=[
 {name:"Boujiee Dogs",href:"https://www.facebook.com/profile.php?id=100089664885554",img:"https://img1.wsimg.com/isteam/ip/6b7b89b2-dd4f-422d-8d29-7971f64bd923/boujiee-dogs-cocktails-sponsor-logo-transparen.png"},
 {name:"Elevation 27",href:"https://www.elevation27.com/",img:"https://img1.wsimg.com/isteam/ip/a61a7501-5b4e-4a14-8b09-6b6b40dc23cf/Elevation27.png"},
 {name:"Princess Anne Courthouse Volunteer Rescue Squad",href:"https://pachvrs.org/",img:"https://bsscvb-maker.github.io/bsscportal/assets/pachvrs-logo.webp"},
-{name:"Beach Towing",href:"https://www.beachtowing757.com/",img:"https://bsscvb-maker.github.io/bsscportal/assets/beach-towing-logo.webp"},
-{name:"YMCA",href:"https://www.ymcashr.org/",crop:"height:130px;margin:0;background-size:674% 1850%;background-position:66.2% 85.15%;clip-path:none"}
+{name:"Beach Towing",href:"https://www.beachtowing757.com/",img:"https://bsscvb-maker.github.io/bsscportal/assets/beach-towing-transparent.webp"},
+{name:"YMCA",href:"https://www.ymcashr.org/",ymcaMark:true}
 ];
 document.querySelectorAll("[data-bssc-partners]").forEach(function(el){
 el.classList.add("bssc-partners");
-el.innerHTML='<h2>Bikes for Tykes Partners</h2><p>We proudly recognize these partners for sharing their time, talents, services, and resources to help put local children on two wheels.</p><div class="bssc-partner-grid">'+partners.map(function(p){return '<a class="bssc-partner-card" href="'+p.href+'" target="_blank" rel="noopener noreferrer">'+(p.img?'<img loading="lazy" src="'+p.img+'" alt="'+p.name+'">':'<span class="bssc-partner-crop" role="img" aria-label="'+p.name+'" style="background-image:url('+poster+');'+p.crop+'"></span>')+'<span>'+p.name+'</span></a>';}).join("")+'</div>';
+el.innerHTML='<h2>Bikes for Tykes Partners</h2><p>We proudly recognize these partners for sharing their time, talents, services, and resources to help put local children on two wheels.</p><div class="bssc-partner-grid">'+partners.map(function(p){return '<a class="bssc-partner-card" href="'+p.href+'" target="_blank" rel="noopener noreferrer">'+(p.ymcaMark?'<span class="bssc-ymca-mark" role="img" aria-label="YMCA"></span>':p.img?'<img loading="lazy" src="'+p.img+'" alt="'+p.name+'">':'<span class="bssc-partner-crop" role="img" aria-label="'+p.name+'" style="background-image:url('+poster+');'+p.crop+'"></span>')+'<span>'+p.name+'</span></a>';}).join("")+'</div>';
 });
 })();
 
