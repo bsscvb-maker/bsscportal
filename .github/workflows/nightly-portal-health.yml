@@ -33,7 +33,7 @@ jobs:
     timeout-minutes: 20
     env:
       PORTAL_URL: https://bsscvb-maker.github.io/bsscportal/
-      PORTAL_task-tracker.html minutes-read.html shipments.html: 'ROUTES'
+      PORTAL_ROUTES: 'task-tracker.html minutes-read.html shipments.html'
     steps:
       - name: Install Chromium and Playwright
         run: |
