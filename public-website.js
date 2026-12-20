@@ -200,3 +200,24 @@ d.head.appendChild(s);
     host.document.addEventListener("click", onClick, true);
   }
 })();
+
+/* Ride Partners: use club-owned originals for the three legacy external logo URLs.
+   Keep the GoDaddy card links, fallback text, and existing object-fit styles intact. */
+(function(){
+  var base="https://bsscvb-maker.github.io/bsscportal/assets/sponsor-logos/";
+  var logos={
+    "Fusion Cycles":{old:"https://www.fusioncyclesinc.com/portals/fusioncyclesinc/Fusion%20Cycles%20new%20logo1.png?ver=rrmPfP1BisOqPDaliMRHuA%3d%3d",file:"fusion-cycles.png"},
+    "Sunrise Cycles":{old:"https://www.sunrisecycle.com/portals/sunrisecycle/Skins/sunrisecycle-EightyFour//images/logo.png",file:"sunrise-cycles.png"},
+    "Commitment Issues":{old:"https://www.commitmentissuesband.com/logo1200-transparent.png",file:"commitment-issues.jpg"}
+  };
+  document.querySelectorAll(".rp-donor-card img").forEach(function(img){
+    var logo=logos[img.alt];
+    if(!logo||img.getAttribute("src")!==logo.old)return;
+    var fallback=img.parentElement.querySelector(".rp-logo-fallback");
+    function showLogo(){img.hidden=false;if(fallback)fallback.hidden=true;}
+    img.removeAttribute("srcset");
+    img.addEventListener("load",showLogo);
+    img.src=base+logo.file;
+    showLogo();
+  });
+})();
