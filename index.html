@@ -3835,7 +3835,6 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
         dialog.innerHTML = `<div class="bft-expense-dialog-header"><div><h3>Event expenses paid from the account</h3><p>Event expenses recorded in Transaction 2026, including pending payments.</p></div><button type="button" aria-label="Close expense details">Close</button></div>${listed}`;
         document.body.appendChild(dialog);
         dialog.querySelector('button').addEventListener('click', () => dialog.close());
-        dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
         dialog.addEventListener('close', () => dialog.remove(), {once:true});
           dialog.showModal();
       } catch (error) {
@@ -6711,7 +6710,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
 
     function showFinanceBreakdown(fund,kind) {
       let dialog=document.getElementById('financeBreakdownDialog');
-      if(!dialog){dialog=document.createElement('dialog');dialog.id='financeBreakdownDialog';dialog.className='finance-breakdown-dialog';document.body.appendChild(dialog);dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});}
+      if(!dialog){dialog=document.createElement('dialog');dialog.id='financeBreakdownDialog';dialog.className='finance-breakdown-dialog';document.body.appendChild(dialog);}
       const money=value=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(value||0);
       const number=value=>Number(String(value||0).replace(/[$,]/g,''));
       const labels={'month-income':'Current month income after processing fees','month-expense':'Other current month expenses','ytd-income':'Year to date income after processing fees','ytd-expense':'Other year to date expenses',outgoing:'Uncleared outgoing payments',other:'Deposits awaiting availability',paypal:'Pending PayPal deposits',bank:'Chase available balance',available:'After reserving uncleared payments'};
@@ -8052,7 +8051,6 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       dialog.innerHTML = '<div class="year-count-members-head"><h3>New Members — ' + esc(year) + '</h3><button type="button" aria-label="Close new members">Close</button></div><p>Active members whose Start Year is ' + esc(year) + '.</p><div class="year-count-members-list" aria-live="polite">Loading names…</div>';
       document.body.appendChild(dialog);
       dialog.querySelector('button').addEventListener('click', () => dialog.close());
-      dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
       dialog.addEventListener('close', () => dialog.remove(), {once:true});
       dialog.showModal();
       const list = dialog.querySelector('.year-count-members-list');
@@ -8099,7 +8097,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       dialog.innerHTML='<div class="year-count-members-head"><h3>'+esc(title)+' — '+esc(year)+'</h3><button type="button" aria-label="Close member list">Close</button></div><div class="year-count-members-list" aria-live="polite">Loading names…</div>';
       document.body.appendChild(dialog);
       dialog.querySelector('button').addEventListener('click',()=>dialog.close());
-      dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
+      
       dialog.addEventListener('close',()=>dialog.remove(),{once:true});
       dialog.showModal();
       try {
@@ -8558,7 +8556,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
 
       dialog.addEventListener('cancel',()=>document.body.classList.remove('ec-dialog-open'));
       dialog.addEventListener('close',()=>document.body.classList.remove('ec-dialog-open'));
-      dialog.addEventListener('click',event=>{if(event.target===dialog){const box=dialog.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)closeDialog();}const button=event.target.closest('[data-ec-tab],[data-ec-open],[data-ec-scroll]');if(button)openEventTab(button.dataset.ecTab||button.dataset.ecOpen||button.dataset.ecScroll);});
+      dialog.addEventListener('click',event=>{const button=event.target.closest('[data-ec-tab],[data-ec-open],[data-ec-scroll]');if(button)openEventTab(button.dataset.ecTab||button.dataset.ecOpen||button.dataset.ecScroll);});
       dialog.addEventListener('keydown',event=>{const button=event.target.closest('[data-ec-tab]');if(!button||!['ArrowRight','ArrowLeft','Home','End'].includes(event.key))return;event.preventDefault();const tabs=[...dialog.querySelectorAll('[data-ec-tab]')];let index=tabs.indexOf(button);index=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;openEventTab(tabs[index].dataset.ecTab);tabs[index].focus();});
       dialog.querySelector('[data-ec-previous]').addEventListener('click',()=>{const detailEvents=orderedEvents.filter(e=>activeCategory==='all'||eventCategory(e)===activeCategory),index=detailEvents.indexOf(currentEvent);if(index>0)renderDetail(detailEvents[index-1]);});
       dialog.querySelector('[data-ec-next]').addEventListener('click',()=>{const detailEvents=orderedEvents.filter(e=>activeCategory==='all'||eventCategory(e)===activeCategory),index=detailEvents.indexOf(currentEvent);if(index<detailEvents.length-1)renderDetail(detailEvents[index+1]);});
@@ -10120,7 +10118,6 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
           e.currentTarget.textContent=zoomed?'Fit picture':'Zoom in';
           e.currentTarget.setAttribute('aria-pressed',String(zoomed));
         };
-        storagePhotoViewer.addEventListener('click',e=>{if(e.target===storagePhotoViewer){const r=storagePhotoViewer.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)storagePhotoViewer.close();}});
 
       }
       storagePhotoViewer.querySelector('h2').textContent=photo.alt||'Item photo';
@@ -10809,7 +10806,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
 </script>
 <link rel="stylesheet" href="event-center.css?v=20261011-1">
 <script src="event-center.js?v=nav-20261011-1"></script>
-<script src="club-receipts.js?v=20261019-forms-photo"></script>
+<script src="club-receipts.js?v=20261220-modal-safety"></script>
 <script src="home-refresh.js?v=20261214-catalog-photo"></script>
 <script src="sponsorships-new.js?v=nav-20261019-name"></script>
 <script src="bft-results.js?v=20261018-12"></script>
