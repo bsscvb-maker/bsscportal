@@ -130,3 +130,42 @@ retains no token, and writes nothing. The owner may then bind only the verified
 pilot in the private registry before switching to `pilot` mode. No roster or
 training writes, invitations, password resets, or public deployment are allowed
 by this flow. Return to `closed` if any check fails.
+
+## Restricted standalone pilot — December 20, 2026
+
+This checkpoint supersedes earlier "not deployed" statements for the isolated
+standalone package only. The existing version 27 restricted pilot and training
+and administration services are unchanged. The separate Apps Script project
+uses deployment version 3, owner-only Google access and one explicitly
+approved Firebase UID in its private account registry. The read-only scopes,
+closed-mode denial, identity-only preflight, a valid existing password login,
+invalid credentials, live active roster/profile/dues and a fresh unsigned
+browser session were verified. No member-wide mode is enabled and no
+invitations, password changes or other member activations occurred. The Drive
+bylaws link was configured only in the isolated pilot; the document's sharing
+was not modified. Confirm display after a fresh member login.
+
+The separate deployment does not itself establish that an ordinary member can
+reach it through the public .org website; owner-only Google access is a
+deliberate pilot restriction. Before any wider exposure, prove the hosting and
+server-side authorizer boundary, real non-pilot, disabled/revoked/expired
+account cases, mobile devices, logout, recovery, and 2027 calendar-year
+transition. Obtain explicit approval before changing deployment access or
+activating additional identities.
+
+## Offline rollout reconciliation
+
+`portal-rollout-audit.mjs` is a pure dry-run helper. It requires a specified
+roster year, all roster statuses and a complete trusted provider metadata
+export. Inputs contain no passwords, hashes, tokens, refresh tokens or private
+keys; never commit real exports to GitHub. For every active roster row it
+records exactly one aggregate category: verified existing password, needs
+password setup, new account, duplicate roster email (including inactive rows),
+invalid roster email, conflicting provider UID/email, disabled account, or
+unverified account email. Incomplete provider exports fail closed rather than
+misclassifying existing accounts as new. Output contains no individual
+identities, no eligibility grants, and no invitations. A verified existing
+password is only a preparation category, not authorization; the private
+registry and live roster checks remain required on every protected request.
+The dry-run helper has six synthetic tests and is not deployed or called by
+the pilot. Live account provisioning remains blocked pending explicit approval.
