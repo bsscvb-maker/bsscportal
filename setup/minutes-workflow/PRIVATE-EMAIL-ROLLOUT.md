@@ -1,0 +1,3 @@
+# Private notification rollout — draft, do not merge
+
+This draft contains the frontend only. The backend patch is being kept private pending authorized deployment to the verified Apps Script project. Do not merge or deploy until both portions pass a private end-to-end test. The reader requires deliberate activation for versioned new messages, while existing records preserve their legacy behavior. The UI reports private access, estimated engagement and PDF requests, not proof a particular person comprehended a message. Automated previews do not count on the intended new backend. No club members should receive tests. Validate using isolated storage and test-only recipients, then deploy frontend before backend; do not change historical storage or script properties.
