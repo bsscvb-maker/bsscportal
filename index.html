@@ -2187,7 +2187,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
 /* Command center only: accessible controls, matching the member dashboard's dark/red branding. */
 #dashboard .command-hero-copy h1{overflow-wrap:anywhere}
 #dashboard button:focus-visible,.mobile-app-nav button:focus-visible,.mobile-more-sheet button:focus-visible,.mobile-search-toggle:focus-visible,#menuToggle:focus-visible{outline:3px solid #f3cf73!important;outline-offset:2px}
-.mobile-more-sheet button{min-height:44px}
+.mobile-more-sheet button{min-height:44px}.mobile-app-nav[hidden],.mobile-more-sheet[hidden]{display:none!important}
 @media(max-width:760px){body.portal-authenticated .mobile-app-nav button{min-height:44px}}
 </style>
 <script src="admin-command-greeting.js"></script>
@@ -10783,12 +10783,12 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       function authenticated(){return document.getElementById('authGate')?.classList.contains('hidden');}
       function current(){if(!document.getElementById('dashboard')?.classList.contains('hidden'))return 'home';return document.querySelector('.sidebar [data-module].active')?.dataset.module||'home';}
       function sync(key=current()){document.querySelectorAll('[data-mobile-module]').forEach(b=>{const k=b.dataset.mobileModule;const selected=k===key||(k==='more'&&moreItems.some(x=>x[0]===key));b.classList.toggle('active',selected);if(k===key&&k!=='more')b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});}
-      function closeMore(){document.querySelector('.mobile-more-sheet')?.classList.remove('open');document.querySelector('.mobile-app-nav [data-mobile-module="more"]')?.setAttribute('aria-expanded','false');sync();}
+      function closeMore(){const sheet=document.querySelector('.mobile-more-sheet');if(sheet){sheet.classList.remove('open');sheet.hidden=true;}document.querySelector('.mobile-app-nav [data-mobile-module="more"]')?.setAttribute('aria-expanded','false');sync();}
       function go(key){closeMore();const target=key==='home'?document.querySelector('.topbar [data-portal-home]'):document.querySelector('.sidebar [data-module="'+key+'"]');if(target){target.click();sync(key);}document.querySelector('.mobile-more-sheet')?.classList.remove('open');}
       function build(){
         if(!mq.matches||!authenticated())return;
         document.body.classList.add('portal-authenticated');
-        if(document.querySelector('.mobile-app-nav')){sync();return;}
+        const existingNav=document.querySelector('.mobile-app-nav');if(existingNav){existingNav.hidden=false;sync();return;}
         const primary=new Set(mainItems.map(([key])=>key));
         moreItems=[...document.querySelectorAll('.sidebar [data-module]')].filter(button=>!primary.has(button.dataset.module))
           .map(button=>[button.dataset.module,button.textContent.trim()])
@@ -10806,9 +10806,9 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
         document.addEventListener('keydown',event=>{if(event.key==='Escape'&&toggle.getAttribute('aria-expanded')==='true'){toggleSearch(false);toggle.focus()}});
         const nav=document.createElement('nav');nav.className='mobile-app-nav';nav.setAttribute('aria-label','Mobile navigation');
         nav.innerHTML=mainItems.map(([k,i,l])=>'<button type="button" data-mobile-module="'+k+'"><span class="mi">'+i+'</span><span>'+l+'</span></button>').join('')+'<button type="button" data-mobile-module="more"><span class="mi">•••</span><span>More</span></button>';
-        const sheet=document.createElement('section');sheet.className='mobile-more-sheet';sheet.id='bsscMobileMore';sheet.setAttribute('aria-label','More modules');sheet.innerHTML='<h3>More modules</h3><div class="mobile-more-grid">'+moreItems.map(([k,l])=>'<button type="button" data-mobile-module="'+k+'">'+l+'</button>').join('')+'</div>';
+        const sheet=document.createElement('section');sheet.className='mobile-more-sheet';sheet.hidden=true;sheet.id='bsscMobileMore';sheet.setAttribute('aria-label','More modules');sheet.innerHTML='<h3>More modules</h3><div class="mobile-more-grid">'+moreItems.map(([k,l])=>'<button type="button" data-mobile-module="'+k+'">'+l+'</button>').join('')+'</div>';
         document.body.append(nav,sheet);
-        const more=nav.querySelector('[data-mobile-module="more"]');more.setAttribute('aria-controls',sheet.id);more.setAttribute('aria-expanded','false');nav.querySelectorAll('[data-mobile-module]').forEach(b=>b.onclick=()=>{if(b.dataset.mobileModule!=='more'){go(b.dataset.mobileModule);return;}if(sheet.classList.contains('open')){closeMore();return;}sheet.classList.add('open');more.setAttribute('aria-expanded','true');sync();more.classList.add('active');sheet.querySelector('button')?.focus();});document.addEventListener('pointerdown',e=>{if(sheet.classList.contains('open')&&!sheet.contains(e.target)&&!nav.contains(e.target))closeMore();});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet.classList.contains('open')){closeMore();more.focus();}});
+        const more=nav.querySelector('[data-mobile-module="more"]');more.setAttribute('aria-controls',sheet.id);more.setAttribute('aria-expanded','false');nav.querySelectorAll('[data-mobile-module]').forEach(b=>b.onclick=()=>{if(b.dataset.mobileModule!=='more'){go(b.dataset.mobileModule);return;}if(sheet.classList.contains('open')){closeMore();return;}sheet.hidden=false;sheet.classList.add('open');more.setAttribute('aria-expanded','true');sync();more.classList.add('active');sheet.querySelector('button')?.focus();});document.addEventListener('pointerdown',e=>{if(sheet.classList.contains('open')&&!sheet.contains(e.target)&&!nav.contains(e.target))closeMore();});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet.classList.contains('open')){closeMore();more.focus();}});
         sheet.querySelectorAll('[data-mobile-module]').forEach(b=>b.onclick=()=>go(b.dataset.mobileModule));
         sync();
       }
@@ -10816,7 +10816,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       function syncGate(){
         const signedIn=authenticated();if(app)app.inert=!signedIn;
         if(signedIn){build();return;}
-        closeMore();resetMobileSearch();document.body.classList.remove('portal-authenticated');
+        closeMore();resetMobileSearch();const nav=document.querySelector('.mobile-app-nav');if(nav)nav.hidden=true;document.body.classList.remove('portal-authenticated');
       }
       if(gate)new MutationObserver(syncGate).observe(gate,{attributes:true,attributeFilter:['class']});
       setTimeout(syncGate,0);mq.addEventListener?.('change',()=>{if(mq.matches)build();else {closeMore();resetMobileSearch();}});
