@@ -11,7 +11,7 @@ export function planPortalAccountSetup({email,rosterYear,roster,providerAccounts
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)||target.length>254)
    return result('blocked','Invalid roster email.');
  if(roster.some(row=>!row||typeof row.status!=='string'||!row.status.trim())||
-    providerAccounts.some(row=>!row||typeof row.uid!=='string'||!row.uid||!norm(row.email)||!['passwordConfigured','emailVerified','disabled'].every(k=>typeof row[k]==='boolean'))||
+    providerAccounts.some(row=>!row||typeof row.uid!=='string'||!row.uid||!norm(row.email)||!['passwordConfigured','disabled'].every(k=>typeof row[k]==='boolean')||(typeof row.emailVerified!=='boolean'&&row.emailVerified!==null))||
     registry.some(row=>!row||typeof row.uid!=='string'||!row.uid||!norm(row.email)||typeof row.status!=='string'))
    return result('blocked','Incomplete or invalid source records.');
  const rosterMatches=roster.filter(row=>norm(row.email)===target);
@@ -33,7 +33,8 @@ export function planPortalAccountSetup({email,rosterYear,roster,providerAccounts
  }
  if(ownerApproved!==true)return result('await-owner-approval','Account setup or binding requires separate approval.');
  if(!account.passwordConfigured)return result('prepare-password-setup','Use a provider-managed one-time setup flow after approved identity review. No email sent.');
- if(!account.emailVerified)return result('prepare-email-verification','Provider email ownership must be verified before access. No email sent.');
+ if(account.emailVerified===null)return result('obtain-email-verification-evidence','Provider export did not expose email verification. Require authoritative evidence; do not infer it from password setup or training.');
+ if(account.emailVerified!==true)return result('prepare-email-verification','Provider email ownership must be verified before access. No email sent.');
  const verified=verifiedIdentity;
  if(!verified||verified.verified!==true||verified.revoked!==false||verified.emailVerified!==true||verified.uid!==account.uid||norm(verified.email)!==target||!Number.isSafeInteger(verified.authTime)||verified.authTime<=0||!Number.isSafeInteger(reviewTime)||reviewTime<verified.authTime||reviewTime-verified.authTime>300)
    return result('verify-existing-login','Preserve the current password; require a real, fresh provider-verified identity before a private binding can be reviewed.');

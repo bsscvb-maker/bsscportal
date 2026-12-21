@@ -49,3 +49,24 @@ test('aggregate categories reconcile exactly; inputs unchanged; training status 
   assert.equal(Object.values(result.counts).reduce((a,b)=>a+b,0),result.activeRecords);
   assert.equal(JSON.stringify(input),before);
 });
+test('complete account inventory may have explicit unknown email verification, never treating it as verified or new',async()=>{
+  const {auditPortalRollout}=await load();
+  const roster=['a','b','c','d','e','f'].map(x=>member(x+'@example.invalid'));
+  const providerAccounts=[
+    provider('a','a@example.invalid',{emailVerified:null}),
+    provider('b','b@example.invalid',{emailVerified:false}),
+    provider('c','c@example.invalid'),
+    provider('d','d@example.invalid',{emailVerified:null,passwordConfigured:false}),
+    provider('e','e@example.invalid',{emailVerified:null,disabled:true})
+  ];
+  const result=auditPortalRollout({...base,roster,providerAccounts});
+  for(const key of ['emailVerificationUnknown','emailVerificationRequired','existingVerifiedPassword','passwordSetupRequired','disabledProviderAccount','newAccountRequired'])
+    assert.equal(result.counts[key],1,key);
+  assert.equal(Object.values(result.counts).reduce((a,b)=>a+b,0),6);
+  assert.equal(result.grants,0);assert.equal(result.invitations,0);
+});
+test('missing or malformed verification metadata is not silently treated as unknown',async()=>{
+  const {auditPortalRollout}=await load();
+  for(const emailVerified of [undefined,'unknown',0,'true'])
+    assert.throws(()=>auditPortalRollout({...base,roster:[member('a@example.invalid')],providerAccounts:[provider('a','a@example.invalid',{emailVerified})]}));
+});

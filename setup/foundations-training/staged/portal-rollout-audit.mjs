@@ -1,6 +1,7 @@
 // Offline preparation only. Inputs are trusted, complete administrative exports;
 // never run on a browser, publish input, send invitations, or write account state.
 // Password configuration is an admin assertion; do not export password hashes.
+// emailVerified: null means the complete export did not expose verification evidence.
 export function auditPortalRollout({rosterYear, roster, providerAccounts, providerExportComplete}) {
   if (!Number.isInteger(rosterYear) || rosterYear < 2000 || rosterYear > 2100 ||
       !Array.isArray(roster) || !Array.isArray(providerAccounts) ||
@@ -20,7 +21,7 @@ export function auditPortalRollout({rosterYear, roster, providerAccounts, provid
   };
   if (roster.some(row => !row || typeof row.status !== 'string' || !row.status.trim()) ||
       providerAccounts.some(a => !a || !validUid(a.uid) || !validEmail(norm(a.email)) ||
-        typeof a.passwordConfigured !== 'boolean' || typeof a.emailVerified !== 'boolean' ||
+        typeof a.passwordConfigured !== 'boolean' || (typeof a.emailVerified !== 'boolean' && a.emailVerified !== null) ||
         typeof a.disabled !== 'boolean')) {
     throw new Error('Incomplete or invalid account or roster export.');
   }
@@ -30,7 +31,8 @@ export function auditPortalRollout({rosterYear, roster, providerAccounts, provid
   const counts = {
     existingVerifiedPassword: 0, passwordSetupRequired: 0, newAccountRequired: 0,
     duplicateRosterEmail: 0, missingOrInvalidRosterEmail: 0,
-    conflictingProviderIdentity: 0, disabledProviderAccount: 0, emailVerificationRequired: 0
+    conflictingProviderIdentity: 0, disabledProviderAccount: 0, emailVerificationRequired: 0,
+    emailVerificationUnknown: 0
   };
   let activeRecords = 0;
   for (const row of roster) {
@@ -48,7 +50,8 @@ export function auditPortalRollout({rosterYear, roster, providerAccounts, provid
     const account = accounts[0];
     if (account.disabled) { counts.disabledProviderAccount++; continue; }
     if (!account.passwordConfigured) { counts.passwordSetupRequired++; continue; }
-    if (!account.emailVerified) { counts.emailVerificationRequired++; continue; }
+    if (account.emailVerified === null) { counts.emailVerificationUnknown++; continue; }
+    if (account.emailVerified !== true) { counts.emailVerificationRequired++; continue; }
     counts.existingVerifiedPassword++;
   }
   // Aggregate output only. No UID/email and never an authorization decision.

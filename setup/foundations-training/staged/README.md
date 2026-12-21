@@ -270,3 +270,69 @@ console to remove only the confirmed disposable UID. No member activation,
 roster/registry writes, invitation or deployment. This is a test-account
 verification message, not a club invitation. Existing member passwords and
 the shared Firebase configuration remain unchanged. Do not run at scale.
+
+## Prelaunch account readiness and acceptance
+
+The complete provider *inventory* and the completeness of individual identity
+evidence are different. In the private offline audit and onboarding helpers,
+explicit `emailVerified: null` represents unavailable verification metadata;
+false means known unverified and true means authoritative verified evidence.
+Unknown is counted separately, never as verified, never as a missing account.
+Omitted/malformed metadata still fails closed. An existing password account
+with unknown verification is directed to evidence review, even if planning
+approval is present. A private active binding with unknown provider evidence
+is inconsistent and blocked. This change is planning-only; it does not change
+live authorization or any build. All roster statuses must be included, and
+complete provider/registry inventories must be obtained from authoritative
+sources. No actual identity exports are committed.
+
+### Acceptance and controlled enrollment runbook (no execution)
+
+1. **Reconcile ambiguity privately.** For each duplicate normalized email,
+   check all roster statuses, existing Firebase account and private binding.
+   Confirm each person's distinct email and ownership with the roster steward
+   and member; do not infer which person owns a shared address. Leave both
+   blocked until corrected in the authoritative roster, then rerun the audit.
+   Preserve training/user identifiers and current Firebase passwords; do not
+   merge accounts or auto-edit either record.
+2. **Existing passwords:** obtain authoritative verified-email evidence and a
+   fresh real provider login for the member's unique UID/email. Do not request
+   passwords or verification codes from members. Prior enrollment, dues,
+   provider-enabled status and matching email alone do not prove ownership.
+3. **Password setup/new identity:** review each unique active roster row
+   against complete provider/registry inventory. Prepare only; no account
+   creation, reset/verification message, or grant before separate approval.
+   Any future provider-managed setup must be individually scoped and reviewed,
+   with fresh identity proof before binding. Never set temporary shared
+   passwords or let a member self-assign a role.
+4. **Mail delivery:** one test verification message landed in Spam despite
+   SPF and DKIM passes. DMARC was not reported in the returned authentication
+   results; no root cause is established. No changes to DNS or the shared
+   provider templates. For a future approved sender change, review club-branded
+   sender/domain and display name, validate exact provider-issued TXT/CNAME
+   values, preserve existing mail/MX and SPF configuration, and review all
+   Foundations reset/verification flows. Keep the current provider-hosted
+   action handler; do not replace the project-wide action URL as part of a
+   deliverability fix. Verify the intended return URL for each flow. Retest
+   inbox placement, authentication results, completion and expired/used-link
+   handling with authorized owner-controlled accounts before sending to
+   members. Never log action links, reset codes or recipient identities.
+   References: https://firebase.google.com/docs/auth/email-custom-domain
+   and https://support.google.com/mail/answer/81126 .
+5. **Physical device acceptance:** on real iPhone Safari and Android Chrome,
+   open only the restricted pilot. Verify sign-in, responsive navigation,
+   own membership/dues, authorized resource links, home-screen icon, sign-out,
+   browser back/forward, reload and session denial. Check tablet and desktop
+   too. Record device/browser version, date, pass/fail and any issue without
+   credentials or member data. Simulated viewports are not physical-device
+   evidence. Do not alter Google/Drive access to make a link work.
+6. **Release gate:** keep owner-only Apps Script access, single-pilot registry,
+   recovery closed, regular member entrance unchanged and PR draft until
+   separate explicit approval. Before broader use, select and test public
+   transport that does not require a club Google account while preserving
+   server-side authorization; perform independent security review of the
+   additional-member policy (the current adapter deliberately denies
+   multi-member mode). Validate rollback and access revocation. Do not merge,
+   deploy, email or change sharing on the basis of this runbook. A future
+   small approved cohort and subsequent wider launch require separate
+   approvals; account readiness never implies permission to launch.

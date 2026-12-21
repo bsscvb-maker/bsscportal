@@ -32,3 +32,21 @@ test('already-bound accounts must be internally consistent; suspended accounts n
  for(const change of [{status:'suspended'},{setupComplete:false},{emailOwnershipVerified:false},{minimumAuthTime:'100'}])
   assert.equal(plan({ownerApproved:true,registry:[{...binding,...change}]}).step,'blocked');
 });
+test('unknown verification evidence stays blocked from binding even with approval and identity claims',()=>{
+ const providerAccounts=[{...account,emailVerified:null}];
+ assert.equal(plan({providerAccounts}).step,'await-owner-approval');
+ for(const verifiedIdentity of [undefined,identity]){
+  const r=plan({providerAccounts,ownerApproved:true,verifiedIdentity});
+  assert.equal(r.step,'obtain-email-verification-evidence');
+  assert.equal(r.accountWrites,0);assert.equal(r.invitations,0);assert.equal(r.grants,0);
+ }
+ const binding={uid,email,status:'active',setupComplete:true,emailOwnershipVerified:true,minimumAuthTime:100};
+ assert.equal(plan({providerAccounts,registry:[binding]}).step,'blocked');
+});
+test('partial evidence does not prevent safe planning for other categories',()=>{
+ const extra={uid:'other',email:'other@example.invalid',emailVerified:null,passwordConfigured:true,disabled:false};
+ assert.equal(plan({providerAccounts:[account,extra],ownerApproved:true,verifiedIdentity:identity}).step,'ready-for-binding-review');
+ assert.equal(plan({providerAccounts:[{...account,passwordConfigured:false,emailVerified:null}],ownerApproved:true}).step,'prepare-password-setup');
+ for(const emailVerified of [undefined,'unknown','true',1])
+  assert.equal(plan({providerAccounts:[{...account,emailVerified}],ownerApproved:true}).step,'blocked');
+});
