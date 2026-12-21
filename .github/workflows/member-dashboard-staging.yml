@@ -21,13 +21,15 @@ jobs:
         with:
           node-version: 22
       - name: Run authorization and route tests
-        run: node --test tests/club-member-dashboard-auth.test.cjs tests/member-dashboard-route.test.cjs tests/portal-member-access-policy.test.cjs tests/portal-member-auth.test.cjs
+        run: node --test tests/club-member-dashboard-auth.test.cjs tests/member-dashboard-route.test.cjs tests/portal-member-access-policy.test.cjs tests/portal-member-auth.test.cjs tests/portal-service.test.cjs tests/portal-signin.test.cjs
       - name: Install locked dependencies
         run: npm ci --ignore-scripts
       - name: Build staged application
         run: npm run build
       - name: Build staged service without deploying
         run: npm run build:service
+      - name: Build separate standalone service without deploying
+        run: node staged/build-portal.mjs
       - name: Preserve verified build for pilot review
         uses: actions/upload-artifact@v4
         with:
@@ -35,5 +37,7 @@ jobs:
           path: |
             setup/foundations-training/dist/
             setup/foundations-training/service/Code.gs
+            setup/foundations-training/staged/portal-build/
           retention-days: 3
           if-no-files-found: error
+

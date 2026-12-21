@@ -69,3 +69,38 @@ and https://firebase.google.com/docs/auth/admin/verify-id-tokens.
 Run `node --test tests/portal-member-auth.test.cjs tests/portal-member-access-policy.test.cjs tests/club-member-dashboard-auth.test.cjs tests/member-dashboard-route.test.cjs`
 from `setup/foundations-training`. GitHub staging CI runs these suites and builds
 the existing pilot separately without deploying.
+
+## Standalone dashboard service package
+
+The isolated `node staged/build-portal.mjs` command builds
+`staged/portal-build/Code.gs` and `appsscript.json` separately from the
+existing training/pilot build. No deployment is performed. The existing
+dashboard component accepts an optional session loader; its default is the
+unchanged pilot RPC. The standalone UI uses Firebase email/password directly,
+keeps its ID token only in memory, and calls only the separate
+`portalMemberDashboardSession` RPC. It rechecks on dashboard load, focus and
+once per minute, and clears its session on denial. Passwords are never sent
+to the club backend. No reset or invitation emails are triggered; account-help
+routing remains contact-only until a separate setup/reset flow is verified.
+A reload or token expiry requires sign-in again during the pilot.
+
+Deployment checklist (do not execute against the existing project):
+1. Use a new, isolated Apps Script project owned by the club administrator.
+2. Keep mode off while configuring existing Firebase project/key, a private
+   owner-only registry (see the six-column schema above), and the authoritative
+   roster ID in `BSSC_PORTAL_ROSTER_BOOK_ID`. Do not populate the registry from
+   training enrollment or copy people's credentials. Verify the private sheet's
+   sharing before writing; only bind the approved pilot after checking Firebase
+   UID, verified email, existing completed password setup and revocation boundary.
+3. Copy only the generated standalone package; verify permissions and restrict
+   the pilot to one approved Firebase UID. Do not enable any new access in the
+   existing v27 deployment or expose its administration/training calls.
+4. Test provider and Apps Script integration with the pilot account, a denied
+   account, and expired/revoked tokens. Confirm the response contains only the
+   member's own display fields and that Drive permissions stay unchanged.
+5. Confirm current-year rollover, standalone account recovery and mobile behavior
+   before inviting any members. No club-wide setting is accepted by this adapter.
+
+The private spreadsheet candidate was not populated and no live permissions,
+accounts or Apps Script projects were changed. Synthetic tests cover the client
+transport and isolated RPC, not real password validity or live provider behavior.

@@ -65,8 +65,8 @@ function portalReadTable_(bookId, sheetName, required) {
   return rows.slice(1).filter(row=>row.some(x=>x!==''&&x!==null)).map(row=>
     Object.fromEntries(required.map((key,i)=>[key,row[indexes[i]]])));
 }
-function portalStandaloneSession_(input) {
-  const denied = {allowed:false,role:null};
+function portalAuthorizedContext_(input) {
+  const denied = null;
   try {
     const config=portalAuthConfig_();
     if (!config) return denied;
@@ -77,10 +77,35 @@ function portalStandaloneSession_(input) {
     // All membership statuses remain in the comparison to detect ambiguity.
     const year=Utilities.formatDate(new Date(),TIME_ZONE,'yyyy');
     const roster=portalReadTable_(LMS_BOOK,year,['Email','Status']).map(row=>({email:row.Email,status:row.Status}));
-    return portalMemberAccess_(identity,registry,roster,config);
+    const access=portalMemberAccess_(identity,registry,roster,config);
+    return access.allowed?{identity,year}:denied;
   } catch (_) {
     // Provider/service errors, malformed data and failed reads never grant access.
     // Never disclose tokens, user details, private data, or internal exceptions.
     return denied;
   }
+}
+
+
+function portalStandaloneSession_(input) {
+  return portalAuthorizedContext_(input)?{allowed:true,role:'member'}:{allowed:false,role:null};
+}
+function portalStandaloneDashboard_(input) {
+  const context=portalAuthorizedContext_(input);
+  if(!context)return null;
+  // Read only the current member's approved display fields. Recheck identity
+  // and active status on the fresh roster snapshot before releasing any fields.
+  const rows=portalReadTable_(LMS_BOOK,context.year,['Email','Status','First Name','Last Name','Membership Type','Dues Paid']);
+  const matches=rows.filter(row=>String(row.Email||'').trim().toLowerCase()===context.identity.email);
+  if(matches.length!==1||String(matches[0].Status).trim().toLowerCase()!=='active')return null;
+  const row=matches[0],display=x=>String(x??'').trim().slice(0,100),dues=display(row['Dues Paid']).toLowerCase();
+  const settings=PropertiesService.getScriptProperties(),resources=[],announcements=[];
+  const url=String(settings.getProperty('BSSC_MEMBER_BYLAWS_URL')||'').trim();
+  if(/^https:\/\/drive\.google\.com\/file\/d\/[A-Za-z0-9_-]{10,}\/(?:view|preview)$/.test(url))
+    resources.push({title:'Club bylaws',description:'Official club governing document (Drive access required)',url});
+  const notice=String(settings.getProperty('BSSC_MEMBER_ANNOUNCEMENT')||'').trim();
+  if(notice&&notice.length<=1500)announcements.push({message:notice});
+  return {role:'member',profile:{firstName:display(row['First Name']),lastName:display(row['Last Name']),
+    membershipType:display(row['Membership Type']),year:context.year,
+    dues:['yes','true','paid'].includes(dues)?'Paid':['no','false','unpaid'].includes(dues)?'Not marked paid':'Not recorded'},resources,announcements};
 }

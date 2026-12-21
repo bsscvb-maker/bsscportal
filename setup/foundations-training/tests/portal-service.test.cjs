@@ -1,0 +1,42 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+const dir=path.join(__dirname,'../staged');
+const now=1700000000,uid='synthetic-uid',email='member@example.invalid',project='test-project';
+const headers=['uid','email','status','setupComplete','emailOwnershipVerified','minimumAuthTime'];
+const roster=[['Email','Status','First Name','Last Name','Membership Type','Dues Paid','Phone'],[email,'Active','Test','Member','Full','Yes','private'],['other@example.invalid','Active','Other','Member','Full','No','other private']];
+const claims={aud:project,iss:'https://securetoken.google.com/'+project,sub:uid,iat:now-10,exp:now+100,auth_time:now-50,email,email_verified:true,firebase:{sign_in_provider:'password'}};
+const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+const token=[enc({alg:'RS256',kid:'test'}),enc(claims),'signature'].join('.');
+function fixture(overrides={}){
+ const settings={BSSC_PORTAL_AUTH_MODE:'pilot',BSSC_PORTAL_PILOT_UID:uid,LMS_FIREBASE_PROJECT:project,LMS_FIREBASE_API_KEY:'fake-key',BSSC_PORTAL_ACCOUNT_BOOK_ID:'private-registry',BSSC_PORTAL_ROSTER_BOOK_ID:'private-roster',BSSC_MEMBER_BYLAWS_URL:'https://drive.google.com/file/d/example-test-id/view',BSSC_MEMBER_ANNOUNCEMENT:'Test notice',...overrides.settings};
+ class Clock extends Date{static now(){return now*1000}}
+ const env=vm.createContext({Date:Clock,PORTAL_HTML:'<script>/*PORTAL_CONFIG*/</script>',
+ PropertiesService:{getScriptProperties:()=>({getProperty:k=>settings[k]})},
+ HtmlService:{createHtmlOutput:html=>({html,setTitle(){return this},addMetaTag(){return this}})},
+ Utilities:{base64DecodeWebSafe:s=>Buffer.from(s,'base64url'),newBlob:b=>({getDataAsString:()=>b.toString('utf8')}),formatDate:()=> '2027'},
+ UrlFetchApp:{fetch:()=>({getResponseCode:()=>200,getContentText:()=>JSON.stringify({users:[{localId:uid,email,emailVerified:true,disabled:false,validSince:String(now-100)}]})})},
+ SpreadsheetApp:{openById:id=>({getSheetByName:name=>({getDataRange:()=>({getValues:()=>id==='private-registry'?[headers,[uid,email,'active',true,true,now-100]]:overrides.roster??roster})})})}});
+ for(const f of ['portal-member-access-policy.gs','portal-member-auth.gs','portal-service.gs'])vm.runInContext(fs.readFileSync(path.join(dir,f),'utf8'),env);
+ return {env,session:(input={idToken:token})=>JSON.parse(JSON.stringify(env.portalMemberDashboardSession(input)))};
+}
+test('separate page is closed unless pilot and private roster configured',()=>{
+ for(const settings of [{BSSC_PORTAL_AUTH_MODE:'members'},{BSSC_PORTAL_AUTH_MODE:undefined},{BSSC_PORTAL_ROSTER_BOOK_ID:''}]){
+  const {env}=fixture({settings});assert.match(env.doGet().html,/not yet available/);
+ }
+});
+test('HTML contains only public browser key, no private config or member data',()=>{
+ const {env}=fixture();const html=env.doGet().html;assert.match(html,/fake-key/);
+ for(const hidden of [uid,'private-registry','private-roster',email,'Test notice'])assert.ok(!html.includes(hidden));
+});
+test('authorized endpoint returns only own profile and curated resources',()=>{
+ const {session}=fixture();const data=session({idToken:token,role:'admin',email:'other@example.invalid'});
+ assert.deepEqual(data.profile,{firstName:'Test',lastName:'Member',membershipType:'Full',year:'2027',dues:'Paid'});assert.equal(data.role,'member');assert.equal(data.resources.length,1);assert.equal(data.announcements.length,1);assert.ok(!JSON.stringify(data).includes('other private'));
+});
+test('denied accounts never get profile, resources or notices',()=>{
+ for(const opts of [{settings:{BSSC_PORTAL_PILOT_UID:'other'}},{roster:[roster[0],[email,'Inactive','Test','Member','Full','Yes','private']]},{roster:[...roster,roster[1]]}]){
+  const data=fixture(opts).session();assert.deepEqual(data,{error:'Members Only is unavailable for this account.'});
+ }
+ assert.ok(fixture().session({role:'admin'}).error);
+});
+test('arbitrary resource URLs and oversized announcements are omitted',()=>{
+ const data=fixture({settings:{BSSC_MEMBER_BYLAWS_URL:'https://evil.invalid/file/d/example-test-id/view',BSSC_MEMBER_ANNOUNCEMENT:'a'.repeat(1501)}}).session();assert.deepEqual(data.resources,[]);assert.deepEqual(data.announcements,[]);
+});
