@@ -14,7 +14,7 @@ function fixture(overrides={}){
  HtmlService:{createHtmlOutput:html=>({html,setTitle(){return this},addMetaTag(){return this}})},
  Utilities:{base64DecodeWebSafe:s=>Buffer.from(s,'base64url'),newBlob:b=>({getDataAsString:()=>b.toString('utf8')}),formatDate:()=> '2027'},
  UrlFetchApp:{fetch:()=>({getResponseCode:()=>200,getContentText:()=>JSON.stringify({users:[{localId:uid,email,emailVerified:true,disabled:false,validSince:String(now-100)}]})})},
- SpreadsheetApp:{openById:id=>({getSheetByName:name=>({getDataRange:()=>({getValues:()=>id==='private-registry'?[headers,[uid,email,'active',true,true,now-100]]:overrides.roster??roster})})})}});
+ Sheets:{Spreadsheets:{Values:{get:(id,range,options)=>({values:id==='private-registry'?[headers,[uid,email,'active',true,true,now-100]]:overrides.roster??roster})}}}});
  for(const f of ['portal-member-access-policy.gs','portal-member-auth.gs','portal-service.gs'])vm.runInContext(fs.readFileSync(path.join(dir,f),'utf8'),env);
  return {env,session:(input={idToken:token})=>JSON.parse(JSON.stringify(env.portalMemberDashboardSession(input)))};
 }
@@ -39,4 +39,14 @@ test('denied accounts never get profile, resources or notices',()=>{
 });
 test('arbitrary resource URLs and oversized announcements are omitted',()=>{
  const data=fixture({settings:{BSSC_MEMBER_BYLAWS_URL:'https://evil.invalid/file/d/example-test-id/view',BSSC_MEMBER_ANNOUNCEMENT:'a'.repeat(1501)}}).session();assert.deepEqual(data.resources,[]);assert.deepEqual(data.announcements,[]);
+});
+
+test('standalone deployment manifest requests only spreadsheet read and provider HTTPS access',()=>{
+ const manifest=JSON.parse(fs.readFileSync(path.join(dir,'portal-manifest.json'),'utf8'));
+ assert.deepEqual(manifest.oauthScopes.sort(),['https://www.googleapis.com/auth/script.external_request','https://www.googleapis.com/auth/spreadsheets.readonly'].sort());
+ assert.deepEqual(manifest.dependencies.enabledAdvancedServices,[{userSymbol:'Sheets',serviceId:'sheets',version:'v4'}]);
+ const source=fs.readFileSync(path.join(dir,'portal-member-auth.gs'),'utf8');
+ assert.match(source,/Sheets\.Spreadsheets\.Values\.get\(/);
+ assert.doesNotMatch(source,/SpreadsheetApp\.openById\(/);
+ assert.doesNotMatch(source,/Sheets\.Spreadsheets\.Values\.(update|append|clear|batchUpdate)\(/);
 });

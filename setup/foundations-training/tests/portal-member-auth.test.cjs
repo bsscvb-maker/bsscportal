@@ -24,11 +24,13 @@ function fixture(options={}) {
     formatDate:()=>options.year||'2027'},
    UrlFetchApp:{fetch:(url,opts)=>{calls.push(['provider',url,opts]);if(options.providerError)throw Error('network');
     return {getResponseCode:()=>options.httpStatus??200,getContentText:()=>JSON.stringify(options.provider??{users:[user]})};}},
-   SpreadsheetApp:{openById:id=>({getSheetByName:name=>{
+   Sheets:{Spreadsheets:{Values:{get:(id,range,params)=>{
+    assert.equal(params.majorDimension,'ROWS');assert.equal(params.valueRenderOption,'UNFORMATTED_VALUE');
+    const name=range.slice(1,-1);assert.equal(range,"'"+name+"'");
     calls.push(['sheet',id,name]);const rows=id==='private-registry'&&name==='Portal Accounts'?(options.registry??[headers,record]):
       id==='private-roster'&&name===(options.year||'2027')?(options.roster??roster):null;
-    return rows?{getDataRange:()=>({getValues:()=>rows})}:null;
-   }})}});
+    if(!rows)throw Error('Missing table');return {values:rows};
+   }}}}});
  for(const f of ['portal-member-access-policy.gs','portal-member-auth.gs'])
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../staged',f),'utf8'),env);
  return {calls,run:(input={idToken:token()})=>JSON.parse(JSON.stringify(env.portalStandaloneSession_(input)))};

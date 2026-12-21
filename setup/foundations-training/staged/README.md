@@ -104,3 +104,17 @@ Deployment checklist (do not execute against the existing project):
 The private spreadsheet candidate was not populated and no live permissions,
 accounts or Apps Script projects were changed. Synthetic tests cover the client
 transport and isolated RPC, not real password validity or live provider behavior.
+
+## Read-only runtime permission boundary
+
+The separate standalone package now uses the Advanced Sheets v4 Values API
+with `UNFORMATTED_VALUE`, preserving native booleans and numeric timestamps.
+Its explicit manifest limits OAuth to `spreadsheets.readonly` and
+`script.external_request`. It cannot write spreadsheets, send mail or alter
+Firebase accounts through a Google account permission. The default-off
+configuration and single-UID pilot remain unchanged. The Advanced Sheets service
+must be enabled in the isolated project's manifest. Do not authorize a broad
+read/write spreadsheet permission. The read-only scope still covers spreadsheets
+accessible by the executing Google account; consent and real service verification
+are required before any pilot use. Keep the private registry blank until the
+pilot's actual password-provider token proves verified email ownership.

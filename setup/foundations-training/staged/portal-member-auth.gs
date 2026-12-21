@@ -52,9 +52,13 @@ function portalVerifiedIdentity_(token, config) {
   return {verified:true,revoked:false,emailVerified:true,uid:u.localId,email:norm(u.email),authTime:c.auth_time};
 }
 function portalReadTable_(bookId, sheetName, required) {
-  const sheet = SpreadsheetApp.openById(bookId).getSheetByName(sheetName);
-  if (!sheet) throw Error('Missing required private table');
-  const rows = sheet.getDataRange().getValues();
+  // Advanced Sheets API supports a read-only OAuth scope, unlike
+  // SpreadsheetApp.openById. Only server-selected book/sheet names are used.
+  if (typeof bookId !== 'string' || !bookId || typeof sheetName !== 'string' || !sheetName) throw Error('Missing required private table');
+  const range = "'" + sheetName.replace(/'/g, "''") + "'";
+  const rows = Sheets.Spreadsheets.Values.get(bookId, range, {
+    majorDimension:'ROWS',valueRenderOption:'UNFORMATTED_VALUE'
+  }).values;
   if (!Array.isArray(rows) || !Array.isArray(rows[0])) throw Error('Invalid private table');
   const headers = rows[0].map(x=>String(x).trim());
   const indexes = required.map(key=>{

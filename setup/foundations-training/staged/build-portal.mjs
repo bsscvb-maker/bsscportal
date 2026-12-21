@@ -13,5 +13,5 @@ const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><style>'+
 const modules=await Promise.all(['portal-member-access-policy.gs','portal-member-auth.gs','portal-service.gs'].map(f=>fs.readFile(path.join(root,'staged',f),'utf8')));
 await fs.mkdir(out,{recursive:true});
 await fs.writeFile(path.join(out,'Code.gs'),'const PORTAL_HTML='+JSON.stringify(html)+';\n'+modules.join('\n'));
-await fs.writeFile(path.join(out,'appsscript.json'),JSON.stringify({timeZone:'America/New_York',runtimeVersion:'V8',exceptionLogging:'STACKDRIVER'},null,2));
+await fs.writeFile(path.join(out,'appsscript.json'),await fs.readFile(path.join(root,'staged','portal-manifest.json'),'utf8'));
 console.log('Prepared separate standalone member service; no deployment.');
