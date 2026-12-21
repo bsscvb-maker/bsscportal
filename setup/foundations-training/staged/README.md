@@ -229,3 +229,20 @@ touching member records, physical-device checks, provider-managed recovery
 test after explicit approval, reconciliation of duplicate roster records,
 and separate approval for changing the public member entrance. Do not change
 the version 27 deployment, administration, training or production sharing.
+
+## Owner-only live security diagnostics (editor only)
+
+`portal-owner-diagnostics.gs` is deliberately excluded from both deployable
+bundles. The owner may install it temporarily as a separate Apps Script HEAD
+file in the isolated project and run `portalOwnerSecurityDiagnostics_` in
+the editor while pilot mode is active and recovery is explicitly closed.
+It performs read-only checks of the single approved registry binding, unique
+active pilot roster matches in the current and following year, missing/expired/
+wrong-project tokens, and actual Firebase rejection of a deliberately synthetic
+signature. It checks the normal server response contains no private fields
+after denial. Results are booleans only; no member data, tokens, provider
+response bodies, credentials or private configuration are logged. No account,
+property, sheet, mail or deployment mutations are made by the diagnostic.
+Remove its temporary HEAD file after testing; do not deploy it. This does
+not establish email ownership of any other member, and it does not replace
+a real non-pilot valid-identity rejection test or member-controlled verification.
