@@ -28,9 +28,8 @@ function clubMemberSession_(input) {
   const identity = memberIdentity_(input,false);
   const settings = PropertiesService.getScriptProperties();
   const pilotUid = String(settings.getProperty('BSSC_MEMBER_DASHBOARD_PILOT_UID') || '').trim();
-  const fullRollout = settings.getProperty('BSSC_MEMBER_DASHBOARD_ROLLOUT') === 'all-active';
   // Pilot is closed unless the verified provider UID matches a server-only allowlist entry.
-  if (!fullRollout && (!pilotUid || identity.uid !== pilotUid)) throw new TrainingError('Member dashboard access is not available for this account.',403);
+  if (!pilotUid || identity.uid !== pilotUid) throw new TrainingError('Member dashboard access is not available for this account.',403);
   const book = SpreadsheetApp.openById(LMS_BOOK);
   const enrolled = lmsUser_(book,identity.email);
   if (enrolled.row[0] !== identity.enrollmentId) throw new TrainingError('Access unavailable. Contact the club administrator.',403);
@@ -38,11 +37,23 @@ function clubMemberSession_(input) {
   const year = Utilities.formatDate(new Date(),TIME_ZONE,'yyyy');
   const sheet = book.getSheetByName(year);
   if (!sheet) throw new TrainingError('Access unavailable. Contact the club administrator.',403);
-  const access = clubMemberAccess_(identity,sheet.getDataRange().getValues());
+  const rows=sheet.getDataRange().getValues();
+  const access=clubMemberAccess_(identity,rows);
   if (!access.allowed) throw new TrainingError('Access unavailable. Contact the club administrator.',403);
-  return {role:'member'};
+  return {role:'member',profile:clubMemberProfile_(identity,rows,year)};
 }
 function clubMemberDashboardSession(input) {
   try { return clubMemberSession_(input); }
   catch(error) { return memberError_(error); }
+}
+
+/** Return only the verified member's own display fields. No contact, address, DOB or other roster rows. */
+function clubMemberProfile_(identity,rows,year) {
+ if(!clubMemberAccess_(identity,rows).allowed)throw new TrainingError('Access unavailable.',403);
+ const headers=rows[0].map(x=>String(x).trim());
+ const email=String(identity.email||'').trim().toLowerCase();
+ const row=rows.slice(1).find(r=>Array.isArray(r)&&String(r[headers.indexOf('Email')]||'').trim().toLowerCase()===email);
+ const field=name=>{const i=headers.indexOf(name);return i>=0&&headers.lastIndexOf(name)===i?String(row[i]??'').trim().slice(0,100):'';};
+ const dues=field('Dues Paid').toLowerCase();
+ return {firstName:field('First Name'),lastName:field('Last Name'),membershipType:field('Membership Type'),year:String(year),dues:['yes','true','paid'].includes(dues)?'Paid':['no','false','unpaid'].includes(dues)?'Not marked paid':'Not recorded'};
 }
