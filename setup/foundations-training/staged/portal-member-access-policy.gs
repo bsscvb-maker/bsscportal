@@ -5,12 +5,25 @@
  * expiry, revocation/disabled status and email ownership before calling this.
  * Never pass browser-submitted claims, role, registry or roster to this function.
  */
+// A bounded cohort includes the original pilot and at most four other people.
+function portalValidCohort_(config) {
+ const uids=config?.cohortUids, pilot=config?.pilotUids;
+ const validUid=uid=>typeof uid==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(uid);
+ return Array.isArray(pilot)&&pilot.length===1&&validUid(pilot[0])&&
+   Array.isArray(uids)&&uids.length>=2&&uids.length<=5&&uids.every(validUid)&&
+   new Set(uids).size===uids.length&&uids.includes(pilot[0]);
+}
+function portalConfiguredUidAllowed_(config,uid) {
+ if(config?.mode==='pilot')return Array.isArray(config.pilotUids)&&config.pilotUids.length===1&&config.pilotUids[0]===uid;
+ if(config?.mode==='cohort')return portalValidCohort_(config)&&config.cohortUids.includes(uid);
+ return false;
+}
 function portalMemberAccess_(verified, registry, roster, config) {
  const deny=()=>({allowed:false,role:null});
  const norm=x=>String(x||'').trim().toLowerCase();
- if(!config||!['pilot','members'].includes(config.mode))return deny();
+ if(!config||!['pilot','cohort'].includes(config.mode))return deny();
  if(!verified||verified.verified!==true||verified.revoked!==false||verified.emailVerified!==true||!verified.uid||!norm(verified.email))return deny();
- if(config.mode==='pilot'&&(!Array.isArray(config.pilotUids)||!config.pilotUids.includes(verified.uid)))return deny();
+ if(!portalConfiguredUidAllowed_(config,verified.uid))return deny();
  if(!Array.isArray(registry)||!Array.isArray(roster))return deny();
  const email=norm(verified.email);
  const matches=registry.filter(x=>x&&x.uid===verified.uid);

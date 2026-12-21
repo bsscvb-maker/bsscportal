@@ -336,3 +336,57 @@ sources. No actual identity exports are committed.
    deploy, email or change sharing on the basis of this runbook. A future
    small approved cohort and subsequent wider launch require separate
    approvals; account readiness never implies permission to launch.
+
+## Bounded cohort authorization — staging only
+
+The prior owner-only deployment remains unchanged. This checkpoint implements
+a bounded future test cohort in the *standalone staging source*, not in deployed
+version 4 or the existing version 27. The unbounded `members` mode now fails
+closed in both standalone policy and adapter. No claim that club-wide access
+has been implemented or validated.
+
+A separately approved, isolated cohort test would require ALL of the following
+owner-managed settings (never provided by the browser):
+
+- `BSSC_PORTAL_AUTH_MODE=cohort`
+- Existing single owner pilot UID plus `BSSC_PORTAL_COHORT_UIDS`: JSON array of
+  two to five distinct Firebase UIDs, including that owner UID. No wildcards.
+- `BSSC_PORTAL_COHORT_APPROVED_AT` and `BSSC_PORTAL_COHORT_UNTIL`: explicit
+  Unix-second start and end of an approval window at most seven days long;
+  start must not be in the future and end must be strictly after current time.
+- `BSSC_PORTAL_RECOVERY_MODE=closed`; recovery and preflight are not available
+  in cohort mode. Missing, invalid or oversized settings deny access.
+
+Before any cohort configuration is applied, each selected UID must have its
+own uniquely matched active roster record, completed and verified provider
+identity, and separately owner-approved private registry binding. A valid
+token, roster match, training enrollment, or an allowlisted UID alone cannot
+authorize access. The list is never included in client HTML or returned by
+an endpoint. No client UID/email/role selector is trusted. Each response
+rechecks its settings and authorization; removal, expiry or closure during
+profile reads discards the private response. Closing the mode immediately
+denies new requests; already displayed client snapshots are governed by the
+existing focus/visibility/60-second revalidation, not an instant remote wipe.
+
+The staging test suite uses a mock provider and synthetic owner, cohort and
+excluded identities to prove profile isolation, ignored client claims,
+read denial, malformed/overlong configuration, revocation, duplicate bindings,
+removal, window expiry, mid-request closure, and no recovery. It does not
+prove Google hosting behavior or a real second member's email ownership.
+
+### Hosting boundary before any approved test
+
+The existing owner-only Apps Script hosting is a deliberate restriction.
+To exercise Firebase as the sole member credential, first review a *separate*
+anonymous-access transport with no live club data, using only synthetic
+fixtures and separately approved disposable identities. The current Apps
+Script web app performs server-side reads under the deploying account; if
+using that model for a broader service, limit the execution identity to
+dedicated approved data and verify public RPC boundaries, quotas, abuse
+handling, provider failures, logout and revocation. Apps Script underscore
+helpers are not callable through google.script.run; verify only the intended
+public endpoints are reachable and that even direct calls fail closed.
+Do not change deployment access, sharing, DNS, provider settings, real test
+identities or public navigation during this staging phase. Review:
+https://developers.google.com/apps-script/guides/web and
+https://developers.google.com/apps-script/guides/html/communication .
