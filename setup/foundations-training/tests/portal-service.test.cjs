@@ -15,7 +15,7 @@ function fixture(overrides={}){
  Utilities:{base64DecodeWebSafe:s=>Buffer.from(s,'base64url'),newBlob:b=>({getDataAsString:()=>b.toString('utf8')}),formatDate:()=> '2027'},
  UrlFetchApp:{fetch:()=>({getResponseCode:()=>overrides.httpStatus??200,getContentText:()=>JSON.stringify({users:[{localId:uid,email,emailVerified:true,disabled:false,validSince:String(now-100)}]})})},
  Sheets:{Spreadsheets:{Values:{get:(id,range,options)=>({values:id==='private-registry'?(overrides.registry??[headers,[uid,email,'active',true,true,now-100]]):overrides.roster??roster})}}}});
- for(const f of ['portal-member-access-policy.gs','portal-member-auth.gs','portal-service.gs'])vm.runInContext(fs.readFileSync(path.join(dir,f),'utf8'),env);
+ for(const f of ['portal-member-access-policy.gs','portal-member-auth.gs','portal-recovery.gs','portal-service.gs'])vm.runInContext(fs.readFileSync(path.join(dir,f),'utf8'),env);
  return {env,session:(input={idToken:token})=>JSON.parse(JSON.stringify(env.portalMemberDashboardSession(input)))};
 }
 test('separate page is closed unless pilot and private roster configured',()=>{

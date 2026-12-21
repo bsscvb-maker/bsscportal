@@ -7,12 +7,19 @@ type ClubResource={title:string;description:string;url:string};
 type ClubNotice={message:string};
 type Profile={firstName?:string;lastName?:string;membershipType?:string;dues?:string;year?:string};
 const links=[{symbol:'▶',title:'Foundations training',description:'Progress, modules and certificates',url:training},{symbol:'▦',title:'Rides & events',description:'Club calendar and upcoming events',url:root+'/events.html'},{symbol:'✓',title:'Code of conduct',description:'Club standards and responsibilities',url:root+'/code-of-conduct.html'},{symbol:'≡',title:'Forms & requests',description:'Club forms and service requests',url:root+'/forms.html'}];
-export default function ClubMemberDashboard({loadSession=()=>memberRpc('clubMemberDashboardSession')}:{loadSession?:()=>Promise<any>}={}){
- const [access,setAccess]=useState<'checking'|'member'|'denied'>('checking');
- const [profile,setProfile]=useState<Profile|null>(null);
- const [resources,setResources]=useState<ClubResource[]>([]);
- const [announcements,setAnnouncements]=useState<ClubNotice[]>([]);
- useEffect(()=>{let cancelled=false;loadSession().then(d=>{if(!cancelled){setAccess(d?.role==='member'?'member':'denied');if(d?.role==='member'){if(d.profile)setProfile(d.profile);setResources(Array.isArray(d.resources)?d.resources:[]);setAnnouncements(Array.isArray(d.announcements)?d.announcements:[])}}}).catch(()=>{if(!cancelled)setAccess('denied')});return()=>{cancelled=true}},[]);
+export default function ClubMemberDashboard({loadSession=()=>memberRpc('clubMemberDashboardSession'),sessionSnapshot}:{loadSession?:()=>Promise<any>;sessionSnapshot?:any}={}){
+ const [legacyAccess,setAccess]=useState<'checking'|'member'|'denied'>('checking');
+ const [legacyProfile,setProfile]=useState<Profile|null>(null);
+ const [legacyResources,setResources]=useState<ClubResource[]>([]);
+ const [legacyAnnouncements,setAnnouncements]=useState<ClubNotice[]>([]);
+ useEffect(()=>{if(sessionSnapshot!==undefined)return;let cancelled=false;loadSession().then(d=>{if(!cancelled){setAccess(d?.role==='member'?'member':'denied');if(d?.role==='member'){if(d.profile)setProfile(d.profile);setResources(Array.isArray(d.resources)?d.resources:[]);setAnnouncements(Array.isArray(d.announcements)?d.announcements:[])}}}).catch(()=>{if(!cancelled)setAccess('denied')});return()=>{cancelled=true}},[]);
+ // The standalone service supplies the latest verified snapshot on each
+ // recheck. The existing training/pilot path retains its original RPC.
+ const controlled=sessionSnapshot!==undefined;
+ const access=controlled?(sessionSnapshot?.role==='member'?'member':'denied'):legacyAccess;
+ const profile=controlled?(sessionSnapshot?.profile||null):legacyProfile;
+ const resources:ClubResource[]=controlled?(Array.isArray(sessionSnapshot?.resources)?sessionSnapshot.resources:[]):legacyResources;
+ const announcements:ClubNotice[]=controlled?(Array.isArray(sessionSnapshot?.announcements)?sessionSnapshot.announcements:[]):legacyAnnouncements;
  if(access!=='member')return <main className="club-dashboard"><section className="club-dash-error"><h1>{access==='checking'?'Verifying your membership…':'Member dashboard access is unavailable'}</h1><p>{access==='checking'?'Please wait a moment.':'The dashboard is limited to verified active members. You can still use your existing training account or contact the club for help.'}</p>{access==='denied'&&<><a className="club-action" href={training} target="_top">Open training</a><p><a className="club-dash-link" href={root+'/members.html'} target="_top">Return to member sign-in</a></p></>}</section></main>;
  const displayName=[profile?.firstName,profile?.lastName].filter(Boolean).join(' ');
  return <main className="club-dashboard"><div className="club-dashboard-inner"><header className="club-dash-header"><div className="club-dash-brand"><img src={root+'/apple-touch-icon.png'} alt=""/><span>BoneShakers Social Club</span></div><a className="club-dash-link" href={root} target="_top">Public website</a></header>

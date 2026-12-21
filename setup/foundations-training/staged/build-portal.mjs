@@ -10,7 +10,7 @@ const script=files.find(f=>f.type==='chunk'&&f.isEntry);
 const css=files.find(f=>f.type==='asset'&&f.fileName.endsWith('.css'));
 if(!script||!css||files.some(f=>f!==script&&f!==css))throw Error('Unexpected standalone bundle artifacts');
 const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><style>'+String(css.source).replace(/<\/style/gi,'<\\/style')+'</style><script>/*PORTAL_CONFIG*/</script></head><body><div id="root"></div><script>'+script.code.replace(/<\/script/gi,'<\\/script')+'</script></body></html>';
-const modules=await Promise.all(['portal-member-access-policy.gs','portal-member-auth.gs','portal-service.gs'].map(f=>fs.readFile(path.join(root,'staged',f),'utf8')));
+const modules=await Promise.all(['portal-member-access-policy.gs','portal-member-auth.gs','portal-recovery.gs','portal-service.gs'].map(f=>fs.readFile(path.join(root,'staged',f),'utf8')));
 await fs.mkdir(out,{recursive:true});
 await fs.writeFile(path.join(out,'Code.gs'),'const PORTAL_HTML='+JSON.stringify(html)+';\n'+modules.join('\n'));
 await fs.writeFile(path.join(out,'appsscript.json'),await fs.readFile(path.join(root,'staged','portal-manifest.json'),'utf8'));

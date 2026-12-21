@@ -1,27 +1,60 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import ClubMemberDashboard from '../src/club-member-dashboard';
 import {createPortalSignIn} from './portal-signin.mjs';
+import {createPortalSessionState} from './portal-session-state.mjs';
 import '../src/style.css';
 const config=(window as any).BSSC_STANDALONE_PORTAL_CONFIG||{};
-const client=createPortalSignIn({
- apiKey:config.apiKey, fetcher:window.fetch.bind(window),
- authorize:(payload:any)=>new Promise((resolve,reject)=>{
+function callPortal(name:string,payload:any):Promise<any>{
+ return new Promise((resolve,reject)=>{
   const runner=(window as any).google?.script?.run;
   if(!runner){reject(Error('Portal service unavailable'));return;}
-  runner.withSuccessHandler(resolve).withFailureHandler(reject).portalMemberDashboardSession(payload);
- })
-});
+  const rpc=runner.withSuccessHandler(resolve).withFailureHandler(reject);
+  if(name==='session')rpc.portalMemberDashboardSession(payload);
+  else if(name==='recovery')rpc.portalMemberRequestRecovery(payload);
+  else reject(Error('Unsupported request'));
+ });
+}
+const client=createPortalSignIn({apiKey:config.apiKey,fetcher:window.fetch.bind(window),authorize:(payload:any)=>callPortal('session',payload)});
 function StandalonePortal(){
- const [signedIn,setSignedIn]=useState(false),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
- useEffect(()=>{if(!signedIn)return;let active=true;const verify=()=>{client.loadSession().catch(()=>{if(active){setSignedIn(false);setError('Your session is no longer available. Sign in again.')}})};const timer=window.setInterval(verify,60000);window.addEventListener('focus',verify);return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',verify)}},[signedIn]);
+ const [session,setSession]=useState<any>(null),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[recovering,setRecovering]=useState(false),[notice,setNotice]=useState('');
+ const submitGeneration=useRef(0);
+ const lifecycle=useMemo(()=>createPortalSessionState({client,onSnapshot:setSession,onDenied:()=>setError('Your session is no longer available. Sign in again.')}),[]);
+ const signedIn=session?.role==='member';
+ useEffect(()=>{
+  if(!signedIn)return;
+  const verify=()=>{void lifecycle.recheck()};
+  const visibility=()=>{if(document.visibilityState==='visible')verify()};
+  const timer=window.setInterval(verify,60000);
+  window.addEventListener('focus',verify);document.addEventListener('visibilitychange',visibility);
+  return()=>{window.clearInterval(timer);window.removeEventListener('focus',verify);document.removeEventListener('visibilitychange',visibility)};
+ },[signedIn,lifecycle]);
+ useEffect(()=>{
+  const clear=()=>{submitGeneration.current++;lifecycle.clear();setEmail('');setPassword('');setBusy(false);setNotice('');setRecovering(false)};
+  // The browser back/forward cache must not restore an old private snapshot.
+  const restored=(e:PageTransitionEvent)=>{if(e.persisted)clear()};
+  window.addEventListener('pagehide',clear);window.addEventListener('pageshow',restored);
+  return()=>{window.removeEventListener('pagehide',clear);window.removeEventListener('pageshow',restored)};
+ },[lifecycle]);
  async function submit(event:any){
-  event.preventDefault();setBusy(true);setError('');
-  try{const result=await client.signIn(email,password);if(result?.pilotIdentityVerified===true){setError('Pilot identity verified. Dashboard access is still closed.');return;}setSignedIn(true);}
-  catch(e:any){setError(e.message);}
-  finally{setPassword('');setBusy(false);}
+  event.preventDefault();if(busy)return;const attempt=++submitGeneration.current;setBusy(true);setError('');setNotice('');
+  try{
+   if(recovering){
+    if(config.recoveryEnabled!==true)return;
+    // No account-existence information or provider errors exposed in UI.
+    try{await callPortal('recovery',{email:email.trim()})}catch(_){}
+    if(attempt===submitGeneration.current)setNotice('If your account is eligible, follow the password reset instructions sent to your email. Otherwise, contact the club.');
+    return;
+   }
+   const result=await client.signIn(email,password);
+   if(attempt!==submitGeneration.current)return;
+   if(result?.pilotIdentityVerified===true){setError('Pilot identity verified. Dashboard access is still closed.');return;}
+   lifecycle.begin(result);
+  } catch(e:any){if(attempt===submitGeneration.current)setError(e.message)}
+  finally{if(attempt===submitGeneration.current){setPassword('');setBusy(false)}}
  }
- if(signedIn)return <><div className="member-session"><span>Members Only</span><button onClick={()=>{client.signOut();setSignedIn(false);setError('');setPassword('')}}>Sign out</button></div><ClubMemberDashboard loadSession={client.loadSession}/></>;
- return <main className="loading sign-in-page"><img src="https://boneshakerssocialclub.org/apple-touch-icon.png" alt="BoneShakers Social Club"/><p className="eyebrow">BSSC MEMBERS ONLY</p><h1>Welcome to BSSC Members.</h1><p className="sign-in-help">Sign in with your roster email and your existing BSSC account password.</p>{error&&<p role="alert" className="account-notice">{error}</p>}<form onSubmit={submit}><label className="member-label">Email address<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} disabled={busy} required/></label><label className="member-label">Password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} disabled={busy} required/></label><button className="primary" disabled={busy}>{busy?'Verifying membership…':'Sign in'}</button></form><a className="sign-in-back" href="https://boneshakerssocialclub.org/contact.html" target="_top">Need account help? Contact the club.</a><a className="sign-in-back" href="https://boneshakerssocialclub.org/" target="_top">Public website</a></main>
+ function leave(){submitGeneration.current++;lifecycle.clear();setEmail('');setPassword('');setError('');setNotice('');setBusy(false)}
+ if(signedIn)return <><div className="member-session"><span>Members Only</span><button onClick={leave}>Sign out</button></div><ClubMemberDashboard sessionSnapshot={session}/></>;
+ return <main className="loading sign-in-page"><img src="https://boneshakerssocialclub.org/apple-touch-icon.png" alt="BoneShakers Social Club"/><p className="eyebrow">BSSC MEMBERS ONLY</p><h1>{recovering?'Recover your account':'Welcome to BSSC Members.'}</h1><p className="sign-in-help">{recovering?'Enter your roster email. Your existing BSSC password is shared with Foundations; a completed reset changes it for both.':'Sign in with your roster email and your existing BSSC account password.'}</p>{error&&<p role="alert" className="account-notice">{error}</p>}{notice&&<p role="status" className="account-notice">{notice}</p>}<form onSubmit={submit}><label className="member-label">Email address<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} disabled={busy} required/></label>{!recovering&&<label className="member-label">Password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} disabled={busy} required/></label>}<button className="primary" disabled={busy}>{busy?(recovering?'Requesting…':'Verifying membership…'):(recovering?'Request reset instructions':'Sign in')}</button></form>{config.recoveryEnabled===true&&<button type="button" className="sign-in-back" disabled={busy} onClick={()=>{setPassword('');setError('');setNotice('');setRecovering(!recovering)}}>{recovering?'Back to sign in':'Forgot your password?'}</button>}<a className="sign-in-back" href="https://boneshakerssocialclub.org/contact.html" target="_top">Need account help? Contact the club.</a><a className="sign-in-back" href="https://boneshakerssocialclub.org/" target="_top">Public website</a></main>
 }
 createRoot(document.getElementById('root')!).render(<StandalonePortal/>);

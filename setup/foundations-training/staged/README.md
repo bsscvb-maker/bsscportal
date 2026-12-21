@@ -169,3 +169,63 @@ password is only a preparation category, not authorization; the private
 registry and live roster checks remain required on every protected request.
 The dry-run helper has six synthetic tests and is not deployed or called by
 the pilot. Live account provisioning remains blocked pending explicit approval.
+
+## Staged account lifecycle and recovery — not deployed
+
+The new standalone session state replaces the entire authorized dashboard
+snapshot on the existing one-minute, focus, and visible-tab rechecks, coalesces
+concurrent rechecks, clears data and the in-memory token on logout/denial,
+and discards a restored browser-back-cache session. The existing v27 path
+uses the original dashboard RPC. A simulated Eastern midnight test confirms
+2026 to 2027 roster selection on the same valid identity, denies a missing,
+inactive, or ambiguous new-year record, and refuses any response whose year
+changes mid-request. No live roster change is needed.
+
+The separate recovery module is intentionally dormant. In addition to the
+single-account pilot settings, it requires BOTH
+`BSSC_PORTAL_RECOVERY_MODE=pilot-enabled` and
+`BSSC_PORTAL_RECOVERY_RETURN_URL=https://boneshakerssocialclub.org/member-standalone-pilot/`.
+The client shows recovery only when explicitly enabled on the server; the
+server rechecks the private UID/email binding and current roster status
+before issuing a provider-managed PASSWORD_RESET request. A script-wide
+lock and persistent ten-minute cooldown limit pilot email requests. It
+returns the same message for all outcomes, ignores caller-selected URLs and
+action types, and does not accept a new password or reset code. Firebase
+handles the reset and the existing password remains unchanged until the
+owner actually completes that provider flow. Because credentials are shared
+with Foundations, completion affects both sign-ins. This does not implement
+or enable other account creation or reset endpoints. The existing provider's
+email action handler, allowed return domain and email enumeration protection
+need independent read-only review before enabling any real recovery test.
+Keep recovery off until the isolated .org pilot return route exists, is
+verified, and the owner approves a single addressed recovery test; do not
+change the shared Firebase configuration to make this work without a
+compatibility review. The web UI gate does not independently secure the
+provider's own public API; provider abuse protection is a separate control.
+
+`portal-onboarding-plan.mjs` is a pure private dry-run decision helper for
+new accounts, incomplete setup, email verification and existing password
+binding. It requires complete exports, a unique active current-year roster
+email across all statuses, unique non-disabled provider identity, a
+non-conflicting registry, and explicit individual approval. An existing
+password binding requires fresh provider-verified identity evidence,
+not course participation or an entered UID. Outputs are review steps, not
+authorization; there are no provider writes, grants, or messages. New
+account creation and mail delivery remain deliberate future administrative
+operations; do not add public signup, temporary/shared passwords, copied
+credentials, or fabricated enrollment. No live exports or identifiers go
+into this repository.
+
+Provider reference:
+https://docs.cloud.google.com/identity-platform/docs/reference/rest/v1/accounts/sendOobCode
+https://firebase.google.com/docs/auth/custom-email-handler/
+https://firebase.google.com/docs/auth/web/passing-state-in-email-actions
+https://docs.cloud.google.com/identity-platform/docs/admin/email-enumeration-protection
+
+Release gates: GitHub checks, restricted owner-only deployment review,
+fresh login/logout and new browser tab checks on the isolated service,
+real authorized test-account rejection/revocation evidence without
+touching member records, physical-device checks, provider-managed recovery
+test after explicit approval, reconciliation of duplicate roster records,
+and separate approval for changing the public member entrance. Do not change
+the version 27 deployment, administration, training or production sharing.

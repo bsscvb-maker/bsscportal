@@ -70,6 +70,9 @@ function portalReadTable_(bookId, sheetName, required) {
   return rows.slice(1).filter(row=>row.some(x=>x!==''&&x!==null)).map(row=>
     Object.fromEntries(required.map((key,i)=>[key,row[indexes[i]]])));
 }
+function portalCurrentRosterYear_() {
+  return Utilities.formatDate(new Date(),TIME_ZONE,'yyyy');
+}
 function portalAuthorizedContext_(input) {
   const denied = null;
   try {
@@ -80,10 +83,10 @@ function portalAuthorizedContext_(input) {
     const registry=portalReadTable_(config.registryBookId,'Portal Accounts',
       ['uid','email','status','setupComplete','emailOwnershipVerified','minimumAuthTime']);
     // All membership statuses remain in the comparison to detect ambiguity.
-    const year=Utilities.formatDate(new Date(),TIME_ZONE,'yyyy');
+    const year=portalCurrentRosterYear_();
     const roster=portalReadTable_(LMS_BOOK,year,['Email','Status']).map(row=>({email:row.Email,status:row.Status}));
     const access=portalMemberAccess_(identity,registry,roster,config);
-    return access.allowed?{identity,year}:denied;
+    return access.allowed&&portalCurrentRosterYear_()===year?{identity,year}:denied;
   } catch (_) {
     // Provider/service errors, malformed data and failed reads never grant access.
     // Never disclose tokens, user details, private data, or internal exceptions.
@@ -104,10 +107,10 @@ function portalPilotIdentityCheck_(input) {
     const registry=portalReadTable_(config.registryBookId,'Portal Accounts',
       ['uid','email','status','setupComplete','emailOwnershipVerified','minimumAuthTime']);
     if (registry.length!==0) return false;
-    const year=Utilities.formatDate(new Date(),TIME_ZONE,'yyyy');
+    const year=portalCurrentRosterYear_();
     const rows=portalReadTable_(LMS_BOOK,year,['Email','Status']);
     const matches=rows.filter(row=>String(row.Email||'').trim().toLowerCase()===identity.email);
-    return matches.length===1 && String(matches[0].Status||'').trim().toLowerCase()==='active';
+    return matches.length===1 && String(matches[0].Status||'').trim().toLowerCase()==='active' && portalCurrentRosterYear_()===year;
   } catch (_) {return false;}
 }
 
@@ -121,7 +124,7 @@ function portalStandaloneDashboard_(input) {
   // and active status on the fresh roster snapshot before releasing any fields.
   const rows=portalReadTable_(LMS_BOOK,context.year,['Email','Status','First Name','Last Name','Membership Type','Dues Paid']);
   const matches=rows.filter(row=>String(row.Email||'').trim().toLowerCase()===context.identity.email);
-  if(matches.length!==1||String(matches[0].Status).trim().toLowerCase()!=='active')return null;
+  if(matches.length!==1||String(matches[0].Status).trim().toLowerCase()!=='active'||portalCurrentRosterYear_()!==context.year)return null;
   const row=matches[0],display=x=>String(x??'').trim().slice(0,100),dues=display(row['Dues Paid']).toLowerCase();
   const settings=PropertiesService.getScriptProperties(),resources=[],announcements=[];
   const url=String(settings.getProperty('BSSC_MEMBER_BYLAWS_URL')||'').trim();
