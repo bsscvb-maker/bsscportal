@@ -30,6 +30,12 @@ jobs:
         run: npm run build:service
       - name: Build separate standalone service without deploying
         run: node staged/build-portal.mjs
+      - name: Install isolated browser test dependencies
+        run: |
+          npm install --no-save --no-package-lock playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Verify dark member sign-in and nine synthetic resources
+        run: node staged/test-portal-ui.cjs
       - name: Preserve verified build for pilot review
         uses: actions/upload-artifact@v4
         with:
@@ -38,6 +44,7 @@ jobs:
             setup/foundations-training/dist/
             setup/foundations-training/service/Code.gs
             setup/foundations-training/staged/portal-build/
+            setup/foundations-training/staged/portal-ui-results/
           retention-days: 3
           if-no-files-found: error
 
