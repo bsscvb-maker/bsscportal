@@ -505,3 +505,14 @@ verified current-year position over the optional UID-specific fallback.
 Dues mapping recognizes Yes, Exempt and 1/2 in addition to unpaid/missing;
 a waived balance is not portrayed as a cash payment. No real roster values
 or member identifiers were added to the repository.
+
+
+Responsive login and member dashboard pass: desktop login panel is explicitly
+560px maximum (overriding the shared training stylesheet's 480px max-width),
+with larger crest/artwork, 16px inputs and a local Show/Hide password control.
+Password visibility resets on submit, sign-out, recovery and page restoration.
+The dashboard uses a scrollable touch drawer on tablets/phones, 44px+ controls,
+single-column profile/resources and more compact card/header layouts. Tests
+exercise ten desktop/tablet/mobile orientations with synthetic credentials and
+no backend traffic. No changes to the standalone authentication endpoint,
+account gates, Foundations styling or administration portal.
