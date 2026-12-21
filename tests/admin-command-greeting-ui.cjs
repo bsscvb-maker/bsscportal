@@ -9,7 +9,7 @@ try{
   await page.addInitScript(()=>{window.google={accounts:{oauth2:{initTokenClient:()=>({requestAccessToken(){}}),revoke(){}}}};});
   await context.route('**/*',async route=>{
    const u=new URL(route.request().url());
-   if(u.href==='https://www.googleapis.com/oauth2/v2/userinfo')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({email:'todd@example.test'})});
+   if(u.href==='https://www.googleapis.com/oauth2/v2/userinfo')return route.fulfill({status:route.request().method()==='OPTIONS'?204:200,headers:{'access-control-allow-origin':origin,'access-control-allow-headers':'authorization','access-control-allow-methods':'GET, OPTIONS'},contentType:'application/json',body:route.request().method()==='OPTIONS'?'':JSON.stringify({email:'todd@example.test'})});
    if(u.origin!==origin)return route.abort();
    const file=path.resolve(root,'.'+(u.pathname==='/'?'/index.html':decodeURIComponent(u.pathname)));
    if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.abort();
