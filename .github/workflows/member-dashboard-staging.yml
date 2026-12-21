@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: 22
       - name: Run authorization and route tests
-        run: node --test tests/club-member-dashboard-auth.test.cjs tests/member-dashboard-route.test.cjs
+        run: node --test tests/club-member-dashboard-auth.test.cjs tests/member-dashboard-route.test.cjs tests/portal-member-access-policy.test.cjs
       - name: Install locked dependencies
         run: npm ci --ignore-scripts
       - name: Build staged application
