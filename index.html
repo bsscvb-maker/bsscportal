@@ -2183,6 +2183,13 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
 #merchandiseCatalogFrame.catalog-placement-expanded{position:fixed!important;inset:0!important;margin:0!important;width:100vw!important;height:100dvh!important;min-height:0!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important;z-index:2147483000}
 </style>
 <link rel="stylesheet" href="bssc-responsive-refinement.css?v=20261219-header-qa2">
+<style>
+/* Command center only: accessible controls, matching the member dashboard's dark/red branding. */
+#dashboard .command-hero-copy h1{overflow-wrap:anywhere}
+#dashboard button:focus-visible,.mobile-app-nav button:focus-visible,.mobile-more-sheet button:focus-visible,.mobile-search-toggle:focus-visible,#menuToggle:focus-visible{outline:3px solid #f3cf73!important;outline-offset:2px}
+.mobile-more-sheet button{min-height:44px}
+@media(max-width:760px){body.portal-authenticated .mobile-app-nav button{min-height:44px}}
+</style>
 <script src="admin-command-greeting.js"></script>
 </head>
 <body>
@@ -2203,7 +2210,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       <div class="uptime-down-actions"><button id="dismissUptimeDownAlert" type="button">Dismiss</button><a href="https://dashboard.uptimerobot.com/monitors" target="_blank" rel="noopener">Open UptimeRobot</a></div>
     </section>
   </div>
-  <div class="app">
+  <div class="app" inert>
     <aside class="sidebar" id="sidebar">
       <button type="button" class="brand portal-home-link" data-portal-home aria-label="Bone Shakers SC Management Portal home"><div class="brand-mark portal-skull-mark"><img src="assets/club-skull.webp" alt=""></div><div class="brand-wordmark"><strong>Bone Shakers SC</strong><span>Management Portal</span></div></button>
       <nav class="nav"><button data-module="admin"><span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6l-.04.08V22h-4v-1.92A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1l-.08-.04H2v-4h1.92A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6l.04-.08V2h4v1.92A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.12.38.34.72.6 1l.08.04H22v4h-1.92A1.7 1.7 0 0 0 19.4 15Z"/></svg></span>Administration</button></nav>
@@ -2227,7 +2234,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
 
     <main class="main">
       <header class="topbar"><button class="mobile-page-refresh" id="mobilePageRefresh" type="button" aria-label="Refresh portal" title="Refresh portal">↻ <span>Refresh</span></button>
-        <div style="display:flex;align-items:center;gap:12px"><button class="menu-toggle" id="menuToggle" aria-label="Open navigation">☰</button><button type="button" class="page-title portal-home-link" data-portal-home aria-label="BSSC Management Portal home">BSSC Management Portal<small>One place for club operations</small></button></div>
+        <div style="display:flex;align-items:center;gap:12px"><button class="menu-toggle" id="menuToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">☰</button><button type="button" class="page-title portal-home-link" data-portal-home aria-label="BSSC Management Portal home">BSSC Management Portal<small>One place for club operations</small></button></div>
         <div class="portal-search" id="portalSearch"><label class="sr-only" for="portalSearchInput">Search the portal</label><input id="portalSearchInput" type="search" placeholder="Search people, transactions, orders…" autocomplete="off" aria-controls="portalSearchResults" aria-expanded="false"><div class="portal-search-panel" id="portalSearchResults" hidden></div></div>
         <div class="user"><button class="signout-btn" id="clubEmailButton" type="button" hidden>Email</button><span>Authorized user</span><button class="signout-btn" id="signOut">Sign out</button><button type="button" class="avatar portal-skull-avatar portal-home-link" data-portal-home aria-label="BoneShakers logo — home"><img src="assets/club-skull.webp" alt=""></button><div class="portal-build-row"><time class="portal-build-stamp" id="portalBuildStamp" hidden></time></div></div>
       </header>
@@ -10760,7 +10767,10 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
     });
     document.getElementById('membershipSectionPicker').addEventListener('change',savePortalView);
     document.getElementById('back').addEventListener('click', () => showModule('home'));
-    document.getElementById('menuToggle').addEventListener('click', () => sidebar.classList.toggle('open'));
+    const desktopMenuToggle=document.getElementById('menuToggle');
+    desktopMenuToggle.addEventListener('click', () => {sidebar.classList.toggle('open');desktopMenuToggle.setAttribute('aria-expanded',String(sidebar.classList.contains('open')));});
+    new MutationObserver(()=>desktopMenuToggle.setAttribute('aria-expanded',String(sidebar.classList.contains('open')))).observe(sidebar,{attributes:true,attributeFilter:['class']});
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&sidebar.classList.contains('open')){sidebar.classList.remove('open');if(desktopMenuToggle.offsetWidth)desktopMenuToggle.focus();}});
   
     const mobilePageRefresh=document.getElementById('mobilePageRefresh');
     if(mobilePageRefresh) mobilePageRefresh.addEventListener('click',()=>window.location.reload());
@@ -10768,10 +10778,11 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
     (function(){
       const mq=window.matchMedia('(max-width:760px)');
       const mainItems=[['home','⌂','Home'],['membership','♟','Members'],['bft','◇','BFT'],['records','▤','Records']];
-      let moreItems=[];
+      let moreItems=[],resetMobileSearch=()=>{};
+      const app=document.querySelector(".app");
       function authenticated(){return document.getElementById('authGate')?.classList.contains('hidden');}
       function current(){if(!document.getElementById('dashboard')?.classList.contains('hidden'))return 'home';return document.querySelector('.sidebar [data-module].active')?.dataset.module||'home';}
-      function sync(key=current()){document.querySelectorAll('[data-mobile-module]').forEach(b=>{const k=b.dataset.mobileModule;b.classList.toggle('active',k===key||(k==='more'&&moreItems.some(x=>x[0]===key)));});}
+      function sync(key=current()){document.querySelectorAll('[data-mobile-module]').forEach(b=>{const k=b.dataset.mobileModule;const selected=k===key||(k==='more'&&moreItems.some(x=>x[0]===key));b.classList.toggle('active',selected);if(k===key&&k!=='more')b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});}
       function closeMore(){document.querySelector('.mobile-more-sheet')?.classList.remove('open');document.querySelector('.mobile-app-nav [data-mobile-module="more"]')?.setAttribute('aria-expanded','false');sync();}
       function go(key){closeMore();const target=key==='home'?document.querySelector('.topbar [data-portal-home]'):document.querySelector('.sidebar [data-module="'+key+'"]');if(target){target.click();sync(key);}document.querySelector('.mobile-more-sheet')?.classList.remove('open');}
       function build(){
@@ -10789,6 +10800,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
           search.classList.toggle('mobile-search-open',open);toggle.setAttribute('aria-expanded',String(open));
           if(open)document.getElementById('portalSearchInput').focus();
         }
+        resetMobileSearch=()=>toggleSearch(false);
         toggle.onclick=()=>toggleSearch(toggle.getAttribute('aria-expanded')!=='true');
         search.before(toggle);
         document.addEventListener('keydown',event=>{if(event.key==='Escape'&&toggle.getAttribute('aria-expanded')==='true'){toggleSearch(false);toggle.focus()}});
@@ -10796,13 +10808,18 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
         nav.innerHTML=mainItems.map(([k,i,l])=>'<button type="button" data-mobile-module="'+k+'"><span class="mi">'+i+'</span><span>'+l+'</span></button>').join('')+'<button type="button" data-mobile-module="more"><span class="mi">•••</span><span>More</span></button>';
         const sheet=document.createElement('section');sheet.className='mobile-more-sheet';sheet.id='bsscMobileMore';sheet.setAttribute('aria-label','More modules');sheet.innerHTML='<h3>More modules</h3><div class="mobile-more-grid">'+moreItems.map(([k,l])=>'<button type="button" data-mobile-module="'+k+'">'+l+'</button>').join('')+'</div>';
         document.body.append(nav,sheet);
-        const more=nav.querySelector('[data-mobile-module="more"]');more.setAttribute('aria-controls',sheet.id);more.setAttribute('aria-expanded','false');nav.querySelectorAll('[data-mobile-module]').forEach(b=>b.onclick=()=>{if(b.dataset.mobileModule!=='more'){go(b.dataset.mobileModule);return;}if(sheet.classList.contains('open')){closeMore();return;}sheet.classList.add('open');more.setAttribute('aria-expanded','true');sync('more');});document.addEventListener('pointerdown',e=>{if(sheet.classList.contains('open')&&!sheet.contains(e.target)&&!nav.contains(e.target))closeMore();});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet.classList.contains('open')){closeMore();more.focus();}});
+        const more=nav.querySelector('[data-mobile-module="more"]');more.setAttribute('aria-controls',sheet.id);more.setAttribute('aria-expanded','false');nav.querySelectorAll('[data-mobile-module]').forEach(b=>b.onclick=()=>{if(b.dataset.mobileModule!=='more'){go(b.dataset.mobileModule);return;}if(sheet.classList.contains('open')){closeMore();return;}sheet.classList.add('open');more.setAttribute('aria-expanded','true');sync();more.classList.add('active');sheet.querySelector('button')?.focus();});document.addEventListener('pointerdown',e=>{if(sheet.classList.contains('open')&&!sheet.contains(e.target)&&!nav.contains(e.target))closeMore();});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet.classList.contains('open')){closeMore();more.focus();}});
         sheet.querySelectorAll('[data-mobile-module]').forEach(b=>b.onclick=()=>go(b.dataset.mobileModule));
         sync();
       }
       const gate=document.getElementById('authGate');
-      if(gate)new MutationObserver(()=>{if(authenticated())build();else document.body.classList.remove('portal-authenticated');}).observe(gate,{attributes:true,attributeFilter:['class']});
-      setTimeout(build,0);mq.addEventListener?.('change',()=>{if(mq.matches)build();else closeMore();});
+      function syncGate(){
+        const signedIn=authenticated();if(app)app.inert=!signedIn;
+        if(signedIn){build();return;}
+        closeMore();resetMobileSearch();document.body.classList.remove('portal-authenticated');
+      }
+      if(gate)new MutationObserver(syncGate).observe(gate,{attributes:true,attributeFilter:['class']});
+      setTimeout(syncGate,0);mq.addEventListener?.('change',()=>{if(mq.matches)build();else {closeMore();resetMobileSearch();}});
       document.addEventListener('click',e=>{if(e.target.closest('[data-module],[data-open],#back,#portalForward,[data-portal-home]'))setTimeout(()=>sync(),0);});
     })();
 
