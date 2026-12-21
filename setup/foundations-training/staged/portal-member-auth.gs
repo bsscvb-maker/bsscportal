@@ -148,13 +148,36 @@ function portalStandaloneDashboard_(input) {
   const matches=rows.filter(row=>String(row.Email||'').trim().toLowerCase()===context.identity.email);
   if(matches.length!==1||String(matches[0].Status).trim().toLowerCase()!=='active'||portalCurrentRosterYear_()!==context.year||!portalAccessStillConfigured_(context.config,context.identity.uid))return null;
   const row=matches[0],display=x=>String(x??'').trim().slice(0,100),dues=display(row['Dues Paid']).toLowerCase();
-  const settings=PropertiesService.getScriptProperties(),resources=[],announcements=[];
-  const url=String(settings.getProperty('BSSC_MEMBER_BYLAWS_URL')||'').trim();
-  if(/^https:\/\/drive\.google\.com\/file\/d\/[A-Za-z0-9_-]{10,}\/(?:view|preview)$/.test(url))
-    resources.push({title:'Club bylaws',description:'Official club governing document (Drive access required)',url});
+  const settings=PropertiesService.getScriptProperties(),resources=portalApprovedResources_(settings),announcements=[];
   const notice=String(settings.getProperty('BSSC_MEMBER_ANNOUNCEMENT')||'').trim();
   if(notice&&notice.length<=1500)announcements.push({message:notice});
   return {role:'member',profile:{firstName:display(row['First Name']),lastName:display(row['Last Name']),
     membershipType:display(row['Membership Type']),year:context.year,
     dues:['yes','true','paid'].includes(dues)?'Paid':['no','false','unpaid'].includes(dues)?'Not marked paid':'Not recorded'},resources,announcements};
+}
+
+// Curated server-side member resource registry. No destination appears in the signed-out HTML.
+// Configure URLs only after the owner has verified the exact destination and its independent access controls.
+function portalApprovedResources_(settings) {
+  const definitions=[
+    ['BYLAWS','Bylaws','Official club governing document','document'],
+    ['OPERATING_POLICIES','Operating Policies','Club policies and procedures','document'],
+    ['REQUIREMENTS_TO_SERVE','Requirements to Serve','Eligibility and service requirements','document'],
+    ['CLUB_EVENT_REQUEST','Club Event Request','Request an internal club event','form'],
+    ['INTERNAL_FUNDS_REQUEST','Internal Funds Request','Submit an internal funding request','form'],
+    ['JOIN_FUTURE_SHAKERS','Join Future Shakers','Future Shakers program application','form'],
+    ['RIDE_INCIDENT_REPORT','Ride Incident Report Form','Report a ride incident','form'],
+    ['RIDE_PROPOSAL','Ride Proposal Form','Propose a club ride','form'],
+    ['TALLY_SHEET','Tally Sheet','Submit a tally sheet','form']
+  ];
+  const doc=/^https:\/\/(?:drive\.google\.com\/file\/d\/[A-Za-z0-9_-]{10,}\/(?:view|preview)|docs\.google\.com\/document\/d\/[A-Za-z0-9_-]{10,}\/(?:view|preview))$/;
+  const form=/^https:\/\/(?:docs\.google\.com\/forms\/d\/(?:e\/)?[A-Za-z0-9_-]{10,}\/viewform|script\.google\.com\/(?:a\/macros\/boneshakerssocialclub\.com\/s|macros\/s)\/[A-Za-z0-9_-]{20,}\/exec)$/;
+  return definitions.flatMap(([key,title,description,category])=>{
+    const prefix='BSSC_MEMBER_RESOURCE_'+key;
+    const approved=settings.getProperty(prefix+'_VERIFIED')==='true';
+    const configured=String(settings.getProperty(prefix+'_URL')||'').trim();
+    // Preserve the already approved pilot bylaws setting; all new links require affirmative review.
+    const url=approved?configured:key==='BYLAWS'&&!configured?String(settings.getProperty('BSSC_MEMBER_BYLAWS_URL')||'').trim():'';
+    return (category==='document'?doc:form).test(url)?[{title,description,category,url}]:[];
+  });
 }

@@ -70,3 +70,14 @@ test('preflight is disabled in closed and pilot modes',()=>{
   assert.equal(env.portalPilotIdentityCheck_({idToken:token}),false);
  }
 });
+
+const allResourceKeys=['BYLAWS','OPERATING_POLICIES','REQUIREMENTS_TO_SERVE','CLUB_EVENT_REQUEST','INTERNAL_FUNDS_REQUEST','JOIN_FUTURE_SHAKERS','RIDE_INCIDENT_REPORT','RIDE_PROPOSAL','TALLY_SHEET'];
+const resourceSettings=Object.fromEntries(allResourceKeys.flatMap((key,i)=>[['BSSC_MEMBER_RESOURCE_'+key+'_VERIFIED','true'],['BSSC_MEMBER_RESOURCE_'+key+'_URL',i<3?'https://drive.google.com/file/d/synthetic-document-'+i+'/view':'https://docs.google.com/forms/d/e/synthetic-form-'+i+'/viewform']]));
+test('all nine reviewed resources are delivered only to an authorized active member',()=>{
+ const {env,session}=fixture({settings:resourceSettings});const data=session();assert.equal(data.resources.length,9);assert.equal(data.resources.filter(r=>r.category==='document').length,3);assert.equal(data.resources.filter(r=>r.category==='form').length,6);assert.ok(!env.doGet().html.includes('synthetic-document-'));assert.ok(!env.doGet().html.includes('synthetic-form-'));assert.equal(session({role:'member'}).resources,undefined);
+ assert.equal(fixture({settings:{...resourceSettings,BSSC_PORTAL_PILOT_UID:'another'}}).session().resources,undefined);
+});
+test('unverified or invalid destinations fail closed, even when client requests them',()=>{
+ const {session}=fixture({settings:{...resourceSettings,BSSC_MEMBER_RESOURCE_CLUB_EVENT_REQUEST_VERIFIED:'false',BSSC_MEMBER_RESOURCE_INTERNAL_FUNDS_REQUEST_URL:'https://evil.invalid/form',BSSC_MEMBER_RESOURCE_TALLY_SHEET_URL:'https://docs.google.com/forms/d/e/synthetic-form/viewform?edit=1',BSSC_MEMBER_RESOURCE_OPERATING_POLICIES_URL:'https://docs.google.com/forms/d/e/synthetic-form/viewform'}});
+ const data=session({idToken:token,resources:allResourceKeys});assert.equal(data.resources.length,5);assert.ok(!data.resources.some(r=>['Club Event Request','Internal Funds Request','Tally Sheet','Operating Policies'].includes(r.title)));
+});

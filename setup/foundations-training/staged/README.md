@@ -456,3 +456,7 @@ Planning and synthetic tests verify that a duplicate email cannot prevent
 independent account review for other unique members and that equal display
 labels never influence the identity decision. No aliases, invitations,
 accounts, registry changes, or additional access grants are created.
+
+## Member resource dashboard and branding — staging only
+
+The separate standalone sign-in uses the current .org club crest and Bikes for Tykes logo, dark theme, and general club wording. The authenticated dashboard uses the member's first name and Eastern-time greeting. The nine requested destinations are represented by a fixed server-side allowlist, grouped as documents and forms. For each key in portalApprovedResources_, the owner must privately set BSSC_MEMBER_RESOURCE_<KEY>_URL and BSSC_MEMBER_RESOURCE_<KEY>_VERIFIED=true only after verifying the exact destination, access restrictions, role entitlement, and form submission/receipt handling. Do not commit production URLs, publish internal files, broaden Google Drive or Apps Script access, or point to the retired .com navigation. The existing restricted pilot bylaws fallback remains intact. Missing or unverified destinations are omitted; no client can assign a resource or override policy. Tests exercise nine synthetic destinations, an unauthorized session, and unsafe links. No deployment or real resource submission is performed by these tests.
