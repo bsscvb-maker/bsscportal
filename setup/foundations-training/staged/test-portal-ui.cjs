@@ -6,7 +6,7 @@ const resources=names.map((title,i)=>({title,description:'Synthetic test only',c
 const fixture={role:'member',profile:{firstName:'Test',lastName:'Member',membershipType:'Full',dues:'Paid',year:'2027'},resources,announcements:[]};
 const mock='window.BSSC_STANDALONE_PORTAL_CONFIG={apiKey:"synthetic-test-key",recoveryEnabled:false};window.fetch=async()=>({ok:true,json:async()=>({idToken:"synthetic-token"})});window.google={script:{run:{withSuccessHandler(success){return {withFailureHandler(){return {portalMemberDashboardSession(input){success(input.idToken==="synthetic-token"?'+JSON.stringify(fixture)+':{error:"Denied"})}}}}}}}};';
 (async()=>{const browser=await chromium.launch({headless:true,args:['--no-sandbox']});const ctx=await browser.newContext();await ctx.route('**/*',route=>route.abort());const page=await ctx.newPage();fs.mkdirSync('staged/portal-ui-results',{recursive:true});
-for(const width of [1440,390,320]){
+for(const width of [1440,768,390,320]){
  await page.setViewportSize({width,height:900});await page.setContent(html.replace('/*PORTAL_CONFIG*/',mock),{waitUntil:'domcontentloaded'});
  await page.getByRole('heading',{name:'Welcome, BoneShaker.'}).waitFor();
  assert.equal(await page.locator('.portal-brand-logos img').count(),2);
@@ -20,6 +20,18 @@ for(const width of [1440,390,320]){
  for(const name of names)assert.equal(await page.getByRole('heading',{name,exact:true}).count(),1,name);
  assert.equal(await page.locator('a[href*="synthetic-document"]').count(),3);assert.equal(await page.locator('a[href*="synthetic-form"]').count(),6);
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ const menu=page.getByRole('button',{name:'Dashboard menu'});
+ if(width<=650){
+  assert(await menu.isVisible());assert.equal(await menu.getAttribute('aria-expanded'),'false');
+  await menu.click();assert.equal(await menu.getAttribute('aria-expanded'),'true');
+  assert(await page.getByRole('navigation',{name:'Dashboard sections'}).isVisible());
+  await page.getByRole('button',{name:'Club documents',exact:true}).click();
+  assert.equal(await menu.getAttribute('aria-expanded'),'false');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'club-documents');
+  await menu.click();await page.keyboard.press('Escape');
+  assert.equal(await menu.getAttribute('aria-expanded'),'false');assert(await menu.evaluate(e=>e===document.activeElement));
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ }else{assert.equal(await menu.isVisible(),false);}
  await page.screenshot({path:'staged/portal-ui-results/dashboard-'+width+'.png',fullPage:true});
  await page.getByRole('button',{name:'Sign out'}).click();await page.getByRole('heading',{name:'Welcome, BoneShaker.'}).waitFor();assert.equal(await page.locator('a[href*="synthetic-form"]').count(),0);
  console.log('PASS',width,'dark login, both logo elements, personalized greeting, nine member-resource cards and logout');
