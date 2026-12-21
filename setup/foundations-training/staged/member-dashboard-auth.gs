@@ -26,6 +26,11 @@ function clubMemberSession_(input) {
   }
   // Validate the provider token and private binding; ignore any submitted email or role.
   const identity = memberIdentity_(input,false);
+  const settings = PropertiesService.getScriptProperties();
+  const pilotUid = String(settings.getProperty('BSSC_MEMBER_DASHBOARD_PILOT_UID') || '').trim();
+  const fullRollout = settings.getProperty('BSSC_MEMBER_DASHBOARD_ROLLOUT') === 'all-active';
+  // Pilot is closed unless the verified provider UID matches a server-only allowlist entry.
+  if (!fullRollout && (!pilotUid || identity.uid !== pilotUid)) throw new TrainingError('Member dashboard access is not available for this account.',403);
   const book = SpreadsheetApp.openById(LMS_BOOK);
   const enrolled = lmsUser_(book,identity.email);
   if (enrolled.row[0] !== identity.enrollmentId) throw new TrainingError('Access unavailable. Contact the club administrator.',403);

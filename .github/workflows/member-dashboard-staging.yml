@@ -28,3 +28,12 @@ jobs:
         run: npm run build
       - name: Build staged service without deploying
         run: npm run build:service
+      - name: Preserve verified build for pilot review
+        uses: actions/upload-artifact@v4
+        with:
+          name: bssc-member-dashboard-pilot
+          path: |
+            setup/foundations-training/dist/
+            setup/foundations-training/service/Code.gs
+          retention-days: 3
+          if-no-files-found: error
