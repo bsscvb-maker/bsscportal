@@ -246,3 +246,27 @@ property, sheet, mail or deployment mutations are made by the diagnostic.
 Remove its temporary HEAD file after testing; do not deploy it. This does
 not establish email ownership of any other member, and it does not replace
 a real non-pilot valid-identity rejection test or member-controlled verification.
+
+## Disposable verified non-member test (editor only)
+
+`portal-disposable-test.gs` is excluded from both deployment packages. It
+requires separate explicit owner approval for a single, unused, owner-controlled
+email address and one test verification message. Verify absence in the complete
+Firebase list before running, and never use an existing member's identity.
+The helper demands one approved pilot binding, unchanged pilot mode and closed
+recovery, and confirms the test email is absent from both current and next-year
+rosters (all statuses). It generates a random disposable password in execution
+memory and creates only that test identity, verifies unverified-token denial,
+and sends one provider-managed verification message. It places only that
+temporary test refresh token and UID in script cache with a 15-minute expiry;
+no passwords, tokens, actual test email or UID are committed or logged.
+After the owner-controlled verification email is confirmed, refresh the
+token and verify the real provider identity before testing the normal member
+endpoint. The valid verified non-pilot identity must receive no private data.
+Delete only the fresh test account after a provider lookup matches its exact
+UID/email, remove cached state and the temporary HEAD file, and verify the
+provider list returns to baseline. On inconclusive cleanup, use the owner
+console to remove only the confirmed disposable UID. No member activation,
+roster/registry writes, invitation or deployment. This is a test-account
+verification message, not a club invitation. Existing member passwords and
+the shared Firebase configuration remain unchanged. Do not run at scale.
