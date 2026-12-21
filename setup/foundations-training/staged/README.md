@@ -390,3 +390,44 @@ Do not change deployment access, sharing, DNS, provider settings, real test
 identities or public navigation during this staging phase. Review:
 https://developers.google.com/apps-script/guides/web and
 https://developers.google.com/apps-script/guides/html/communication .
+
+## Live synthetic hosting compatibility evidence — December 20, 2026
+
+The disposable `portal-synthetic-transport-probe.gs` source is kept for
+reproducibility only. It must never be included in either application build
+or copied into the real member service. It contains fixed synthetic decisions,
+no Firebase configuration, credentials, roster, Sheets, mail, or club data.
+No Google/Firebase account was created or invited.
+
+A separate club-owned Apps Script project was briefly deployed as a web app
+with access set to Anyone and execution as the deployment owner, using only
+this synthetic source. An independent browser opened the live endpoint without
+a club Google sign-in interaction; the server-side HTML-service RPC returned
+the expected denied, allowed-as-member-only, and incorrect-evidence-denied
+responses. The connected browser initially encountered a Drive error on its
+multi-account redirect; the independent browser followed the workspace
+canonical domain URL and passed all three checks. Future acceptance must
+verify the exact .org handoff URL in both signed-out and multi-account
+browsers; do not assume all URL aliases are equivalent.
+
+The single synthetic deployment was archived immediately after the test,
+and the independent browser reload then returned Page Not Found, confirming
+the temporary URL was no longer serving the test. The private synthetic
+project may remain as an audit record, with no active working public endpoint.
+No existing deployment, production permission, provider, member record,
+account, recovery setting, or public navigation was changed.
+
+This provides actual hosting-transport compatibility evidence, not a live
+Firebase member login or production readiness attestation. Before making any
+member data accessible through an anonymous transport, independently review
+the restricted runtime's public entry points, execution-account scopes and
+resource access, abuse limits, and end-to-end identity isolation. Test an
+approved owner-only real login without a club Google sign-in in a separately
+approved isolated environment; leave the existing owner-only version 4
+and version 27 unchanged.
+
+The test suite checks that this synthetic probe cannot enter either build
+and enumerates the intended public standalone function declarations
+(`doGet`, `portalMemberDashboardSession`, `portalMemberRequestRecovery`);
+only those public calls are intended. This source-level regression check is
+not a substitute for live provider and hosting security review.
