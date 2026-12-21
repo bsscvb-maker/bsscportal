@@ -4,6 +4,7 @@
   let dialog;
   let state;
   let openRequest = 0;
+  let emailReaderSession;
   const legacy = new URLSearchParams(location.search);
   const legacyId = legacy.get('minutes');
   const legacyToken = legacy.get('via');
@@ -1077,7 +1078,7 @@
     const metrics = [
       ['Emails sent', rows.length, 'Emails sent with a tracked link.', rows],
       ['Links opened', opened.length, 'How many of those links were opened at least once.', opened],
-      ['Link open rate', rate(opened.length, rows.length), 'The percent of sent links that were opened.', rows,
+      ['Link open rate', subject === 'message' && rows.length ? (100 * opened.length / rows.length).toFixed(2) + '%' : rate(opened.length, rows.length), 'The percent of sent links that were opened.', rows,
         row => row.firstOpenedAt ? (subject === 'message' ? 'Link opened' : 'Opened') : (subject === 'message' ? 'No recorded link visit' : 'Still unopened')],
       ['Typical wait to open', durationLabel(openingSpread(rows).median), 'Time from sending to opening. Half the waits were shorter and half were longer.',
         rows.filter(row => openingDelay(row) !== null), row => durationLabel(openingDelay(row))],
@@ -1544,7 +1545,7 @@
   }
 
   async function downloadApprovedPdf(record) {
-    const result = await request('approvedPdf', {id: record.id});
+    const result = await request('approvedPdf', {id: record.id, ...(emailReaderSession ? {session: emailReaderSession} : {})});
     const bytes = Uint8Array.from(atob(result.data), byte => byte.charCodeAt(0));
     const url = URL.createObjectURL(new Blob([bytes], {type: 'application/pdf'}));
     const link = element('a');
@@ -2276,7 +2277,8 @@
 
   function drawClubEmailPreview(data, preview, mailbox) {
     const body = screen('Confirm email', data.sender);
-    const copy = panel(data.subject);
+    const copy = panel('Private message — ' + data.subject);
+    copy.append(element('p', 'Only a notification and a private link are sent to each inbox. The following message is visible after the recipient opens their private link.'));
     if (preview.bodyHtml) {
       const formatted = element('div', '', 'club-mail-rich-preview');
       formatted.append(emailRichFragment(parseEmailRich(preview.bodyHtml)));
@@ -2541,7 +2543,7 @@
       shownTime(row.sentAt), shownTime(row.firstOpenedAt), durationLabel(openingDelay(row)), shownTime(row.lastViewedAt),
       row.visits || 0, Math.max(0, (row.visits || 0) - 1), durationLabel(row.viewingSeconds == null ? null : 1000 * row.viewingSeconds),
       row.scrollDepth == null ? '—' : row.scrollDepth + '%', row.pdfDownloads || 0])));
-    body.append(controls, copy, element('p', 'Only visits to the private “Open on the web” link count here. People can read or reply to the email in their inbox without recording a link visit.'),
+    body.append(controls, copy, element('p', record.deliveryMode === 'private-notification-v2' ? 'Inbox notifications contain no message body. Access is counted after a recipient deliberately opens the private message. Reading time and scroll depth are estimates, not proof of comprehension.' : 'Legacy statistics: recorded private-link visits only. Earlier delivery formats and tracking behavior may differ; historical counts are unchanged.'),
       dashboardCards(rows, 'message'), timeline, details);
   }
 
@@ -2783,8 +2785,35 @@
   if (reader) {
     const status = document.getElementById('minutes-reader-status');
     if (emailReader) status.textContent = 'Loading your message…';
-    request('get').then(({record}) => {
+    request('get').then(async ({record, requiresActivation}) => {
       document.title = record.title + ' | BoneShakers Social Club';
+      const session = crypto.randomUUID();
+      if (emailReader && requiresActivation) {
+        status.textContent = '';
+        const gate = panel(record.title);
+        gate.append(element('p', 'You have a private message from BoneShakers Social Club. Opening the message records your access, estimated active viewing time, scroll progress and PDF requests for authorized club leadership.'));
+        const feedback = element('p');
+        feedback.setAttribute('role', 'status');
+        let resolveActivation;
+        const activated = new Promise(resolve => { resolveActivation = resolve; });
+        const open = button('Read your message', async event => {
+          if (!event.isTrusted || open.disabled || document.hidden) return;
+          open.disabled = true;
+          feedback.textContent = 'Opening message…';
+          try {
+            const result = await request('openMessage', {session});
+            gate.remove();
+            resolveActivation(result.record);
+          } catch (error) {
+            feedback.textContent = 'Unable to open your message. Please try again.';
+            open.disabled = false;
+          }
+        }, true);
+        gate.append(open, feedback);
+        document.querySelector('main').append(gate);
+        record = await activated;
+      }
+      if (emailReader) emailReaderSession = session;
       status.textContent = '';
       const page = publishedMinutesPage(record, true);
       const notice = element('p', 'This private link records visits, estimated active viewing time, scroll progress and PDF requests for club leadership.');
@@ -2793,7 +2822,6 @@
         status.hidden = true;
         main.append(page, notice);
       } else main.append(notice, page);
-      const session = crypto.randomUUID();
       let seconds = 0, depth = 0, last = performance.now(), activity = last;
       const measure = () => {
         const now = performance.now();
