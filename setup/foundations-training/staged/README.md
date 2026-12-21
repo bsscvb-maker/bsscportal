@@ -498,3 +498,10 @@ has already applied and verified the exact proposed changes in the roster.
 Rejected requests leave the roster untouched. Closing the pending item
 makes a new request possible; the member receives the latest review status.
 This helper is not an authenticated administrator dashboard integration.
+
+Roster header verification confirms that both annual sheets use Director
+Position separately from Membership Type. The dashboard now prefers that
+verified current-year position over the optional UID-specific fallback.
+Dues mapping recognizes Yes, Exempt and 1/2 in addition to unpaid/missing;
+a waived balance is not portrayed as a cash payment. No real roster values
+or member identifiers were added to the repository.

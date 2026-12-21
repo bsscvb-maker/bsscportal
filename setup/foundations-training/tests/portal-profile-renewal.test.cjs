@@ -1,9 +1,9 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const src=fs.readFileSync(path.join(__dirname,'../staged/portal-member-auth.gs'),'utf8');
 function fixture({nextRows,enabled=true,authorized=true}={}){
- const uid='synthetic-member',email='member@example.invalid',props={BSSC_MEMBER_PROFILE_ENABLED:'true',BSSC_MEMBER_PROFILE_REQUESTS_ENABLED:String(enabled),['BSSC_MEMBER_CURRENT_OFFICE_'+uid]:JSON.stringify({year:'2026',title:'President'})};
+ const uid='synthetic-member',email='member@example.invalid',props={BSSC_MEMBER_PROFILE_ENABLED:'true',BSSC_MEMBER_PROFILE_REQUESTS_ENABLED:String(enabled),['BSSC_MEMBER_CURRENT_OFFICE_'+uid]:JSON.stringify({year:'2026',title:'Director'})};
  const settings={getProperty:k=>props[k],setProperty:(k,v)=>props[k]=v,getProperties:()=>({...props}),deleteProperty:k=>delete props[k]};
- const row={Email:email,Status:'Active','First Name':'Example','Last Name':'Member','Membership Type':'Past President','Dues Paid':'No','Phone':'555-0100','Address':'1 Example Street','City':'Example','State':'VA','Zip':'00000','Road Name':'Example','Date of Birth':36526,'Start Year':2020};
+ const row={Email:email,Status:'Active','First Name':'Example','Last Name':'Member','Membership Type':'Past President','Director Position':'President','Dues Paid':'No','Phone':'555-0100','Address':'1 Example Street','City':'Example','State':'VA','Zip':'00000','Road Name':'Example','Date of Birth':36526,'Start Year':2020};
  const context={identity:{uid,email},year:'2026',config:{}};
  const env=vm.createContext({TIME_ZONE:'America/New_York',LMS_BOOK:'synthetic-book',PropertiesService:{getScriptProperties:()=>settings},Utilities:{formatDate:(_d,_tz,f)=>f==='yyyy-MM-dd'?'2026-12-20':'2026',getUuid:()=> 'synthetic-request'},LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})}});
  vm.runInContext(src,env);
@@ -41,4 +41,9 @@ test('private approval verifies roster changes before resolving; rejection never
  assert.equal(f.env.portalAdminResolveProfileRequest_('synthetic-member','synthetic-request','Approved').status,'Approved');
  assert.equal(f.profile().pendingProfileRequest,null);assert.equal(f.profile().lastProfileReview.status,'Approved');
  f.request({city:'Other City'});assert.equal(f.env.portalAdminResolveProfileRequest_('synthetic-member','synthetic-request','Rejected').status,'Rejected');assert.equal(f.row.City,'New City');
+});
+
+test('roster exempt and half dues statuses display accurately',()=>{
+ assert.equal(fixture({nextRows:[{Email:'member@example.invalid',Status:'Active','Dues Paid':'Exempt'}]}).profile().renewal.status,'Exempt');
+ assert.equal(fixture({nextRows:[{Email:'member@example.invalid',Status:'Active','Dues Paid':'1/2'}]}).profile().renewal.status,'Partially paid');
 });

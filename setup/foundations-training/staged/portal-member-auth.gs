@@ -146,7 +146,7 @@ function portalStandaloneDashboard_(input) {
   // and active status on the fresh roster snapshot before releasing any fields.
   const settings=PropertiesService.getScriptProperties();
   const enhanced=settings.getProperty('BSSC_MEMBER_PROFILE_ENABLED')==='true';
-  const rows=portalReadTable_(LMS_BOOK,context.year,['Email','Status','First Name','Last Name','Membership Type','Dues Paid'],enhanced?['Phone','Address','City','State','Zip','Road Name','Date of Birth','Start Date','Start Year']:[]);
+  const rows=portalReadTable_(LMS_BOOK,context.year,['Email','Status','First Name','Last Name','Membership Type','Dues Paid'],enhanced?['Phone','Address','City','State','Zip','Road Name','Date of Birth','Start Date','Start Year','Director Position']:[]);
   const matches=rows.filter(row=>String(row.Email||'').trim().toLowerCase()===context.identity.email);
   if(matches.length!==1||String(matches[0].Status).trim().toLowerCase()!=='active'||portalCurrentRosterYear_()!==context.year||!portalAccessStillConfigured_(context.config,context.identity.uid))return null;
   const row=matches[0],display=x=>String(x??'').trim().slice(0,100),dues=display(row['Dues Paid']).toLowerCase();
@@ -155,7 +155,7 @@ function portalStandaloneDashboard_(input) {
   if(notice&&notice.length<=1500)announcements.push({message:notice});
   const result={role:'member',profile:{firstName:display(row['First Name']),lastName:display(row['Last Name']),
     membershipType:display(row['Membership Type']),year:context.year,
-    dues:['yes','true','paid'].includes(dues)?'Paid':['no','false','unpaid'].includes(dues)?'Not marked paid':'Not recorded'},resources,announcements};
+    dues:portalDuesStatus_(dues)},resources,announcements};
   if(enhanced){portalAddProfileDetails_(result,context,row,settings);}
   if(portalCurrentRosterYear_()!==context.year||!portalAccessStillConfigured_(context.config,context.identity.uid))return null;
   return result;
@@ -202,7 +202,7 @@ function portalRenewalCycle_(isoDate) {
 }
 function portalDuesStatus_(value) {
   const x=String(value??'').trim().toLowerCase();
-  return ['yes','true','paid'].includes(x)?'Paid':['no','false','unpaid'].includes(x)?'Not marked paid':'Not recorded';
+  return ['yes','true','paid'].includes(x)?'Paid':['exempt','waived'].includes(x)?'Exempt':['1/2','half','partial','partially paid'].includes(x)?'Partially paid':['no','false','unpaid'].includes(x)?'Not marked paid':'Not recorded';
 }
 function portalRenewalForMember_(context,row) {
   const cycle=portalRenewalCycle_(Utilities.formatDate(new Date(),TIME_ZONE,'yyyy-MM-dd'));
@@ -238,12 +238,14 @@ function portalAddProfileDetails_(result,context,row,settings){
   result.contactDetails={email:context.identity.email,dateOfBirth:portalProfileDate_(row['Date of Birth']),memberSince:portalProfileDate_(row['Start Date'])||text(row['Start Year'])};
   for(const key of fields)if(key!=='membershipType')result.contactDetails[key]=text(row[PORTAL_PROFILE_FIELDS_[key][0]]);
   result.renewal=portalRenewalForMember_(context,row);
-  // Office is a separately administrator-verified, calendar-year assignment,
-  // never inferred from a historical membership classification or client input.
+  // The roster's verified Director Position is distinct from membership type.
+  // Never derive office from a historical classification or browser input.
+  const offices=['President','Vice President','Secretary','Treasurer','Director','Sergeant-at-Arms','Road Captain','Tail Gunner','Goodwill Ambassador'];
+  const rosterOffice=offices.find(v=>v.toLowerCase()===text(row['Director Position']).toLowerCase());
+  if(rosterOffice)result.profile.currentOffice=rosterOffice;
   try{
     const office=JSON.parse(settings.getProperty('BSSC_MEMBER_CURRENT_OFFICE_'+context.identity.uid)||'null');
-    const allowed=['President','Vice President','Secretary','Treasurer','Director','Sergeant-at-Arms','Road Captain','Tail Gunner','Goodwill Ambassador'];
-    if(office?.year===context.year&&allowed.includes(office.title))result.profile.currentOffice=office.title;
+    if(!rosterOffice&&office?.year===context.year&&offices.includes(office.title))result.profile.currentOffice=office.title;
   }catch(_){}
   result.profileRequestsEnabled=settings.getProperty('BSSC_MEMBER_PROFILE_REQUESTS_ENABLED')==='true';
   result.editableFields=fields;
