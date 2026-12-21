@@ -24,5 +24,6 @@ test('synthetic hosting probe stays outside both service builds; standalone serv
  const modules=[...matches[1].matchAll(/'([^']+\.gs)'/g)].map(m=>m[1]);
  assert.deepEqual(modules,['portal-member-access-policy.gs','portal-member-auth.gs','portal-recovery.gs','portal-service.gs']);
  const publicFunctions=modules.flatMap(f=>[...fs.readFileSync(path.join(dir,f),'utf8').matchAll(/^function\s+(\w+)\s*\(/gm)].map(m=>m[1]).filter(name=>!name.endsWith('_')));
- assert.deepEqual(publicFunctions.sort(),['doGet','portalMemberDashboardSession','portalMemberRequestRecovery'].sort());
+ assert.deepEqual(publicFunctions.sort(),['doGet','portalMemberDashboardSession','portalMemberRequestRecovery','portalMemberSubmitProfileRequest'].sort());
 });
+

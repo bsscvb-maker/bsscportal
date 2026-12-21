@@ -17,3 +17,9 @@ function portalMemberDashboardSession(input){
     return result?.role==='member'?result:{error:'Members Only is unavailable for this account.'};
   }catch(_){return {error:'Members Only is unavailable for this account.'};}
 }
+
+
+function portalMemberSubmitProfileRequest(input){
+  try{return portalSubmitProfileRequest_(input)||{error:"Profile change request unavailable."};}
+  catch(_){return {error:"Profile change request unavailable."};}
+}

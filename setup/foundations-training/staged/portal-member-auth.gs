@@ -66,7 +66,7 @@ function portalVerifiedIdentity_(token, config) {
       c.auth_time<Number(u.validSince)) return null;
   return {verified:true,revoked:false,emailVerified:true,uid:u.localId,email:norm(u.email),authTime:c.auth_time};
 }
-function portalReadTable_(bookId, sheetName, required) {
+function portalReadTable_(bookId, sheetName, required, optional = []) {
   // Advanced Sheets API supports a read-only OAuth scope, unlike
   // SpreadsheetApp.openById. Only server-selected book/sheet names are used.
   if (typeof bookId !== 'string' || !bookId || typeof sheetName !== 'string' || !sheetName) throw Error('Missing required private table');
@@ -82,7 +82,7 @@ function portalReadTable_(bookId, sheetName, required) {
     return index;
   });
   return rows.slice(1).filter(row=>row.some(x=>x!==''&&x!==null)).map(row=>
-    Object.fromEntries(required.map((key,i)=>[key,row[indexes[i]]])));
+    Object.fromEntries([...required.map((key,i)=>[key,row[indexes[i]]]),...optional.flatMap(key=>{const i=headers.indexOf(key);return i>=0&&headers.lastIndexOf(key)===i?[[key,row[i]??'']]:[];})]));
 }
 function portalCurrentRosterYear_() {
   return Utilities.formatDate(new Date(),TIME_ZONE,'yyyy');
@@ -144,16 +144,21 @@ function portalStandaloneDashboard_(input) {
   if(!context)return null;
   // Read only the current member's approved display fields. Recheck identity
   // and active status on the fresh roster snapshot before releasing any fields.
-  const rows=portalReadTable_(LMS_BOOK,context.year,['Email','Status','First Name','Last Name','Membership Type','Dues Paid']);
+  const settings=PropertiesService.getScriptProperties();
+  const enhanced=settings.getProperty('BSSC_MEMBER_PROFILE_ENABLED')==='true';
+  const rows=portalReadTable_(LMS_BOOK,context.year,['Email','Status','First Name','Last Name','Membership Type','Dues Paid'],enhanced?['Phone','Address','City','State','Zip','Road Name','Date of Birth','Start Date','Start Year']:[]);
   const matches=rows.filter(row=>String(row.Email||'').trim().toLowerCase()===context.identity.email);
   if(matches.length!==1||String(matches[0].Status).trim().toLowerCase()!=='active'||portalCurrentRosterYear_()!==context.year||!portalAccessStillConfigured_(context.config,context.identity.uid))return null;
   const row=matches[0],display=x=>String(x??'').trim().slice(0,100),dues=display(row['Dues Paid']).toLowerCase();
-  const settings=PropertiesService.getScriptProperties(),resources=portalApprovedResources_(settings),announcements=[];
+  const resources=portalApprovedResources_(settings),announcements=[];
   const notice=String(settings.getProperty('BSSC_MEMBER_ANNOUNCEMENT')||'').trim();
   if(notice&&notice.length<=1500)announcements.push({message:notice});
-  return {role:'member',profile:{firstName:display(row['First Name']),lastName:display(row['Last Name']),
+  const result={role:'member',profile:{firstName:display(row['First Name']),lastName:display(row['Last Name']),
     membershipType:display(row['Membership Type']),year:context.year,
     dues:['yes','true','paid'].includes(dues)?'Paid':['no','false','unpaid'].includes(dues)?'Not marked paid':'Not recorded'},resources,announcements};
+  if(enhanced){portalAddProfileDetails_(result,context,row,settings);}
+  if(portalCurrentRosterYear_()!==context.year||!portalAccessStillConfigured_(context.config,context.identity.uid))return null;
+  return result;
 }
 
 // Curated server-side member resource registry. No destination appears in the signed-out HTML.
@@ -180,4 +185,136 @@ function portalApprovedResources_(settings) {
     const url=approved?configured:key==='BYLAWS'&&!configured?String(settings.getProperty('BSSC_MEMBER_BYLAWS_URL')||'').trim():'';
     return (category==='document'?doc:form).test(url)?[{title,description,category,url}]:[];
   });
+}
+
+
+
+// Separate renewal cycle; authentication still uses the calendar-year active
+// roster. The next cycle begins on the first Tuesday of November (Eastern).
+function portalFirstTuesday_(year) {
+  const day=1+(2-new Date(Date.UTC(year,10,1)).getUTCDay()+7)%7;
+  return String(year)+'-11-'+String(day).padStart(2,'0');
+}
+function portalRenewalCycle_(isoDate) {
+  const year=Number(isoDate.slice(0,4)), deadline=portalFirstTuesday_(year);
+  const renewalYear=isoDate>=deadline?year+1:year;
+  return {year:String(renewalYear),deadline:portalFirstTuesday_(renewalYear-1),nextDeadline:portalFirstTuesday_(renewalYear)};
+}
+function portalDuesStatus_(value) {
+  const x=String(value??'').trim().toLowerCase();
+  return ['yes','true','paid'].includes(x)?'Paid':['no','false','unpaid'].includes(x)?'Not marked paid':'Not recorded';
+}
+function portalRenewalForMember_(context,row) {
+  const cycle=portalRenewalCycle_(Utilities.formatDate(new Date(),TIME_ZONE,'yyyy-MM-dd'));
+  let dues='Not recorded';
+  if(cycle.year===context.year)dues=portalDuesStatus_(row['Dues Paid']);
+  else{
+    try{
+      const rows=portalReadTable_(LMS_BOOK,cycle.year,['Email','Status','Dues Paid']);
+      const matches=rows.filter(r=>String(r.Email||'').trim().toLowerCase()===context.identity.email);
+      if(matches.length===1&&String(matches[0].Status||'').trim().toLowerCase()==='active')dues=portalDuesStatus_(matches[0]['Dues Paid']);
+    }catch(_){ /* No fallback to a different year's payment. */ }
+  }
+  return {...cycle,status:dues};
+}
+const PORTAL_PROFILE_FIELDS_={phone:['Phone',35],address:['Address',180],city:['City',80],state:['State',60],zip:['Zip',20],roadName:['Road Name',80],membershipType:['Membership Type',80]};
+function portalProfileRequestKey_(uid){return 'BSSC_MEMBER_PROFILE_REQUEST_'+uid;}
+function portalProfileDate_(value){
+  if(typeof value==='number'&&Number.isFinite(value)&&value>=2&&value<100000){
+    return new Date(Date.UTC(1899,11,30)+Math.floor(value)*86400000).toISOString().slice(0,10);
+  }
+  return String(value??'').trim().slice(0,100);
+}
+function portalOwnPending_(settings,uid){
+  const raw=settings.getProperty(portalProfileRequestKey_(uid));
+  if(!raw)return null;
+  const record=JSON.parse(raw);
+  if(record.uid!==uid||typeof record.id!=='string'||record.status!=='Pending review')throw Error('Invalid request');
+  return {id:record.id,status:record.status};
+}
+function portalAddProfileDetails_(result,context,row,settings){
+  const text=x=>String(x??'').trim().slice(0,180);
+  const fields=Object.keys(PORTAL_PROFILE_FIELDS_).filter(k=>Object.hasOwn(row,PORTAL_PROFILE_FIELDS_[k][0]));
+  result.contactDetails={email:context.identity.email,dateOfBirth:portalProfileDate_(row['Date of Birth']),memberSince:portalProfileDate_(row['Start Date'])||text(row['Start Year'])};
+  for(const key of fields)if(key!=='membershipType')result.contactDetails[key]=text(row[PORTAL_PROFILE_FIELDS_[key][0]]);
+  result.renewal=portalRenewalForMember_(context,row);
+  // Office is a separately administrator-verified, calendar-year assignment,
+  // never inferred from a historical membership classification or client input.
+  try{
+    const office=JSON.parse(settings.getProperty('BSSC_MEMBER_CURRENT_OFFICE_'+context.identity.uid)||'null');
+    const allowed=['President','Vice President','Secretary','Treasurer','Director','Sergeant-at-Arms','Road Captain','Tail Gunner','Goodwill Ambassador'];
+    if(office?.year===context.year&&allowed.includes(office.title))result.profile.currentOffice=office.title;
+  }catch(_){}
+  result.profileRequestsEnabled=settings.getProperty('BSSC_MEMBER_PROFILE_REQUESTS_ENABLED')==='true';
+  result.editableFields=fields;
+  result.pendingProfileRequest=portalOwnPending_(settings,context.identity.uid);
+  try{const review=JSON.parse(settings.getProperty('BSSC_MEMBER_PROFILE_LAST_REVIEW_'+context.identity.uid)||'null');if(review?.uid===context.identity.uid&&['Approved','Rejected'].includes(review.status))result.lastProfileReview={id:review.id,status:review.status};}catch(_){}
+}
+function portalSubmitProfileRequest_(input){
+  const settings=PropertiesService.getScriptProperties();
+  if(settings.getProperty('BSSC_MEMBER_PROFILE_ENABLED')!=='true'||settings.getProperty('BSSC_MEMBER_PROFILE_REQUESTS_ENABLED')!=='true')return null;
+  // Every mutation revalidates identity; no browser-supplied email, UID, year,
+  // office, date of birth, role, status or dues changes are accepted.
+  const context=portalAuthorizedContext_(input);
+  if(!context)return null;
+  const changes=input?.changes;
+  if(!changes||typeof changes!=='object'||Array.isArray(changes))return null;
+  const keys=Object.keys(changes);
+  if(!keys.length||keys.length>7||keys.some(k=>!Object.hasOwn(PORTAL_PROFILE_FIELDS_,k)))return null;
+  const rows=portalReadTable_(LMS_BOOK,context.year,['Email','Status','Membership Type'],Object.values(PORTAL_PROFILE_FIELDS_).map(f=>f[0]).filter(f=>f!=='Membership Type'));
+  const matches=rows.filter(r=>String(r.Email||'').trim().toLowerCase()===context.identity.email);
+  if(matches.length!==1||String(matches[0].Status||'').trim().toLowerCase()!=='active')return null;
+  const row=matches[0],validated={};
+  for(const key of keys){
+    const [column,max]=PORTAL_PROFILE_FIELDS_[key],value=changes[key];
+    if(!Object.hasOwn(row,column)||typeof value!=='string'||value.length>max||/[\x00-\x1F\x7F]/.test(value)||/^[=+@-]/.test(value.trim())&&key!=='phone')return null;
+    const next=value.trim(),old=String(row[column]??'').trim();
+    if(key==='phone'&&next&&!/^[+()\d .xX-]{7,35}$/.test(next))return null;
+    if(key==='membershipType'&&!next)return null;
+    if(next!==old)validated[key]={from:old.slice(0,180),to:next};
+  }
+  if(!Object.keys(validated).length)return null;
+  const lock=LockService.getScriptLock();if(!lock.tryLock(5000))return null;
+  try{
+    if(settings.getProperty('BSSC_MEMBER_PROFILE_REQUESTS_ENABLED')!=='true'||!portalAccessStillConfigured_(context.config,context.identity.uid)||portalCurrentRosterYear_()!==context.year)return null;
+    const existing=portalOwnPending_(settings,context.identity.uid);
+    if(existing)return existing; // one outstanding request, replay-safe; no overwrite
+    const id=Utilities.getUuid();
+    const record={id,uid:context.identity.uid,email:context.identity.email,year:context.year,changes:validated,status:'Pending review',createdAt:new Date().toISOString()};
+    settings.setProperty(portalProfileRequestKey_(context.identity.uid),JSON.stringify(record));
+    return {id,status:record.status};
+  }finally{lock.releaseLock();}
+}
+// Owner/editor-only script helper, not callable via google.script.run. The
+// web administrator reviews in the private project, never in public GitHub.
+// Approval and actual roster writes remain separate administrative operations.
+function portalAdminPendingProfileRequests_(){
+  const all=PropertiesService.getScriptProperties().getProperties();
+  return Object.keys(all).filter(k=>k.startsWith('BSSC_MEMBER_PROFILE_REQUEST_')).map(k=>JSON.parse(all[k]));
+}
+// Private editor-only review helper. A web administrator must update the
+// official roster through the existing administration process first. Approval
+// is recorded only after an exact own-row comparison confirms that update.
+// Rejection changes no roster fields. Archive is bounded to latest review per UID.
+function portalAdminResolveProfileRequest_(uid,id,decision){
+  if(typeof uid!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(uid)||typeof id!=='string'||!['Approved','Rejected'].includes(decision))throw Error('Invalid review');
+  const settings=PropertiesService.getScriptProperties(),lock=LockService.getScriptLock();
+  if(!lock.tryLock(5000))throw Error('Review busy');
+  try{
+    const key=portalProfileRequestKey_(uid),raw=settings.getProperty(key);
+    if(!raw)throw Error('Request not found');
+    const record=JSON.parse(raw);
+    if(record.uid!==uid||record.id!==id||record.status!=='Pending review')throw Error('Request changed');
+    if(decision==='Approved'){
+      if(record.year!==portalCurrentRosterYear_())throw Error('Review the current roster year first');
+      const cols=Object.keys(record.changes).map(k=>PORTAL_PROFILE_FIELDS_[k][0]);
+      const rows=portalReadTable_(LMS_BOOK,record.year,['Email','Status',...cols]);
+      const matches=rows.filter(r=>String(r.Email||'').trim().toLowerCase()===record.email);
+      if(matches.length!==1||String(matches[0].Status||'').trim().toLowerCase()!=='active'||Object.keys(record.changes).some(k=>String(matches[0][PORTAL_PROFILE_FIELDS_[k][0]]??'').trim()!==record.changes[k].to))throw Error('Apply and verify the approved roster corrections first');
+    }
+    const reviewed={id,uid,status:decision,reviewedAt:new Date().toISOString()};
+    settings.setProperty('BSSC_MEMBER_PROFILE_LAST_REVIEW_'+uid,JSON.stringify(reviewed));
+    settings.deleteProperty(key);
+    return {id,status:decision};
+  }finally{lock.releaseLock();}
 }

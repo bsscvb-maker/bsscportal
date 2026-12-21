@@ -460,3 +460,41 @@ accounts, registry changes, or additional access grants are created.
 ## Member resource dashboard and branding — staging only
 
 The separate standalone sign-in uses the current .org club crest and Bikes for Tykes logo, dark theme, and general club wording. The authenticated dashboard uses the member's first name and Eastern-time greeting. The nine requested destinations are represented by a fixed server-side allowlist, grouped as documents and forms. For each key in portalApprovedResources_, the owner must privately set BSSC_MEMBER_RESOURCE_<KEY>_URL and BSSC_MEMBER_RESOURCE_<KEY>_VERIFIED=true only after verifying the exact destination, access restrictions, role entitlement, and form submission/receipt handling. Do not commit production URLs, publish internal files, broaden Google Drive or Apps Script access, or point to the retired .com navigation. The existing restricted pilot bylaws fallback remains intact. Missing or unverified destinations are omitted; no client can assign a resource or override policy. Tests exercise nine synthetic destinations, an unauthorized session, and unsafe links. No deployment or real resource submission is performed by these tests.
+
+
+## Member dashboard redesign, profile request and renewal cycle (staging)
+The standalone UI uses the shared red/black/white member-home component, with
+a sidebar and responsive menu, personal status and digital ID, approved
+resources and a distinct annual renewal display. Private sources for
+attendance, directory, recognition, votes, member perks and gallery are not
+wired; those modules state their availability rather than fabricate data.
+No card QR code/verification endpoint is claimed.
+Set private owner-managed BSSC_MEMBER_PROFILE_ENABLED=true only in an approved
+isolated deployment to enable the new own-record fields and renewal display.
+The roster authorization year remains the current Eastern calendar year;
+renewal display advances at the first Tuesday of November and reads the
+specific next-year row, never using past dues as proof. Current office can be
+set from a separately verified officer assignment as
+BSSC_MEMBER_CURRENT_OFFICE_<UID>={"year":"2026","title":"President"} (example
+syntax only; update year/title from actual appointment, never commit UIDs).
+Membership type remains a distinct roster field even if historical.
+Enable BSSC_MEMBER_PROFILE_REQUESTS_ENABLED=true only after the administrator
+has agreed to privately review requests. Each verified member can submit only
+phone/address/city/state/ZIP/road-name/membership-type corrections; original
+roster values stay unchanged. One outstanding request per UID is stored in
+private script properties by the locked server-side endpoint. The private
+project's authorized editors can inspect portalAdminPendingProfileRequests_()
+and independently reconcile an approved correction with the roster. No email
+delivery, management-portal queue view, or automated roster write is enabled
+yet. Do not publish or expose the private request store. The existing
+read-only spreadsheet scope, member-only role, owner/cohort gates, and
+Foundations/admin connections remain unchanged. The new RPC requires a
+verified own-member session and owner feature flags. Before live use,
+establish queue ownership, retention, administrator review and resolution,
+real login/device acceptance, and verify all roster headers.
+The editor-only portalAdminResolveProfileRequest_(uid,id,decision) helper
+records an Approved outcome only after the existing administrator workflow
+has already applied and verified the exact proposed changes in the roster.
+Rejected requests leave the roster untouched. Closing the pending item
+makes a new request possible; the member receives the latest review status.
+This helper is not an authenticated administrator dashboard integration.

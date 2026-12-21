@@ -1,5 +1,5 @@
 // Separate in-memory client, never uses or writes Foundations credentials.
-export function createPortalSignIn({apiKey,fetcher,authorize}) {
+export function createPortalSignIn({apiKey,fetcher,authorize,submitProfile}) {
   let token=null, generation=0;
   const denied=()=>Error('Unable to open Members Only. Check your sign-in or contact the club.');
   function signOut(){token=null;generation++;}
@@ -36,5 +36,13 @@ export function createPortalSignIn({apiKey,fetcher,authorize}) {
       return session;
     }catch(_){if(attempt===generation)signOut();throw denied();}
   }
-  return {signIn, signOut, loadSession};
+  async function requestProfileChanges(changes){
+    const attempt=generation,current=token;
+    if(!current||typeof submitProfile!=='function')throw denied();
+    const result=await submitProfile({idToken:current,changes});
+    if(attempt!==generation||token!==current||result?.status!=='Pending review')throw denied();
+    return result;
+  }
+  return {signIn, signOut, loadSession, requestProfileChanges};
 }
+

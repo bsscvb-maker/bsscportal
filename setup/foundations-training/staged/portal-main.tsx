@@ -1,6 +1,7 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import ClubMemberDashboard from '../src/club-member-dashboard';
+import {mountMemberHome} from './member-home.mjs';
+import './member-home.css';
 import {createPortalSignIn} from './portal-signin.mjs';
 import {createPortalSessionState} from './portal-session-state.mjs';
 import '../src/style.css';
@@ -13,10 +14,18 @@ function callPortal(name:string,payload:any):Promise<any>{
   const rpc=runner.withSuccessHandler(resolve).withFailureHandler(reject);
   if(name==='session')rpc.portalMemberDashboardSession(payload);
   else if(name==='recovery')rpc.portalMemberRequestRecovery(payload);
+  else if(name==='profile')rpc.portalMemberSubmitProfileRequest(payload);
   else reject(Error('Unsupported request'));
  });
 }
-const client=createPortalSignIn({apiKey:config.apiKey,fetcher:window.fetch.bind(window),authorize:(payload:any)=>callPortal('session',payload)});
+const client=createPortalSignIn({apiKey:config.apiKey,fetcher:window.fetch.bind(window),authorize:(payload:any)=>callPortal('session',payload),submitProfile:(payload:any)=>callPortal('profile',payload)});
+function MemberHome({session,onSignOut}:{session:any;onSignOut:()=>void}){
+ const host=useRef<HTMLDivElement>(null),controller=useRef<any>(null),signOut=useRef(onSignOut);
+ signOut.current=onSignOut;
+ useEffect(()=>{controller.current=mountMemberHome(host.current!,session,{onSignOut:()=>signOut.current(),onRequest:changes=>client.requestProfileChanges(changes)});return()=>controller.current?.destroy();},[]);
+ useEffect(()=>{controller.current?.update(session)},[session]);
+ return <div ref={host}/>;
+}
 function StandalonePortal(){
  const [session,setSession]=useState<any>(null),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[recovering,setRecovering]=useState(false),[notice,setNotice]=useState('');
  const submitGeneration=useRef(0);
@@ -55,7 +64,8 @@ function StandalonePortal(){
   finally{if(attempt===submitGeneration.current){setPassword('');setBusy(false)}}
  }
  function leave(){submitGeneration.current++;lifecycle.clear();setEmail('');setPassword('');setError('');setNotice('');setBusy(false)}
- if(signedIn)return <ClubMemberDashboard sessionSnapshot={session} standalone onSignOut={leave}/>;
+ if(signedIn)return <MemberHome session={session} onSignOut={leave}/>;
  return <div className="portal-login-bg"><main className="loading sign-in-page portal-member-signin"><div className="portal-brand-logos"><img src="https://boneshakerssocialclub.org/assets/public-media/8d4694992a84c49f04a6daa2.png" alt="BoneShakers Social Club"/><img src="https://boneshakerssocialclub.org/assets/bft-pocket-artwork.webp" alt="Bikes for Tykes"/></div><p className="eyebrow">MEMBERS ONLY</p><h1>{recovering?'Recover your account':'Welcome, BoneShaker.'}</h1><p className="sign-in-help">{recovering?'Enter your roster email. Your existing BSSC password is shared with Foundations; a completed reset changes it for both.':'Sign in to your club member account using your roster email and existing password.'}</p>{error&&<p role="alert" className="account-notice">{error}</p>}{notice&&<p role="status" className="account-notice">{notice}</p>}<form onSubmit={submit}><label className="member-label">Email address<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} disabled={busy} required/></label>{!recovering&&<label className="member-label">Password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} disabled={busy} required/></label>}<button className="primary" disabled={busy}>{busy?(recovering?'Requesting…':'Verifying membership…'):(recovering?'Request reset instructions':'Sign in')}</button></form>{config.recoveryEnabled===true&&<button type="button" className="sign-in-back" disabled={busy} onClick={()=>{setPassword('');setError('');setNotice('');setRecovering(!recovering)}}>{recovering?'Back to sign in':'Forgot your password?'}</button>}<a className="sign-in-back" href="https://boneshakerssocialclub.org/contact.html" target="_top">Need account help? Contact the club.</a><a className="sign-in-back" href="https://boneshakerssocialclub.org/" target="_top">Public website</a></main></div>
 }
 createRoot(document.getElementById('root')!).render(<StandalonePortal/>);
+
