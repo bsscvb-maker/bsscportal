@@ -30,11 +30,11 @@ for(const [width,height] of [[1920,1080],[1440,900],[1024,768],[820,1180],[768,1
  await page.getByLabel('Email address').fill('test@example.invalid');await page.getByLabel('Password',{exact:true}).fill('synthetic-password');await page.getByRole('button',{name:'Sign in',exact:true}).click();
  await page.getByRole('heading',{name:/Good (morning|afternoon|evening), Test\./}).waitFor();
  const nav=page.getByRole('navigation',{name:'Member sections'});
- const go=async label=>{if(width<=900)await page.getByRole('button',{name:'Dashboard menu'}).click();await nav.getByRole('button',{name:label,exact:true}).click();};
+ const go=async label=>{if(width<=900)await page.getByRole('button',{name:'Dashboard menu',exact:true}).click();await nav.getByRole('button',{name:label,exact:true}).click();};
  assert.equal(await page.locator('a[href*="admin.html"],a[href*="/bsscportal/index.html"]').count(),0);
  assert.equal(await page.getByRole('button',{name:'Sign out'}).count(),1);
  if(width<=900){
-  const menu=page.getByRole('button',{name:'Dashboard menu'});
+  const menu=page.getByRole('button',{name:'Dashboard menu',exact:true});
   await menu.click();assert.equal(await menu.getAttribute('aria-expanded'),'true');
   assert(await nav.isVisible());assert.equal(await page.locator('.mh-sidebar').evaluate(e=>getComputedStyle(e).position),'fixed');
   await page.getByRole('button',{name:'Close dashboard menu',exact:true}).click();
