@@ -22,7 +22,7 @@
 <meta name="apple-mobile-web-app-title" content="BoneShakers">
 
 <style>html.bssc-session-pending #authGate{display:none!important}</style><script>
-try{const saved=JSON.parse(localStorage.getItem('bssc-google-session-edit-v2')||'null');if(saved?.accessToken&&Date.now()<saved.expiresAt&&Date.now()-saved.lastActivity<60*60*1000)document.documentElement.classList.add('bssc-session-pending')}catch{}
+try{const saved=new URLSearchParams(location.search).get('reauth')==='1'?null:JSON.parse(localStorage.getItem('bssc-google-session-edit-v2')||'null');if(saved?.accessToken&&Date.now()<saved.expiresAt&&Date.now()-saved.lastActivity<60*60*1000)document.documentElement.classList.add('bssc-session-pending')}catch{}
 </script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <link rel="icon" type="image/png" sizes="128x128" href="bssc-favicon.png?v=1">
@@ -2553,6 +2553,9 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
     }
 
     function restoreSession() {
+      // A fresh entry from the .org Administration page must never resume a cached token.
+      // Do not revoke or clear other portal tabs' sessions.
+      if (new URLSearchParams(location.search).get('reauth') === '1') return false;
       try {
         const session = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
         if (!session?.accessToken || Date.now() >= session.expiresAt || Date.now() - session.lastActivity >= IDLE_TIMEOUT_MS) {
@@ -2610,6 +2613,12 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
         await new Promise(resolve => requestAnimationFrame(resolve));
         gate.classList.add('hidden');
         setAuthLoading(false);
+        // After an explicit successful login, ordinary reloads may resume the new session.
+        const entryUrl = new URL(location.href);
+        if (entryUrl.searchParams.get('reauth') === '1') {
+          entryUrl.searchParams.delete('reauth');
+          history.replaceState(history.state, '', entryUrl.href);
+        }
       } catch(error) {
         setAuthLoading(false);
         document.getElementById('authError').textContent=error.message || 'The portal could not finish loading. Please try again.';
@@ -2691,7 +2700,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
           await finishPortalLogin();
           }
         });
-        tokenClient.requestAccessToken({prompt: 'consent'});
+        tokenClient.requestAccessToken({prompt: new URLSearchParams(location.search).get('reauth') === '1' ? 'select_account consent' : 'consent'});
       } catch (error) {
         setAuthLoading(false);
         errorEl.textContent = 'Google sign-in could not start. Please tap Sign in again.';
