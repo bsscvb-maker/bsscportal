@@ -146,7 +146,7 @@ function portalStandaloneDashboard_(input) {
   // and active status on the fresh roster snapshot before releasing any fields.
   const settings=PropertiesService.getScriptProperties();
   const enhanced=settings.getProperty('BSSC_MEMBER_PROFILE_ENABLED')==='true';
-  const rows=portalReadTable_(LMS_BOOK,context.year,['Email','Status','First Name','Last Name','Membership Type','Dues Paid'],enhanced?['Phone','Address','City','State','Zip','Road Name','Date of Birth','Start Date','Start Year','Director Position']:[]);
+  const rows=portalReadTable_(LMS_BOOK,context.year,['Email','Status','First Name','Last Name','Membership Type','Dues Paid'],enhanced?['Phone','Address','City','State','Zip','Road Name','Date of Birth','Start Date','Start Year','Director Position','Member Classification','Tenure','Year Count','Code of Conduct Signed','Waiver']:[]);
   const matches=rows.filter(row=>String(row.Email||'').trim().toLowerCase()===context.identity.email);
   if(matches.length!==1||String(matches[0].Status).trim().toLowerCase()!=='active'||portalCurrentRosterYear_()!==context.year||!portalAccessStillConfigured_(context.config,context.identity.uid))return null;
   const row=matches[0],display=x=>String(x??'').trim().slice(0,100),dues=display(row['Dues Paid']).toLowerCase();
@@ -156,7 +156,7 @@ function portalStandaloneDashboard_(input) {
   const result={role:'member',profile:{firstName:display(row['First Name']),lastName:display(row['Last Name']),
     membershipType:display(row['Membership Type']),year:context.year,
     dues:portalDuesStatus_(dues)},resources,announcements};
-  if(enhanced){portalAddProfileDetails_(result,context,row,settings);}
+  if(enhanced){portalAddProfileDetails_(result,context,row,settings);if(settings.getProperty('BSSC_MEMBER_ATTENDANCE_ENABLED')==='true'){try{result.attendanceSummary=portalOwnAttendance_(context,row);}catch(_){} }}
   if(portalCurrentRosterYear_()!==context.year||!portalAccessStillConfigured_(context.config,context.identity.uid))return null;
   return result;
 }
@@ -238,6 +238,11 @@ function portalAddProfileDetails_(result,context,row,settings){
   result.contactDetails={email:context.identity.email,dateOfBirth:portalProfileDate_(row['Date of Birth']),memberSince:portalProfileDate_(row['Start Date'])||text(row['Start Year'])};
   for(const key of fields)if(key!=='membershipType')result.contactDetails[key]=text(row[PORTAL_PROFILE_FIELDS_[key][0]]);
   result.renewal=portalRenewalForMember_(context,row);
+  result.profile.classification=text(row['Member Classification']);
+  result.profile.tenure=text(row['Tenure']);
+  result.profile.yearsOfMembership=text(row['Year Count']);
+  result.profile.codeOfConduct=text(row['Code of Conduct Signed']);
+  result.profile.waiver=text(row['Waiver']);
   // The roster's verified Director Position is distinct from membership type.
   // Never derive office from a historical classification or browser input.
   const offices=['President','Vice President','Secretary','Treasurer','Director','Sergeant-at-Arms','Road Captain','Tail Gunner','Goodwill Ambassador'];
@@ -319,4 +324,39 @@ function portalAdminResolveProfileRequest_(uid,id,decision){
     settings.deleteProperty(key);
     return {id,status:decision};
   }finally{lock.releaseLock();}
+}
+
+// Read the existing year-specific attendance sheet, never the admin overview.
+// The authenticated roster identity must match one unique attendance row by
+// email AND names. No caller-selected member, sheet or year can be supplied.
+function portalOwnAttendance_(context,rosterRow){
+  if(!/^20\d{2}$/.test(context.year))return null;
+  const response=Sheets.Spreadsheets.Values.get(LMS_BOOK,"'"+context.year+"-Attendance'",{majorDimension:'ROWS',valueRenderOption:'FORMATTED_VALUE'});
+  const rows=response.values;
+  if(!Array.isArray(rows)||!Array.isArray(rows[0]))return null;
+  const header=rows[0].map(x=>String(x??'').trim());
+  const unique=key=>header.indexOf(key)>=0&&header.indexOf(key)===header.lastIndexOf(key)?header.indexOf(key):-1;
+  const email=unique('Email'),first=unique('First Name'),last=unique('Last Name'),total=unique(context.year+' Events Attended'),tier=unique('Participation Tier');
+  if([email,first,last,total,tier].some(i=>i<0))return null;
+  const norm=x=>String(x??'').trim().toLowerCase();
+  const matches=rows.slice(1).filter(r=>norm(r[email])===context.identity.email);
+  if(matches.length!==1)return null;
+  const own=matches[0];
+  if(norm(own[first])!==norm(rosterRow['First Name'])||norm(own[last])!==norm(rosterRow['Last Name']))return null;
+  const countText=String(own[total]??'').trim();
+  if(!/^\d{1,3}$/.test(countText))return null;
+  const count=Number(countText),events=[];
+  const today=Utilities.formatDate(new Date(),TIME_ZONE,'yyyy-MM-dd');
+  for(let i=0;i<header.length;i++){
+    if(norm(own[i])!=='yes')continue;
+    const match=/^(.+?)\s*\n\s*(\d{1,2})[/-](\d{1,2})[/-](20\d{2})\s*$/s.exec(header[i]);
+    if(!match||match[4]!==context.year)continue;
+    const m=Number(match[2]),d=Number(match[3]),y=Number(match[4]),date=new Date(Date.UTC(y,m-1,d));
+    if(date.getUTCMonth()!==m-1||date.getUTCDate()!==d)continue;
+    const iso=date.toISOString().slice(0,10);
+    if(iso>today)continue;
+    events.push({title:match[1].trim().slice(0,150),date:iso});
+  }
+  events.sort((a,b)=>b.date.localeCompare(a.date)||a.title.localeCompare(b.title));
+  return {year:context.year,count,label:count+' event'+(count===1?'':'s'),tier:String(own[tier]??'').trim().slice(0,80),events,matchedEventCount:events.length};
 }

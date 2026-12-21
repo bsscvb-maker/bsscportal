@@ -47,3 +47,16 @@ test('roster exempt and half dues statuses display accurately',()=>{
  assert.equal(fixture({nextRows:[{Email:'member@example.invalid',Status:'Active','Dues Paid':'Exempt'}]}).profile().renewal.status,'Exempt');
  assert.equal(fixture({nextRows:[{Email:'member@example.invalid',Status:'Active','Dues Paid':'1/2'}]}).profile().renewal.status,'Partially paid');
 });
+
+test('attendance links only the unique verified roster email and exact name; no other member records returned',()=>{
+ const f=fixture(),date='2026-12-20';
+ const header=['First Name','Last Name','Email','Ride A\n12/1/2026','Ride B\n12/2/2026','Future\n12/31/2026','2026 Events Attended','Participation Tier'];
+ const self=['Example','Member','member@example.invalid','Yes','No','Yes','1','Active'];
+ const other=['Other','Person','other@example.invalid','Yes','Yes','Yes','3','Other tier'];
+ let values=[header,self,other]; f.env.Sheets={Spreadsheets:{Values:{get:()=>({values})}}};
+ const summary=f.env.portalOwnAttendance_(f.context,f.row);
+ assert.equal(summary.count,1);assert.equal(summary.events.length,1);assert.equal(summary.events[0].title,'Ride A');assert.ok(!JSON.stringify(summary).includes('other@example.invalid'));
+ values=[header,self,self];assert.equal(f.env.portalOwnAttendance_(f.context,f.row),null);
+ values=[header,['Wrong','Person',...self.slice(2)]];assert.equal(f.env.portalOwnAttendance_(f.context,f.row),null);
+ values=[header,other];assert.equal(f.env.portalOwnAttendance_(f.context,f.row),null);
+});
