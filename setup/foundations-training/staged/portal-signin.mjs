@@ -7,9 +7,12 @@ export function createPortalSignIn({apiKey,fetcher,authorize}) {
     signOut();
     const attempt=generation;
     try {
-      if(!apiKey||typeof email!=='string'||typeof password!=='string'||!email.trim()||!password)throw denied();
+      const username=typeof email==='string'?email.trim():'';
+      // Display names are never credential selectors, even if two members
+      // happen to share the same initial and surname.
+      if(!apiKey||username.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(username)||username.split('@').length!==2||typeof password!=='string'||!password)throw denied();
       const response=await fetcher('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+encodeURIComponent(apiKey),{
-        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email.trim(),password,returnSecureToken:true}),redirect:'error',cache:'no-store',credentials:'omit'});
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:username,password,returnSecureToken:true}),redirect:'error',cache:'no-store',credentials:'omit'});
       if(!response.ok)throw denied();
       const data=await response.json();
       if(typeof data.idToken!=='string'||!data.idToken||generation!==attempt)throw denied();

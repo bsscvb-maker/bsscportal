@@ -431,3 +431,28 @@ and enumerates the intended public standalone function declarations
 (`doGet`, `portalMemberDashboardSession`, `portalMemberRequestRecovery`);
 only those public calls are intended. This source-level regression check is
 not a substitute for live provider and hosting security review.
+
+## Shared-email exception and sign-in identifier
+
+An owner-confirmed shared-email household is an account-readiness exception,
+not authorization to combine identities or alter either membership record.
+Preserve both roster rows and all training history. Leave the duplicate
+address blocked from automatic provisioning, password setup, and private
+portal binding; proceed with independent dry-run reviews for other uniquely
+matched active accounts. Do not remove or change an address just to make
+a batch look ready. A future separately verified distinct account identity
+is required before granting each person individual access.
+
+Use the member's individual roster email as the actual Firebase sign-in
+username. First-initial/last-name formats may be display labels, never
+authentication selectors or recovery destinations. Name collisions, changing
+names and shared emails must not be resolved by guessing, joining accounts,
+or adding a public name-to-email lookup. The standalone client rejects
+non-email identifiers before contacting Firebase, preserves the supplied
+password, and retains the existing generic error response. Existing
+member passwords and Foundations sign-in are unchanged.
+
+Planning and synthetic tests verify that a duplicate email cannot prevent
+independent account review for other unique members and that equal display
+labels never influence the identity decision. No aliases, invitations,
+accounts, registry changes, or additional access grants are created.

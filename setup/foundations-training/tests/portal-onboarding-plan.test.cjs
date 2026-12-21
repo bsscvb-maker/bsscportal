@@ -50,3 +50,32 @@ test('partial evidence does not prevent safe planning for other categories',()=>
  for(const emailVerified of [undefined,'unknown','true',1])
   assert.equal(plan({providerAccounts:[{...account,emailVerified}],ownerApproved:true}).step,'blocked');
 });
+test('shared-email exception leaves other unique members independently reviewable without writes or invitations',()=>{
+ const shared='shared@example.invalid',a='a@example.invalid',b='b@example.invalid',c='c@example.invalid';
+ const rows=[
+  {email:shared,status:'Active',memberId:'synthetic-1',name:'A. Shared'},
+  {email:shared.toUpperCase(),status:'Active',memberId:'synthetic-2',name:'B. Shared'},
+  {email:a,status:'Active',name:'T. Example'},
+  {email:b,status:'Active',name:'T. Example'},
+  {email:c,status:'Active',name:'C. Example'}
+ ];
+ const accounts=[
+  {...account,uid:'shared-uid',email:shared},
+  {...account,uid:'unique-a',email:a,emailVerified:null},
+  {...account,uid:'unique-b',email:b,passwordConfigured:false}
+ ];
+ const input={...base,roster:rows,providerAccounts:accounts,registry:[]};
+ const before=JSON.stringify(input);
+ for(const e of [shared,shared.toUpperCase()]){
+  const result=planPortalAccountSetup({...input,email:e,ownerApproved:true});
+  assert.equal(result.step,'blocked');
+ }
+ for(const [e,step] of [[a,'obtain-email-verification-evidence'],[b,'prepare-password-setup'],[c,'prepare-new-account']]){
+  // This synthetic approval tests the planner only, not a live grant.
+  const result=planPortalAccountSetup({...input,email:e,ownerApproved:true});
+  assert.equal(result.step,step);
+  assert.equal(result.grants,0);assert.equal(result.invitations,0);assert.equal(result.accountWrites,0);
+  assert.equal(planPortalAccountSetup({...input,email:e}).step,'await-owner-approval');
+ }
+ assert.equal(JSON.stringify(input),before);
+});

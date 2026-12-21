@@ -36,3 +36,11 @@ test('identity-only preflight never establishes a member session or retains an I
  assert.deepEqual(await client.signIn('x@y.invalid','password'),{pilotIdentityVerified:true});
  await assert.rejects(client.loadSession());assert.equal(calls.length,1);
 });
+test('display-name aliases are not credential selectors and do not trigger provider requests',async()=>{
+ const {client,calls}=fixture();
+ for(const alias of ['T. Example','T.Example','texample','t@example','t@@example.invalid','x'.repeat(250)+'@example.invalid']){
+  await assert.rejects(client.signIn(alias,'test-password'));
+  await assert.rejects(client.loadSession());
+ }
+ assert.equal(calls.length,0);
+});
