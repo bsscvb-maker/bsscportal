@@ -56,7 +56,7 @@ for(const [width,height] of [[1920,1080],[1440,900],[1024,768],[820,1180],[768,1
  assert.equal(await page.getByLabel('Phone number',{exact:false}).inputValue(),'555-0100');
  await go('Dues & Payments');await noOverflow();
  await go('Member Directory');await noOverflow();
- await go('Dashboard');await noOverflow();assert.equal(await page.locator('.mh-attendance-number').textContent(),'4');assert.equal(await page.locator('.mh-feature-grid .mh-mini-card').count(),1);assert.equal(await page.locator('.mh-stats button[data-page="Membership Card"]').count(),0);assert.equal(await page.locator('.mh-month-chart .mh-month').count(),12);
+ await go('Dashboard');await noOverflow();assert.equal(await page.locator('.mh-attendance-number').textContent(),'4');assert.equal(await page.locator('.mh-feature-grid .mh-mini-card').count(),1);assert.equal(await page.locator('.mh-stats button[data-page="Membership Card"]').count(),0);assert.equal(await page.locator('.mh-month-chart .mh-month').count(),12);assert.deepEqual(await page.locator('.mh-attendance-breakdown strong').allTextContents(),['2','1','1']);
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await page.screenshot({path:'staged/portal-ui-results/dashboard-'+width+'.png',fullPage:true});
  await page.getByRole('button',{name:'Sign out'}).click();await page.getByRole('heading',{name:'Welcome, BoneShaker.'}).waitFor();assert(await page.getByLabel('Password',{exact:true}).evaluate(e=>e.type==='password'&&e.value===''));assert.equal(await page.locator('a[href*="synthetic-form"]').count(),0);
