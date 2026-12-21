@@ -30,3 +30,9 @@ test('late response cannot restore signed-out credentials',async()=>{
  let release;const {client}=fixture({authorize:()=>new Promise(r=>release=r)});
  const pending=client.signIn('x@y.invalid','password');await new Promise(r=>setImmediate(r));client.signOut();release({role:'member'});await assert.rejects(pending);await assert.rejects(client.loadSession());
 });
+
+test('identity-only preflight never establishes a member session or retains an ID token',async()=>{
+ const {client,calls}=fixture({authorize:async()=>({pilotIdentityVerified:true})});
+ assert.deepEqual(await client.signIn('x@y.invalid','password'),{pilotIdentityVerified:true});
+ await assert.rejects(client.loadSession());assert.equal(calls.length,1);
+});

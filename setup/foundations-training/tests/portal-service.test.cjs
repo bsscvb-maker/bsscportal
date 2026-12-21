@@ -13,8 +13,8 @@ function fixture(overrides={}){
  PropertiesService:{getScriptProperties:()=>({getProperty:k=>settings[k]})},
  HtmlService:{createHtmlOutput:html=>({html,setTitle(){return this},addMetaTag(){return this}})},
  Utilities:{base64DecodeWebSafe:s=>Buffer.from(s,'base64url'),newBlob:b=>({getDataAsString:()=>b.toString('utf8')}),formatDate:()=> '2027'},
- UrlFetchApp:{fetch:()=>({getResponseCode:()=>200,getContentText:()=>JSON.stringify({users:[{localId:uid,email,emailVerified:true,disabled:false,validSince:String(now-100)}]})})},
- Sheets:{Spreadsheets:{Values:{get:(id,range,options)=>({values:id==='private-registry'?[headers,[uid,email,'active',true,true,now-100]]:overrides.roster??roster})}}}});
+ UrlFetchApp:{fetch:()=>({getResponseCode:()=>overrides.httpStatus??200,getContentText:()=>JSON.stringify({users:[{localId:uid,email,emailVerified:true,disabled:false,validSince:String(now-100)}]})})},
+ Sheets:{Spreadsheets:{Values:{get:(id,range,options)=>({values:id==='private-registry'?(overrides.registry??[headers,[uid,email,'active',true,true,now-100]]):overrides.roster??roster})}}}});
  for(const f of ['portal-member-access-policy.gs','portal-member-auth.gs','portal-service.gs'])vm.runInContext(fs.readFileSync(path.join(dir,f),'utf8'),env);
  return {env,session:(input={idToken:token})=>JSON.parse(JSON.stringify(env.portalMemberDashboardSession(input)))};
 }
@@ -49,4 +49,24 @@ test('standalone deployment manifest requests only spreadsheet read and provider
  assert.match(source,/Sheets\.Spreadsheets\.Values\.get\(/);
  assert.doesNotMatch(source,/SpreadsheetApp\.openById\(/);
  assert.doesNotMatch(source,/Sheets\.Spreadsheets\.Values\.(update|append|clear|batchUpdate)\(/);
+});
+
+test('identity-only preflight proves a verified pilot with empty registry but never releases a session',()=>{
+ const {env,session}=fixture({settings:{BSSC_PORTAL_AUTH_MODE:'preflight'},registry:[headers]});
+ assert.match(env.doGet().html,/fake-key/);
+ assert.deepEqual(session(),{pilotIdentityVerified:true});
+ assert.equal(env.portalStandaloneDashboard_({idToken:token}),null);
+ assert.deepEqual(session({role:'admin',pilotIdentityVerified:true}),{error:'Members Only is unavailable for this account.'});
+});
+test('preflight denies non-pilot, inactive, duplicates, nonempty registry and rejected provider',()=>{
+ for(const opts of [{settings:{BSSC_PORTAL_PILOT_UID:'other'}},{roster:[roster[0],[email,'Inactive']]},{roster:[...roster,roster[1]]},{registry:[headers,[uid,email,'active',true,true,0]]},{httpStatus:401}]){
+  const result=fixture({registry:[headers],...opts,settings:{BSSC_PORTAL_AUTH_MODE:'preflight',...opts.settings}}).session();
+  assert.deepEqual(result,{error:'Members Only is unavailable for this account.'});
+ }
+});
+test('preflight is disabled in closed and pilot modes',()=>{
+ for(const mode of ['closed','pilot']){
+  const {env}=fixture({settings:{BSSC_PORTAL_AUTH_MODE:mode},registry:[headers]});
+  assert.equal(env.portalPilotIdentityCheck_({idToken:token}),false);
+ }
 });

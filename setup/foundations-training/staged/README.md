@@ -118,3 +118,15 @@ read/write spreadsheet permission. The read-only scope still covers spreadsheets
 accessible by the executing Google account; consent and real service verification
 are required before any pilot use. Keep the private registry blank until the
 pilot's actual password-provider token proves verified email ownership.
+
+## Identity-only staging preflight
+
+An explicitly enabled `preflight` mode is available solely for the owner-only
+isolated project. The private account registry must be empty. The existing
+password account must pass Firebase token verification, the configured single
+pilot UID and a unique active current-year roster match. A successful test
+returns only `pilotIdentityVerified: true`; it grants no role or dashboard data,
+retains no token, and writes nothing. The owner may then bind only the verified
+pilot in the private registry before switching to `pilot` mode. No roster or
+training writes, invitations, password resets, or public deployment are allowed
+by this flow. Return to `closed` if any check fails.

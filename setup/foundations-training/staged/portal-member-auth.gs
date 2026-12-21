@@ -5,14 +5,15 @@
  */
 function portalAuthConfig_() {
   const p = PropertiesService.getScriptProperties();
-  // Deliberately support ONLY a restricted pilot in this adapter.
-  if (p.getProperty('BSSC_PORTAL_AUTH_MODE') !== 'pilot') return null;
+  // Only closed, identity-only preflight and the single-account pilot exist.
+  const mode = p.getProperty('BSSC_PORTAL_AUTH_MODE');
+  if (!['preflight','pilot'].includes(mode)) return null;
   const projectId = p.getProperty('LMS_FIREBASE_PROJECT');
   const apiKey = p.getProperty('LMS_FIREBASE_API_KEY');
   const registryBookId = p.getProperty('BSSC_PORTAL_ACCOUNT_BOOK_ID');
   const pilotUid = p.getProperty('BSSC_PORTAL_PILOT_UID');
   if (!projectId || !apiKey || !registryBookId || !pilotUid) return null;
-  return {projectId, apiKey, registryBookId, mode:'pilot', pilotUids:[pilotUid]};
+  return {projectId, apiKey, registryBookId, mode, pilotUids:[pilotUid]};
 }
 function portalTokenJson_(part) {
   return JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(part+'='.repeat((4-part.length%4)%4))).getDataAsString('UTF-8'));
@@ -73,7 +74,7 @@ function portalAuthorizedContext_(input) {
   const denied = null;
   try {
     const config=portalAuthConfig_();
-    if (!config) return denied;
+    if (!config || config.mode!=='pilot') return denied;
     const identity=portalVerifiedIdentity_(input?.idToken,config);
     if (!identity || !config.pilotUids.includes(identity.uid)) return denied;
     const registry=portalReadTable_(config.registryBookId,'Portal Accounts',
@@ -90,6 +91,25 @@ function portalAuthorizedContext_(input) {
   }
 }
 
+
+// Owner-only staging preflight: confirm a real Firebase password identity and
+// the current roster while the private account registry is still empty.
+// No role, profile, resources, token, email, or UID are returned.
+function portalPilotIdentityCheck_(input) {
+  try {
+    const config=portalAuthConfig_();
+    if (!config || config.mode!=='preflight') return false;
+    const identity=portalVerifiedIdentity_(input?.idToken,config);
+    if (!identity || !config.pilotUids.includes(identity.uid)) return false;
+    const registry=portalReadTable_(config.registryBookId,'Portal Accounts',
+      ['uid','email','status','setupComplete','emailOwnershipVerified','minimumAuthTime']);
+    if (registry.length!==0) return false;
+    const year=Utilities.formatDate(new Date(),TIME_ZONE,'yyyy');
+    const rows=portalReadTable_(LMS_BOOK,year,['Email','Status']);
+    const matches=rows.filter(row=>String(row.Email||'').trim().toLowerCase()===identity.email);
+    return matches.length===1 && String(matches[0].Status||'').trim().toLowerCase()==='active';
+  } catch (_) {return false;}
+}
 
 function portalStandaloneSession_(input) {
   return portalAuthorizedContext_(input)?{allowed:true,role:'member'}:{allowed:false,role:null};

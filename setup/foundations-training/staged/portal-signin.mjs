@@ -15,6 +15,7 @@ export function createPortalSignIn({apiKey,fetcher,authorize}) {
       if(typeof data.idToken!=='string'||!data.idToken||generation!==attempt)throw denied();
       // Only the ID token goes to the club backend; password never does.
       const session=await authorize({idToken:data.idToken});
+      if(session?.pilotIdentityVerified===true && generation===attempt){signOut();return {pilotIdentityVerified:true};}
       if(session?.role!=='member'||generation!==attempt)throw denied();
       token=data.idToken;
       return session;

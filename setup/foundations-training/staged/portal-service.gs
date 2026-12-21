@@ -12,6 +12,7 @@ function doGet(){
 }
 function portalMemberDashboardSession(input){
   try {
+    if (portalPilotIdentityCheck_(input)) return {pilotIdentityVerified:true};
     const result=portalStandaloneDashboard_(input);
     return result?.role==='member'?result:{error:'Members Only is unavailable for this account.'};
   }catch(_){return {error:'Members Only is unavailable for this account.'};}

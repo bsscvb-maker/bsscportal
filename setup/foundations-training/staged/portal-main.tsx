@@ -17,7 +17,7 @@ function StandalonePortal(){
  useEffect(()=>{if(!signedIn)return;let active=true;const verify=()=>{client.loadSession().catch(()=>{if(active){setSignedIn(false);setError('Your session is no longer available. Sign in again.')}})};const timer=window.setInterval(verify,60000);window.addEventListener('focus',verify);return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',verify)}},[signedIn]);
  async function submit(event:any){
   event.preventDefault();setBusy(true);setError('');
-  try{await client.signIn(email,password);setSignedIn(true);}
+  try{const result=await client.signIn(email,password);if(result?.pilotIdentityVerified===true){setError('Pilot identity verified. Dashboard access is still closed.');return;}setSignedIn(true);}
   catch(e:any){setError(e.message);}
   finally{setPassword('');setBusy(false);}
  }
