@@ -18,3 +18,54 @@ Require an explicit server-managed pilot UID before opening the dashboard to an 
 The existing restricted pilot remains deployed separately and is not affected. The future member access policy is isolated in `portal-member-access-policy.gs` with synthetic tests. It requires a provider-verified, non-revoked identity and a separate activated member account binding by unique UID and verified email, then checks the authoritative current-year roster for exactly one active record every time. It does not depend on Foundations enrollment, office title, or dues payment, and never grants admin access. Its default is closed. The existing restricted Apps Script deployment is not reachable by the club simply because they have a password; no access setting has been changed.
 
 Before integrating: create a private account registry independent of LMS; verify the provider's token signature, issuer, audience, expiration, revocation, disabled status, and email ownership on the server. Bind eligible existing accounts only after verifying their provider UID and email ownership. Pending/new members must complete a secure, single-use invitation/verification flow; never fabricate LMS enrollments, publish lists, assign shared passwords, or grant access to ambiguous roster emails. Use a privately reviewed roster comparison to resolve duplicates and test the year transition. Standalone members must be able to sign in and reset passwords without routing through training enrollment. Select and verify a deployable authenticated backend for public member entry; test negative authorization with non-member and former officer accounts, preserving existing Google administrator authentication. No invitations or role grants occur in staging.
+
+## Standalone verification adapter (staging, not deployed)
+
+`portal-member-auth.gs` implements a read-only authorization guard for a future
+separate member service. It uses the existing configured Firebase project and API key,
+but does not call LMS member identity, enrollment lookup, password lifecycle, mail,
+or administration. The exact ID token is submitted to Google's Identity Platform
+`accounts:lookup` endpoint; malformed, wrong-project, expired, wrong-provider or
+unverified tokens are rejected, even before the lookup. A successful provider
+response must match UID/email, confirm email verification, show no disabled account,
+and include a valid revocation boundary (`validSince`). The signed token's
+`auth_time` must meet both the provider boundary and the private account boundary.
+Provider errors deny access. Only password sign-in in the configured non-tenant
+project is accepted.
+
+The adapter requires ALL of these server-side settings:
+
+- `BSSC_PORTAL_AUTH_MODE=pilot` (missing, closed, or members mode denies access).
+- `BSSC_PORTAL_PILOT_UID`: exactly one approved Firebase UID, never a client input.
+- Existing `LMS_FIREBASE_PROJECT` and `LMS_FIREBASE_API_KEY` values.
+- `BSSC_PORTAL_ACCOUNT_BOOK_ID`: a private, administrator-controlled spreadsheet
+  with a `Portal Accounts` sheet. Columns: `uid`, `email`, `status`,
+  `setupComplete`, `emailOwnershipVerified`, `minimumAuthTime`.
+  The two completion fields must be native booleans; the timestamp is a number
+  in Unix seconds. Account status must be active. No passwords are stored here.
+
+The registry is checked against the authoritative current-year roster in
+`LMS_BOOK` (`TIME_ZONE`); all statuses are included to detect duplicate emails.
+No registry or roster row is created or modified by this guard. Only a member-role
+decision is returned, never another member's information or an admin grant.
+Every protected operation must recheck authorization; no client role is trusted.
+
+The adapter is intentionally not included in `build-service.py`, the already
+deployed version 27, or any browser-accessible route. Existing Firebase sign-in
+can issue the ID token, but the current training UI still calls its own enrollment
+session. A new standalone UI transport and independently configured protected
+service must be verified before connecting the adapter to the dashboard.
+No live registry was created or populated. No existing password, account,
+training record, invitation, admin setting, or production deployment was changed.
+For live validation, use an approved isolated deployment and test account:
+verify provider signature rejection, actual lookup response/revocation behavior,
+email verification, registry binding, missing roster and negative role cases;
+then verify standalone reset/setup routing before any broader rollout.
+Synthetic tests mock Google and Sheets; they do not prove live configuration
+or actual token signature validation. Provider docs:
+https://docs.cloud.google.com/identity-platform/docs/use-rest-api
+and https://firebase.google.com/docs/auth/admin/verify-id-tokens.
+
+Run `node --test tests/portal-member-auth.test.cjs tests/portal-member-access-policy.test.cjs tests/club-member-dashboard-auth.test.cjs tests/member-dashboard-route.test.cjs`
+from `setup/foundations-training`. GitHub staging CI runs these suites and builds
+the existing pilot separately without deploying.
