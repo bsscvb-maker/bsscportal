@@ -41,7 +41,7 @@ try{
   await page.locator('#dashboard').screenshot({path:path.join(results,'admin-dashboard-'+width+'.png')});
   await page.locator('#signOut').click();await page.waitForFunction(()=>document.querySelector('.app').inert);
   assert(await page.locator('#authGate').isVisible());
-  if(width<=760)assert.equal(await page.locator('.mobile-more-sheet').isVisible(),false);
+  if(width<=760){assert.equal(await page.locator('.mobile-more-sheet').isVisible(),false);assert.equal(await page.locator('.mobile-app-nav').isVisible(),false);}
   assert.equal(await heading.textContent(),'Club Command Center');assert.equal(await subtitle.evaluate(e=>e.hidden),true);
   await context.close();console.log('PASS',width,'verified synthetic greeting, existing KPI cards, focus isolation, mobile navigation and logout cleanup');
  }
