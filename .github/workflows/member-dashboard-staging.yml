@@ -1,0 +1,30 @@
+name: Staged member dashboard checks
+on:
+  push:
+    branches: [member-dashboard-auth-staging]
+    paths:
+      - 'setup/foundations-training/**'
+      - '.github/workflows/member-dashboard-staging.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: setup/foundations-training
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run authorization and route tests
+        run: node --test tests/club-member-dashboard-auth.test.cjs tests/member-dashboard-route.test.cjs
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts
+      - name: Build staged application
+        run: npm run build
+      - name: Build staged service without deploying
+        run: npm run build:service
