@@ -40,7 +40,7 @@ function clubMemberSession_(input) {
   const rows=sheet.getDataRange().getValues();
   const access=clubMemberAccess_(identity,rows);
   if (!access.allowed) throw new TrainingError('Access unavailable. Contact the club administrator.',403);
-  return {role:'member',profile:clubMemberProfile_(identity,rows,year)};
+  return {role:'member',profile:clubMemberProfile_(identity,rows,year),...clubMemberResources_(settings)};
 }
 function clubMemberDashboardSession(input) {
   try { return clubMemberSession_(input); }
@@ -56,4 +56,17 @@ function clubMemberProfile_(identity,rows,year) {
  const field=name=>{const i=headers.indexOf(name);return i>=0&&headers.lastIndexOf(name)===i?String(row[i]??'').trim().slice(0,100):'';};
  const dues=field('Dues Paid').toLowerCase();
  return {firstName:field('First Name'),lastName:field('Last Name'),membershipType:field('Membership Type'),year:String(year),dues:['yes','true','paid'].includes(dues)?'Paid':['no','false','unpaid'].includes(dues)?'Not marked paid':'Not recorded'};
+}
+
+/** Return only club-admin-curated links; never proxy files or bypass Drive ACLs. */
+function clubMemberResources_(settings) {
+ const resources=[];
+ const url=String(settings.getProperty('BSSC_MEMBER_BYLAWS_URL')||'').trim();
+ if(/^https:\/\/drive\.google\.com\/file\/d\/[A-Za-z0-9_-]{10,}\/(?:view|preview)$/.test(url)) {
+   resources.push({title:'Club bylaws',description:'Official club governing document (Drive access required)',url});
+ }
+ const announcements=[];
+ const notice=String(settings.getProperty('BSSC_MEMBER_ANNOUNCEMENT')||'').trim();
+ if(notice&&notice.length<=1500)announcements.push({message:notice});
+ return {resources,announcements};
 }
