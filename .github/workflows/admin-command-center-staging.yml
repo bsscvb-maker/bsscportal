@@ -1,0 +1,20 @@
+name: Admin command center staging
+on:
+  push:
+    branches: [admin-command-center-staging]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/admin-command-greeting.test.cjs
+      - run: npm install --no-save --no-package-lock playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/admin-command-greeting-ui.cjs
