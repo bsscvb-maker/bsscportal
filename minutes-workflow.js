@@ -2905,6 +2905,7 @@
   const agendaReaderStyles = document.createElement('style');
   agendaReaderStyles.textContent = ".agenda-reader{background:#f4f5f7;color:#202027;border:1px solid #d0d4da;border-radius:16px;overflow:hidden}\n.agenda-reader-top{background:#fff;border-top:5px solid #a51232;padding:clamp(16px,3vw,35px)}\n.agenda-reader-actions,.agenda-reader-meta{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap}\n.agenda-reader-actions{justify-content:space-between;margin-bottom:20px}\n.agenda-reader-top h2{font-size:clamp(25px,3vw,42px);letter-spacing:-.035em;line-height:1.08;margin:0;text-wrap:balance}\n.agenda-reader-date{color:#555864;font-weight:650;margin:10px 0 0}\n.agenda-reader-meta{border-top:1px solid #e3e5e9;margin-top:20px;padding-top:12px;font-size:.85rem}\n.agenda-reader-meta select{background:white;color:#202027;border:1px solid #c4c8d0;border-radius:6px;padding:6px;font:inherit;max-width:100%}\n.agenda-reader-meta a{color:#8b1533;text-underline-offset:3px}\n.agenda-reading-layout{display:grid;grid-template-columns:minmax(180px,230px) minmax(0,1fr);gap:clamp(15px,2.5vw,34px);padding:clamp(12px,3vw,34px);align-items:start}\n.agenda-document-body{grid-column:2;min-width:0;overflow-wrap:anywhere}\n.agenda-document-body:only-child{grid-column:1/-1}\n.agenda-jump{position:sticky;top:100px;background:white;border:1px solid #dce0e5;border-radius:10px;padding:14px}\n.agenda-jump ol{padding-left:22px;margin:7px 0 0;font-size:.87rem}\n.agenda-jump li{min-width:0}.agenda-jump .sponsor-tab{width:100%;min-width:0;max-width:100%;white-space:normal!important;overflow-wrap:anywhere;display:block;background:none;color:#30313b;box-shadow:none;text-align:left;padding:6px 2px;white-space:normal;line-height:1.25;font-weight:650}\n.agenda-jump .sponsor-tab:hover{text-decoration:underline}\n.agenda-overview,.agenda-section{background:#fff;border:1px solid #dce0e5;border-radius:11px;padding:clamp(14px,2vw,25px);margin-bottom:14px}\n.agenda-overview{background:#fff8fa;border-color:#ecd4dc}\n.agenda-overview p,.agenda-section p{line-height:1.58;margin:0 0 .6rem}\n.agenda-overview p:last-child,.agenda-section p:last-child{margin-bottom:0}\n.agenda-section{scroll-margin-top:105px}\n.agenda-section-heading{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #e9e9ed;padding-bottom:11px;margin-bottom:14px}\n.agenda-section-heading h3{font-size:clamp(17px,2vw,22px);flex:1;min-width:110px;margin:0;line-height:1.18}\n.agenda-section h4{margin:1.3em 0 .45em;font-size:1rem}\n.agenda-section-number{background:#941533;color:white;border-radius:7px;display:grid;place-items:center;min-width:32px;height:32px;font-weight:800}\n.agenda-section-time{background:#eef0f4;color:#494d59;border-radius:12px;padding:4px 9px;font-size:.77rem;font-weight:700}\n.agenda-callout{background:#f1f3f7;border-left:3px solid #687792;border-radius:0 7px 7px 0;padding:11px 13px;margin:10px 0}\n.agenda-callout strong{display:block;margin-bottom:3px;font-size:.83rem}\n.agenda-motion{background:#fff1f5;border-color:#a51232}\n.agenda-record-field{background:#f7f7f9;border-radius:5px;padding:6px 9px;font-size:.9em}\n@media(max-width:1000px){.agenda-reading-layout{grid-template-columns:minmax(0,1fr)}.agenda-document-body{grid-column:auto}.agenda-jump{position:static}.agenda-jump ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));column-gap:20px}}\n@media(max-width:480px){.agenda-reader-top{padding:14px}.agenda-reader-actions{margin-bottom:14px}.agenda-reading-layout{padding:9px}.agenda-overview,.agenda-section{padding:12px}.agenda-section-time{margin-left:42px}.agenda-jump .sponsor-tab{min-height:36px}}\n";
   agendaReaderStyles.textContent += "\n.agenda-item-editor{margin-top:12px}.agenda-item-editor label{display:block;font-weight:700}.agenda-item-editor textarea{display:block;box-sizing:border-box;width:100%;max-width:100%;background:#fff;color:#202027;border:1px solid #aeb4bf;border-radius:8px;padding:12px;margin:7px 0;font:inherit;font-weight:400;line-height:1.5;resize:vertical}.agenda-item-editor textarea:focus{outline:2px solid #941533;outline-offset:2px}.agenda-item-actions,.agenda-session-nav{display:flex;flex-wrap:wrap;gap:8px}.agenda-session-nav{margin-top:14px}.agenda-section [hidden],.agenda-overview [hidden]{display:none!important}.agenda-item-edit{flex:none;font-size:.83rem!important;min-height:38px}.agenda-item-actions button{min-height:44px}.agenda-item-editor [role=status]{margin-top:7px}.agenda-active-session{background:#f9e8ee;color:#871531;padding:7px 11px;border-radius:7px;font-size:.9rem;font-weight:750;align-self:center}.agenda-overview .agenda-item-edit{margin-bottom:8px}\n@media(max-width:480px){.agenda-item-editor textarea{font-size:16px}.agenda-item-edit{min-height:44px}.agenda-section-heading .agenda-item-edit{margin-left:auto}.agenda-item-actions button{flex:1}}\n";
+  agendaReaderStyles.textContent += "\n.agenda-roll-summary{padding:12px 14px;background:#f1f3f6;border-radius:8px;font-weight:750}.agenda-roll-summary[data-quorum=met]{background:#e4f5e9;color:#14512a}.agenda-roll-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid #e7e9ec}.agenda-roll-row span,.agenda-roll-row strong{display:block}.agenda-roll-row span{font-size:.82rem;color:#515361}.agenda-roll-taps{display:flex;gap:5px;flex-shrink:0}.agenda-roll-taps button{min-height:44px;padding-inline:10px}.agenda-roll-taps button[aria-pressed=true]{background:#941533!important;color:white!important}.agenda-roll-taps button:focus-visible{outline:2px solid #941533;outline-offset:2px}.agenda-roll-confirm{display:flex!important;align-items:flex-start;gap:8px;padding:10px 0}.agenda-roll-confirm[hidden]{display:none!important}.agenda-roll-confirm input{width:20px;height:20px;flex:none}.agenda-roll-notes{margin:8px 0 12px}.agenda-roll-notes summary{cursor:pointer;font-weight:700}@media(max-width:430px){.agenda-roll-row{flex-wrap:wrap}.agenda-roll-taps{width:100%}.agenda-roll-taps button{flex:1}}\n";
   document.head.append(agendaReaderStyles);
 
 
@@ -3065,6 +3066,144 @@
       return items;
     }
 
+    const rollStart = '— Recorded roll call —';
+    const rollEnd = '— End recorded roll call —';
+    function rollColumn(record) {
+      if (record.type !== 'Board' || record.date !== '2026-12-29') return '';
+      return {Outgoing:'2026-Update#1', Incoming:'2027-Voted*'}[record.session] || '';
+    }
+
+    function boardSeats(rows, column) {
+      const index = rows[0]?.indexOf(column) ?? -1;
+      const roles = /^(president|vice president|srg at arms|sergeant.at.arms|treasurer|secretary|director)$/i;
+      if (index < 1) return [];
+      const seen = new Set();
+      return rows.slice(1).flatMap(row => {
+        const role = String(row[0] || '').trim();
+        const name = String(row[index] || '').trim().replace(/\s+/g, ' ');
+        if (!roles.test(role) || !name || /^open$|^vacant$/i.test(name) || seen.has(name.toLowerCase())) return [];
+        seen.add(name.toLowerCase());
+        return [{name, role}];
+      });
+    }
+
+    function rollRecord(text) {
+      const start = text.lastIndexOf(rollStart);
+      const end = text.lastIndexOf(rollEnd);
+      if (start < 0 || end < start) return {notes:text, seats:[], confirmed:false};
+      const block = text.slice(start,end).split(/\r?\n/);
+      const seats = block.flatMap(line => {
+        const match = line.match(/^(Present|Absent|Not marked) — (.+) \(([^()]+)\)$/);
+        return match ? [{status:match[1],name:match[2],role:match[3]}] : [];
+      });
+      return {notes:text.slice(0,start).trimEnd(), seats, confirmed:block.includes('Roster confirmed for this session.')};
+    }
+
+    function mountRollCall(record, form, label, input, actions, save, note) {
+      const column = rollColumn(record);
+      if (!column) return;
+      const prior = rollRecord(input.value);
+      const panel = element('div', '', 'agenda-roll-panel');
+      const summary = element('p', 'Loading the Board roster…', 'agenda-roll-summary');
+      summary.setAttribute('role','status');
+      const list = element('div', '', 'agenda-roll-list');
+      const confirmLabel = element('label', '', 'agenda-roll-confirm');
+      const confirm = element('input');
+      confirm.type = 'checkbox';
+      confirmLabel.append(confirm, document.createTextNode(' Confirm these are the seated voting directors for this session.'));
+      confirmLabel.hidden = true;
+      const details = element('details', '', 'agenda-roll-notes');
+      details.append(element('summary', 'Roll-call notes and meeting instructions'), label);
+      input.value = prior.notes;
+      panel.append(summary, list, confirmLabel, details);
+      form.insertBefore(panel, actions);
+      save.disabled = true;
+      let seats = [];
+      let initialized = false;
+
+      function summaryText() {
+        const present = seats.filter(person => person.status === 'Present').length;
+        const absent = seats.filter(person => person.status === 'Absent').length;
+        const needed = Math.floor(seats.length / 2) + 1;
+        return {
+          present, absent, needed,
+          verdict: confirm.checked ? present >= needed ? 'Quorum met' : 'Quorum not met' : 'Confirm the seated roster to establish quorum'
+        };
+      }
+
+      function refresh() {
+        const {present, absent, needed, verdict} = summaryText();
+        summary.textContent = verdict + ' · ' + present + ' present, ' + absent + ' absent, ' +
+          (seats.length - present - absent) + ' not marked · ' + needed + ' of ' + seats.length + ' needed';
+        summary.dataset.quorum = confirm.checked && present >= needed ? 'met' : '';
+      }
+
+      confirm.onchange = refresh;
+      getSheetValues("'Officer List'!A1:D17", MEMBERSHIP_SPREADSHEET_ID, 'FORMATTED_VALUE', false).then(rows => {
+        if (!form.isConnected) return;
+        const roster = boardSeats(rows,column);
+        if (!roster.length && !prior.seats.length) throw Error('Roster unavailable');
+        seats = prior.seats.length ? prior.seats : roster.map(person => ({...person,status:'Not marked'}));
+        confirm.checked = prior.confirmed;
+        confirmLabel.hidden = false;
+        for (const person of seats) {
+          const row = element('div', '', 'agenda-roll-row');
+          const identity = element('div');
+          identity.append(element('strong',person.name), element('span',person.role));
+          const taps = element('div', '', 'agenda-roll-taps');
+          const choices = [];
+          function updateChoices() {
+            for (const [control,state] of choices) control.setAttribute('aria-pressed', String(person.status === state));
+            refresh();
+          }
+          for (const state of ['Present','Absent']) {
+            const control = button(state, () => {
+              if (save.disabled) return;
+              person.status = person.status === state ? 'Not marked' : state;
+              updateChoices();
+            });
+            control.setAttribute('aria-label', person.name + ': ' + state);
+            choices.push([control,state]);
+            taps.append(control);
+          }
+          updateChoices();
+          row.append(identity,taps);
+          list.append(row);
+        }
+        if (prior.seats.length && roster.length && (roster.length !== seats.length ||
+            roster.some(p=>!seats.some(q=>p.name===q.name&&p.role===q.role)))) {
+          panel.insertBefore(element('p','The Officer List has changed. This meeting retains its saved roster; verify the seated directors before relying on the tally.','minutes-muted'),list);
+          confirm.checked = false;
+        }
+        refresh();
+        initialized = true;
+        save.disabled = false;
+      }).catch(() => {
+        if (!form.isConnected) return;
+        summary.textContent = 'The Officer List could not be loaded. Close and reopen roll call to retry.';
+      });
+
+      const saveItem = form.onsubmit;
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (!initialized || save.disabled) return;
+        const notes = input.value;
+        const {present, absent, needed, verdict} = summaryText();
+        const count = seats.length;
+        const lines = [rollStart, confirm.checked ? 'Roster confirmed for this session.' : 'Roster not yet confirmed.',
+          verdict + ' · ' + present + ' present, ' + absent + ' absent, ' + (count-present-absent) + ' not marked · ' + needed + ' of ' + count + ' needed',
+          ...seats.map(person => person.status + ' — ' + person.name + ' (' + person.role + ')'), rollEnd];
+        input.value = [notes.trimEnd(),lines.join('\n')].filter(Boolean).join('\n\n');
+        confirm.disabled = true;
+        try { await saveItem(event); } finally {
+          if (form.isConnected) {
+            input.value = notes;
+            confirm.disabled = false;
+          }
+        }
+      };
+    }
+
     function beginItemEdit(record, item, container) {
       if (container.querySelector('.agenda-item-editor')) return;
       for (const open of body.querySelectorAll('.agenda-item-editor')) {
@@ -3143,6 +3282,7 @@
           save.disabled = cancel.disabled = input.readOnly = false;
         }
       };
+      if (/roll call/i.test(item.name)) mountRollCall(record, form, label, input, actions, save, note);
     }
 
     function renderAgendaText(raw, title, record) {
@@ -3164,6 +3304,17 @@
         for (const text of items) {
           const line = text.trim();
           if (!line) continue;
+          const signing = line.match(/^Director acknowledgment form:\s*(https:\/\/docs\.google\.com\/forms\/d\/e\/[A-Za-z0-9_-]+\/viewform)$/);
+          if (signing) {
+            const link = element('a', 'Open 2027 director acknowledgment form');
+            link.href = signing[1];
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            const paragraph = element('p');
+            paragraph.append(link);
+            container.append(paragraph);
+            continue;
+          }
           const label = line.match(/^(Chair|Proposed motion):\s*(.*)$/i);
           const step = line.match(/^(Step \d+)(\s+—\s+)(.*)$/i);
           if (label || step) {
