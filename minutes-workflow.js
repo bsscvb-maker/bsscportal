@@ -3105,7 +3105,9 @@
           paragraphs(section, item.lines);
           documentBody.append(section);
           const entry = element('li');
-          entry.append(button(item.name, () => { heading.focus({preventScroll:true}); section.scrollIntoView({block:'start'}); }));
+          const control = button(item.name, () => { heading.focus({preventScroll:true}); section.scrollIntoView({block:'start'}); });
+          control.style.setProperty('white-space', 'normal', 'important');
+          entry.append(control);
           list.append(entry);
         }
         jump.append(list);
