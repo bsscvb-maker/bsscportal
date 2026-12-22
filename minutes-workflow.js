@@ -2892,3 +2892,277 @@
     syncReadership();
   }
 })();
+
+(() => {
+  if (typeof renderMinutesScreen !== 'function') return;
+  const workbook = '10SvnCkbTCwozvA8L-c1EWltQ6B_ToXzGz9pTLx2Dnk4';
+  const confidential = '1uOlfk2Ub9tRciW5LRrbWE_kOxlOOv-AzoM50Rv1Ojqo';
+  const range = 'Agendas!A:J';
+  const originalRender = renderMinutesScreen;
+  const gate = document.getElementById('authGate');
+  const host = document.getElementById('recordsWorkspace');
+  if (!gate || !host) return;
+
+  function element(tag, label, className) {
+    const node = document.createElement(tag);
+    if (label) node.textContent = label;
+    if (className) node.className = className;
+    return node;
+  }
+
+  function button(label, action, primary = false) {
+    const node = element('button', label, primary ? 'open-btn' : 'sponsor-tab');
+    node.type = 'button';
+    node.onclick = action;
+    return node;
+  }
+
+  function decode(rows, sheet) {
+    const records = new Map();
+    for (const [id, revision, parent, type, date, session, title, body, source, savedAt] of rows.slice(1)) {
+      if (!id || !revision || !['Board', 'General'].includes(type)) continue;
+      if (!records.has(id)) records.set(id, []);
+      records.get(id).push({id, revision, parent, type, date, session, title, body, source, savedAt, sheet});
+    }
+    return [...records.values()].map(history => {
+      const parents = new Set(history.map(item => item.parent));
+      const heads = history.filter(item => !parents.has(item.revision));
+      return {...(heads.at(-1) || history.at(-1)), history, conflict: heads.length > 1};
+    });
+  }
+
+  async function read(sheet) {
+    return decode(await getSheetValues(range, sheet, 'UNFORMATTED_VALUE', false), sheet);
+  }
+
+  async function append(sheet, values) {
+    const url = 'https://sheets.googleapis.com/v4/spreadsheets/' + sheet + '/values/' +
+      encodeURIComponent(range) + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS';
+    return writePortalSheetRequest(url, {
+      method: 'POST',
+      headers: {Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json'},
+      body: JSON.stringify({majorDimension: 'ROWS', values: [values]})
+    }, 'Saved a meeting agenda', 'Club Records / Agendas', 1);
+  }
+
+  function openAgendas() {
+    if (!accessToken || !gate.classList.contains('hidden')) return;
+    const root = element('div', '', 'agenda-workspace');
+    const status = element('p', '', 'minutes-muted');
+    status.setAttribute('role', 'status');
+    const body = element('div');
+    const nav = element('nav', '', 'minutes-breadcrumb');
+    const heading = element('h2', 'Meeting Agendas');
+    heading.tabIndex = -1;
+    nav.append(button('← Meeting Minutes', () => renderMinutesScreen()));
+    const hero = element('section', '', 'records-hero');
+    const intro = element('div');
+    intro.append(heading, element('p', 'Find, create, and update Board and General meeting agendas.'));
+    hero.append(intro);
+    root.append(nav, hero, status, body);
+    host.replaceChildren(root);
+    heading.focus();
+    const active = () => root.isConnected && gate.classList.contains('hidden') && !!accessToken;
+    let category = '';
+    let query = '';
+    let records = [];
+    let loadSequence = 0;
+
+    function showCollections() {
+      loadSequence += 1;
+      category = '';
+      query = '';
+      records = [];
+      status.textContent = '';
+      const collections = element('div', '', 'records-collections minutes-collection-grid');
+      for (const type of ['Board', 'General']) {
+        const card = button(type + ' Meeting Agendas', () => loadCollection(type));
+        card.className = 'collection-card';
+        collections.append(card);
+      }
+      body.replaceChildren(collections);
+    }
+
+    async function loadCollection(type, selectedId = '') {
+      category = type;
+      const request = ++loadSequence;
+      status.textContent = 'Loading ' + type.toLowerCase() + ' agendas…';
+      body.replaceChildren();
+      const sources = type === 'Board' ? [workbook, confidential] : [workbook];
+      const results = await Promise.allSettled(sources.map(read));
+      if (!active() || request !== loadSequence) return;
+      records = results.flatMap(result => result.status === 'fulfilled' ? result.value : [])
+        .filter(record => record.type === type)
+        .sort((a, b) => String(b.date).localeCompare(String(a.date)) ||
+          Number(b.session === 'Outgoing') - Number(a.session === 'Outgoing') ||
+          a.title.localeCompare(b.title));
+      if (results[0].status === 'rejected') {
+        status.textContent = 'The agenda archive could not be opened with this Google account.';
+        body.append(button('Try again', () => loadCollection(type)), button('All agendas', showCollections));
+        return;
+      }
+      status.textContent = '';
+      const selected = records.find(record => record.id === selectedId);
+      if (selected) showAgenda(selected);
+      else showList();
+    }
+
+    function showList() {
+      status.textContent = '';
+      const card = element('section', '', 'workspace-card');
+      const toolbar = element('div', '', 'minutes-breadcrumb');
+      toolbar.append(button('All agendas', showCollections), button('+ New agenda', () => editAgenda(), true));
+      const label = element('label', 'Search ' + category.toLowerCase() + ' agendas');
+      const search = element('input');
+      search.type = 'search';
+      search.value = query;
+      search.style.cssText = 'display:block;width:100%;margin:.5rem 0;padding:.7rem;font:inherit';
+      label.append(search);
+      const list = element('ul');
+      function draw() {
+        query = search.value;
+        const term = query.trim().toLowerCase();
+        const matches = records.filter(record => [record.date, record.title, record.session, record.body]
+          .some(value => String(value || '').toLowerCase().includes(term)));
+        list.replaceChildren(...matches.map(record => {
+          const item = element('li');
+          item.style.marginBlock = '.5rem';
+          item.append(button(record.date + ' — ' + record.title, () => showAgenda(record)));
+          return item;
+        }));
+        list.hidden = matches.length === 0;
+        status.textContent = matches.length ? '' : 'No matching agendas.';
+      }
+      search.addEventListener('input', draw);
+      card.append(toolbar, element('h3', category + ' Meeting Agendas'), label, list);
+      body.replaceChildren(card);
+      draw();
+    }
+
+    function showAgenda(record, version = record) {
+      status.textContent = record.conflict ? 'Two edits were saved at the same time. Review the versions before making another edit.' : '';
+      const card = element('article', '', 'workspace-card');
+      const nav = element('div', '', 'minutes-breadcrumb');
+      nav.append(button('← ' + category + ' agendas', showList), button('Edit agenda', () => editAgenda(record, version), true));
+      const text = element('div', version.body || '');
+      text.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55';
+      card.append(nav, element('h3', version.title), element('p', version.date, 'minutes-muted'));
+      if (record.history.length > 1) {
+        const label = element('label', 'Saved versions ');
+        const select = element('select');
+        for (const item of [...record.history].reverse()) {
+          const option = element('option', item.savedAt || item.revision);
+          option.value = item.revision;
+          option.selected = item.revision === version.revision;
+          select.append(option);
+        }
+        select.onchange = () => showAgenda(record, record.history.find(item => item.revision === select.value));
+        label.append(select);
+        card.append(label);
+      }
+      if (/^https:\/\/(drive|docs)\.google\.com\//.test(version.source || '')) {
+        const link = element('a', 'Original Drive file');
+        link.href = version.source;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        const p = element('p');
+        p.append(link);
+        card.append(p);
+      }
+      card.append(text);
+      body.replaceChildren(card);
+    }
+
+    function editAgenda(record, version = record) {
+      const form = element('form', '', 'workspace-card');
+      form.append(element('h3', record ? 'Edit agenda' : 'New ' + category.toLowerCase() + ' agenda'));
+      function field(label, kind, value, maxLength) {
+        const wrapper = element('label', label);
+        wrapper.style.cssText = 'display:block;margin:.8rem 0';
+        const input = element(kind === 'textarea' ? 'textarea' : 'input');
+        if (kind !== 'textarea') input.type = kind;
+        if (maxLength) input.maxLength = maxLength;
+        input.value = value || '';
+        input.required = label !== 'Session';
+        input.style.cssText = 'display:block;width:100%;box-sizing:border-box;padding:.6rem;font:inherit;margin-top:.25rem';
+        wrapper.append(input);
+        form.append(wrapper);
+        return input;
+      }
+      const title = field('Title', 'text', version?.title, 240);
+      const date = field('Meeting date', 'date', version?.date);
+      const session = field('Session', 'text', version?.session, 80);
+      const content = field('Agenda text', 'textarea', version?.body, 49000);
+      content.rows = 19;
+      const save = element('button', 'Save agenda', 'open-btn');
+      save.type = 'submit';
+      const cancel = button('Cancel', () => record ? showAgenda(record) : showList());
+      form.append(save, cancel);
+      body.replaceChildren(form);
+      status.textContent = '';
+      title.focus();
+      const id = record?.id || crypto.randomUUID();
+      let pending;
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (save.disabled || !active()) return;
+        const fields = [record?.type || category, date.value, session.value.trim(), title.value.trim(), content.value.trim()];
+        if (!fields[3] || !fields[4]) {
+          status.textContent = 'Enter a title and agenda text.';
+          return;
+        }
+        const sheet = record?.sheet || workbook;
+        const fingerprint = JSON.stringify(fields);
+        if (pending && pending.fingerprint !== fingerprint) {
+          status.textContent = 'Retry the previous save with the same text, or reopen the agenda to confirm whether it was saved.';
+          return;
+        }
+        if (!pending) pending = {fingerprint, revision: crypto.randomUUID(), at: new Date().toISOString()};
+        save.disabled = cancel.disabled = true;
+        status.textContent = 'Saving agenda…';
+        try {
+          const current = (await read(sheet)).find(item => item.id === id);
+          if (!active()) return;
+          if (!current?.history.some(item => item.revision === pending.revision)) {
+            if (record && current?.revision !== record.revision) {
+              pending = undefined;
+              status.textContent = 'Someone saved a newer version. Copy your changes before cancelling, then reopen the agenda.';
+              return;
+            }
+            await append(sheet, [id, pending.revision, record?.revision || '', ...fields, record?.source || '', pending.at]);
+          }
+          if (active()) await loadCollection(fields[0], id);
+        } catch {
+          if (active()) status.textContent = 'Save could not be confirmed. Check your Google edit access or retry to check for the saved version.';
+        } finally {
+          save.disabled = cancel.disabled = false;
+        }
+      };
+    }
+
+    showCollections();
+  }
+
+  function addEntry() {
+    if (minutesView.type || minutesView.engagement || !host.querySelector('.minutes-collection-grid') ||
+        host.querySelector('[data-open-agendas]') || !gate.classList.contains('hidden')) return;
+    const grid = host.querySelector('.minutes-collection-grid');
+    const entry = element('section', '', 'records-hero');
+    const description = element('div');
+    description.append(element('h2', 'Meeting Agendas'), element('p', 'Board and General meeting agendas'));
+    const open = button('Open agendas', openAgendas, true);
+    open.dataset.openAgendas = '';
+    entry.append(description, open);
+    grid.before(entry);
+  }
+
+  renderMinutesScreen = function () {
+    originalRender();
+    addEntry();
+  };
+
+  new MutationObserver(() => {
+    if (!gate.classList.contains('hidden')) host.querySelector('.agenda-workspace')?.remove();
+  }).observe(gate, {attributes: true, attributeFilter: ['class']});
+  addEntry();
+})();
