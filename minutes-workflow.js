@@ -2904,6 +2904,7 @@
   if (!gate || !host) return;
   const agendaReaderStyles = document.createElement('style');
   agendaReaderStyles.textContent = ".agenda-reader{background:#f4f5f7;color:#202027;border:1px solid #d0d4da;border-radius:16px;overflow:hidden}\n.agenda-reader-top{background:#fff;border-top:5px solid #a51232;padding:clamp(16px,3vw,35px)}\n.agenda-reader-actions,.agenda-reader-meta{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap}\n.agenda-reader-actions{justify-content:space-between;margin-bottom:20px}\n.agenda-reader-top h2{font-size:clamp(25px,3vw,42px);letter-spacing:-.035em;line-height:1.08;margin:0;text-wrap:balance}\n.agenda-reader-date{color:#555864;font-weight:650;margin:10px 0 0}\n.agenda-reader-meta{border-top:1px solid #e3e5e9;margin-top:20px;padding-top:12px;font-size:.85rem}\n.agenda-reader-meta select{background:white;color:#202027;border:1px solid #c4c8d0;border-radius:6px;padding:6px;font:inherit;max-width:100%}\n.agenda-reader-meta a{color:#8b1533;text-underline-offset:3px}\n.agenda-reading-layout{display:grid;grid-template-columns:minmax(180px,230px) minmax(0,1fr);gap:clamp(15px,2.5vw,34px);padding:clamp(12px,3vw,34px);align-items:start}\n.agenda-document-body{grid-column:2;min-width:0;overflow-wrap:anywhere}\n.agenda-document-body:only-child{grid-column:1/-1}\n.agenda-jump{position:sticky;top:100px;background:white;border:1px solid #dce0e5;border-radius:10px;padding:14px}\n.agenda-jump ol{padding-left:22px;margin:7px 0 0;font-size:.87rem}\n.agenda-jump li{min-width:0}.agenda-jump .sponsor-tab{width:100%;min-width:0;max-width:100%;white-space:normal!important;overflow-wrap:anywhere;display:block;background:none;color:#30313b;box-shadow:none;text-align:left;padding:6px 2px;white-space:normal;line-height:1.25;font-weight:650}\n.agenda-jump .sponsor-tab:hover{text-decoration:underline}\n.agenda-overview,.agenda-section{background:#fff;border:1px solid #dce0e5;border-radius:11px;padding:clamp(14px,2vw,25px);margin-bottom:14px}\n.agenda-overview{background:#fff8fa;border-color:#ecd4dc}\n.agenda-overview p,.agenda-section p{line-height:1.58;margin:0 0 .6rem}\n.agenda-overview p:last-child,.agenda-section p:last-child{margin-bottom:0}\n.agenda-section{scroll-margin-top:105px}\n.agenda-section-heading{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #e9e9ed;padding-bottom:11px;margin-bottom:14px}\n.agenda-section-heading h3{font-size:clamp(17px,2vw,22px);flex:1;min-width:110px;margin:0;line-height:1.18}\n.agenda-section h4{margin:1.3em 0 .45em;font-size:1rem}\n.agenda-section-number{background:#941533;color:white;border-radius:7px;display:grid;place-items:center;min-width:32px;height:32px;font-weight:800}\n.agenda-section-time{background:#eef0f4;color:#494d59;border-radius:12px;padding:4px 9px;font-size:.77rem;font-weight:700}\n.agenda-callout{background:#f1f3f7;border-left:3px solid #687792;border-radius:0 7px 7px 0;padding:11px 13px;margin:10px 0}\n.agenda-callout strong{display:block;margin-bottom:3px;font-size:.83rem}\n.agenda-motion{background:#fff1f5;border-color:#a51232}\n.agenda-record-field{background:#f7f7f9;border-radius:5px;padding:6px 9px;font-size:.9em}\n@media(max-width:1000px){.agenda-reading-layout{grid-template-columns:minmax(0,1fr)}.agenda-document-body{grid-column:auto}.agenda-jump{position:static}.agenda-jump ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));column-gap:20px}}\n@media(max-width:480px){.agenda-reader-top{padding:14px}.agenda-reader-actions{margin-bottom:14px}.agenda-reading-layout{padding:9px}.agenda-overview,.agenda-section{padding:12px}.agenda-section-time{margin-left:42px}.agenda-jump .sponsor-tab{min-height:36px}}\n";
+  agendaReaderStyles.textContent += "\n.agenda-item-editor{margin-top:12px}.agenda-item-editor label{display:block;font-weight:700}.agenda-item-editor textarea{display:block;box-sizing:border-box;width:100%;max-width:100%;background:#fff;color:#202027;border:1px solid #aeb4bf;border-radius:8px;padding:12px;margin:7px 0;font:inherit;font-weight:400;line-height:1.5;resize:vertical}.agenda-item-editor textarea:focus{outline:2px solid #941533;outline-offset:2px}.agenda-item-actions,.agenda-session-nav{display:flex;flex-wrap:wrap;gap:8px}.agenda-session-nav{margin-top:14px}.agenda-section [hidden],.agenda-overview [hidden]{display:none!important}.agenda-item-edit{flex:none;font-size:.83rem!important;min-height:38px}.agenda-item-actions button{min-height:44px}.agenda-item-editor [role=status]{margin-top:7px}.agenda-active-session{background:#f9e8ee;color:#871531;padding:7px 11px;border-radius:7px;font-size:.9rem;font-weight:750;align-self:center}.agenda-overview .agenda-item-edit{margin-bottom:8px}\n@media(max-width:480px){.agenda-item-editor textarea{font-size:16px}.agenda-item-edit{min-height:44px}.agenda-section-heading .agenda-item-edit{margin-left:auto}.agenda-item-actions button{flex:1}}\n";
   document.head.append(agendaReaderStyles);
 
 
@@ -3043,23 +3044,122 @@
       draw();
     }
 
-    function renderAgendaText(raw, title) {
-      const lines = String(raw || '').replace(/\r\n?/g, '\n').split('\n');
+    function splitAgenda(raw) {
+      const source = String(raw || '');
       const sections = [];
-      const overview = [];
-      let current = overview;
-      for (const line of lines) {
-        const heading = line.trim().match(/^(\d{1,2})[.)]\s+(\S.*)$/);
-        if (heading && (!sections.length ? heading[1] === '1' : Number(heading[1]) === Number(sections.at(-1).number) + 1)) {
-          const label = heading[2].match(/^(.*?)\s+[—–-]\s+((?:Up to |About |Approximately )?\d+.*(?:minute|min).*)$/i);
-          const section = {number: heading[1], name: label?.[1] || heading[2], time: label?.[2], lines: []};
-          sections.push(section);
-          current = section.lines;
-        } else {
-          current.push(line);
-        }
+      const pattern = /^([ \t]*)(\d{1,2})[.)][ \t]+([^\r\n]+)(?:\r\n|\n|\r|$)/gm;
+      for (const match of source.matchAll(pattern)) {
+        if (Number(match[2]) !== sections.length + 1) continue;
+        const label = match[3].trim().match(/^(.*?)\s+[—–-]\s+((?:Up to |About |Approximately )?\d+.*(?:minute|min).*)$/i);
+        sections.push({number: match[2], name: label?.[1] || match[3].trim(), time: label?.[2], start: match.index, contentStart: match.index + match[0].length});
       }
+      const overview = {number: '', name: 'Meeting overview', start: 0, contentStart: 0};
+      const items = [overview, ...sections];
+      items.forEach((item, index) => {
+        const end = items[index + 1]?.start ?? source.length;
+        const segment = source.slice(item.contentStart,end);
+        item.content = segment.replace(/(?:\r\n|\n|\r)+$/, '');
+        item.end = item.contentStart + item.content.length;
+        item.lines = item.content.split(/\r\n|\n|\r/);
+      });
+      return items;
+    }
 
+    function beginItemEdit(record, item, container) {
+      if (container.querySelector('.agenda-item-editor')) return;
+      for (const open of body.querySelectorAll('.agenda-item-editor')) {
+        open.querySelector('textarea').focus();
+        return;
+      }
+      const content = container.querySelector('.agenda-item-content');
+      const edit = container.querySelector('.agenda-item-edit');
+      content.hidden = edit.hidden = true;
+      const form = element('form', '', 'agenda-item-editor');
+      const label = element('label', item.name + ' content');
+      const input = element('textarea');
+      input.value = item.content;
+      input.rows = Math.min(24, Math.max(7, item.lines.length + 2));
+      input.maxLength = 49000;
+      label.append(input);
+      const actions = element('div', '', 'agenda-item-actions');
+      const save = element('button', 'Save item', 'open-btn');
+      save.type = 'submit';
+      const note = element('p', '', 'minutes-muted');
+      note.setAttribute('role','status');
+      const cancel = button('Cancel', () => {
+        form.remove();
+        content.hidden = edit.hidden = false;
+        edit.focus();
+      });
+      actions.append(save, cancel);
+      form.append(label, actions, note);
+      container.append(form);
+      input.focus();
+      let pending;
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (!active() || save.disabled) return;
+        const value = input.value.replace(/(?:\r\n|\n|\r)+$/, '');
+        if (!pending && value === item.content) { cancel.click(); return; }
+        if (pending && pending.value !== value) {
+          note.textContent = 'Retry with the same text to confirm the previous save.';
+          return;
+        }
+        pending ||= {value, revision: crypto.randomUUID(), at: new Date().toISOString()};
+        save.disabled = cancel.disabled = input.readOnly = true;
+        note.textContent = 'Saving item…';
+        try {
+          let current = (await read(record.sheet)).find(entry => entry.id === record.id);
+          if (!active() || !form.isConnected) return;
+          if (!current) throw Error('Agenda unavailable');
+          if (!current.history.some(entry => entry.revision === pending.revision)) {
+            const live = splitAgenda(current.body).find(entry => entry.number === item.number);
+            if (!live || current.conflict || live.name !== item.name || live.content !== item.content) {
+              pending = undefined;
+              note.textContent = 'This item changed in another version. Copy your text before reopening the latest version.';
+              return;
+            }
+            const newline = current.body.includes('\r\n') ? '\r\n' : '\n';
+            const amended = current.body.slice(0,live.contentStart) + value.replace(/\r\n|\n|\r/g,newline) + current.body.slice(live.end);
+            const next = splitAgenda(amended);
+            const prior = splitAgenda(current.body);
+            if (amended.length > 49000 || next.length !== prior.length || next.some((entry,i)=>entry.name !== prior[i].name)) {
+              pending = undefined;
+              note.textContent = 'Keep numbered section headings outside the item text and the agenda under 49,000 characters.';
+              return;
+            }
+            const project = current;
+            await append(record.sheet, [record.id, pending.revision, project.revision, project.type, project.date, project.session, project.title, amended, project.source || '', pending.at]);
+            current = (await read(record.sheet)).find(entry => entry.id === record.id);
+          }
+          if (!current?.history.some(entry => entry.revision === pending.revision)) throw Error('Save unconfirmed');
+          if (!active() || !form.isConnected) return;
+          records = records.map(entry => entry.id === current.id ? current : entry);
+          showAgenda(current, current, item.number);
+          if (!current.conflict) status.textContent = 'Saved ' + item.name + '.';
+        } catch {
+          if (active() && form.isConnected) note.textContent = 'Save could not be confirmed. Retry to check for the saved version.';
+        } finally {
+          save.disabled = cancel.disabled = input.readOnly = false;
+        }
+      };
+    }
+
+    function renderAgendaText(raw, title, record) {
+      const [overview, ...sections] = splitAgenda(raw);
+      function attachItem(container, item, visibleLines, header) {
+        const panel = element('div', '', 'agenda-item-content');
+        paragraphs(panel, visibleLines);
+        container.append(panel);
+        if (!record) return;
+        container.dataset.agendaItem = item.number || 'overview';
+        const label = /roll call/i.test(item.name) ? 'Edit roll call' : item.number ? 'Edit item' : 'Edit overview';
+        const control = button(label, () => beginItemEdit(record, item, container));
+        control.classList.add('agenda-item-edit');
+        control.setAttribute('aria-label', label === 'Edit item' ? 'Edit item ' + item.number + ': ' + item.name : label);
+        if (header) header.append(control);
+        else panel.before(control);
+      }
       function paragraphs(container, items) {
         for (const text of items) {
           const line = text.trim();
@@ -3080,11 +3180,11 @@
 
       const layout = element('div', '', 'agenda-reading-layout');
       const documentBody = element('div', '', 'agenda-document-body');
-      const details = overview.filter(line => line.trim());
+      const details = overview.lines.filter(line => line.trim());
       if (details.length > 1 && (/^(?:Incoming|Outgoing) Board of Directors Meeting Agenda$/i.test(details[0].trim()) || details[0].trim() === title)) details.shift();
       if (details.length) {
         const intro = element('section', '', 'agenda-overview');
-        paragraphs(intro, details);
+        attachItem(intro, overview, details);
         documentBody.append(intro);
       }
       if (sections.length) {
@@ -3102,7 +3202,7 @@
           header.append(number, heading);
           if (item.time) header.append(element('span', item.time, 'agenda-section-time'));
           section.append(header);
-          paragraphs(section, item.lines);
+          attachItem(section, item, item.lines, header);
           documentBody.append(section);
           const entry = element('li');
           const control = button(item.name, () => { heading.focus({preventScroll:true}); section.scrollIntoView({block:'start'}); });
@@ -3117,11 +3217,19 @@
       return layout;
     }
 
-    function showAgenda(record, version = record) {
+    function showAgenda(record, version = record, focusItem) {
       status.textContent = record.conflict ? 'Two edits were saved at the same time. Review the versions before making another edit.' : '';
       const card = element('article', '', 'agenda-reader');
       const nav = element('div', '', 'agenda-reader-actions');
-      nav.append(button('← ' + category + ' agendas', showList), button('Edit agenda', () => editAgenda(record, version), true));
+      nav.append(button('← ' + category + ' agendas', showList));
+      const isCurrent = version.revision === record.revision;
+      if (isCurrent) {
+        const hasRoll = splitAgenda(record.body).some(item => /roll call/i.test(item.name));
+        if (hasRoll) nav.append(button('Update roll call', () => card.querySelector('[aria-label="Edit roll call"]')?.click(), true));
+        nav.append(button('Edit meeting details', () => editAgenda(record)));
+      } else {
+        nav.append(button('Return to current version', () => showAgenda(record)));
+      }
       const top = element('header', '', 'agenda-reader-top');
       const date = new Date(version.date + 'T12:00:00');
       const displayDate = Number.isNaN(date.valueOf()) ? version.date :
@@ -3129,6 +3237,17 @@
       const heading = element('h2', version.title);
       heading.tabIndex = -1;
       top.append(nav, heading, element('p', displayDate, 'agenda-reader-date'));
+      const sibling = records.find(other => other.id !== record.id && other.date === record.date && other.type === record.type &&
+        ((record.session === 'Outgoing' && other.session === 'Incoming') || (record.session === 'Incoming' && other.session === 'Outgoing')));
+      if (sibling) {
+        const sessions = element('nav', '', 'agenda-session-nav');
+        sessions.setAttribute('aria-label', 'Board sessions');
+        const selected = element('strong', record.session + ' Board', 'agenda-active-session');
+        selected.setAttribute('aria-current', 'true');
+        const alternate = button('Open ' + sibling.session + ' Board', () => showAgenda(sibling));
+        sessions.append(...(record.session === 'Outgoing' ? [selected, alternate] : [alternate, selected]));
+        top.append(sessions);
+      }
       const metadata = element('div', '', 'agenda-reader-meta');
       if (record.history.length > 1) {
         const label = element('label', 'Saved versions ');
@@ -3154,14 +3273,15 @@
         metadata.append(link);
       }
       if (metadata.childElementCount) top.append(metadata);
-      card.append(top, renderAgendaText(version.body, version.title));
+      card.append(top, renderAgendaText(version.body, version.title, isCurrent ? record : null));
       body.replaceChildren(card);
-      heading.focus();
+      const target = focusItem !== undefined ? card.querySelector('[data-agenda-item="' + (focusItem || 'overview') + '"] .agenda-item-edit') : null;
+      (target || heading).focus();
     }
 
     function editAgenda(record, version = record) {
       const form = element('form', '', 'workspace-card');
-      form.append(element('h3', record ? 'Edit agenda' : 'New ' + category.toLowerCase() + ' agenda'));
+      form.append(element('h3', record ? 'Edit meeting details' : 'New ' + category.toLowerCase() + ' agenda'));
       function field(label, kind, value, maxLength) {
         const wrapper = element('label', label);
         wrapper.style.cssText = 'display:block;margin:.8rem 0';
@@ -3178,8 +3298,8 @@
       const title = field('Title', 'text', version?.title, 240);
       const date = field('Meeting date', 'date', version?.date);
       const session = field('Session', 'text', version?.session, 80);
-      const content = field('Agenda text', 'textarea', version?.body, 49000);
-      content.rows = 19;
+      const content = record ? null : field('Agenda text', 'textarea', '1. Call to Order\n', 49000);
+      if (content) content.rows = 10;
       const save = element('button', 'Save agenda', 'open-btn');
       save.type = 'submit';
       const cancel = button('Cancel', () => record ? showAgenda(record) : showList());
@@ -3192,7 +3312,7 @@
       form.onsubmit = async event => {
         event.preventDefault();
         if (save.disabled || !active()) return;
-        const fields = [record?.type || category, date.value, session.value.trim(), title.value.trim(), content.value.trim()];
+        const fields = [record?.type || category, date.value, session.value.trim(), title.value.trim(), record ? record.body : content.value.trim()];
         if (!fields[3] || !fields[4]) {
           status.textContent = 'Enter a title and agenda text.';
           return;
