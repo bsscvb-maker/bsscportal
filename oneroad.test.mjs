@@ -115,3 +115,13 @@ for(const [reason,pattern] of [['SERVICE_DISABLED',/not enabled/],['ACCESS_TOKEN
 }
 await assert.rejects(readMonitoredCurrent({token:'TEST_TOKEN_ONLY',now,fetcher:errorResponse('UNKNOWN',401)}),/HTTP 401.*Reconnect/);
 console.log('Monitoring diagnostics passed: allowlisted error reasons only, no provider details or tokens exposed.');
+
+for (const reason of ['BILLING_DISABLED','BILLING_NOT_ENABLED']) {
+  await assert.rejects(readMonitoredCurrent({token:'TEST_TOKEN_ONLY',now,fetcher:errorResponse(reason)}),e=>e.status===403&&/will not enable billing/.test(e.message)&&!e.message.includes('UNTRUSTED'));
+}
+const billingMessage=async()=>({ok:false,status:403,json:async()=>({error:{message:'This API method requires billing to be enabled. UNTRUSTED_PRIVATE_TEXT'}})});
+await assert.rejects(readMonitoredCurrent({token:'TEST_TOKEN_ONLY',now,fetcher:billingMessage}),e=>e.reason==='BILLING_DISABLED'&&/verified console readings/.test(e.message)&&!e.message.includes('UNTRUSTED_PRIVATE_TEXT'));
+const readingOnly={at,values:{reads:5,writes:0,deletes:1}};
+assert.equal(recordDailyHistory([],readingOnly)[0].values.reads,5);
+assert.equal(assess(readingOnly,plan,at).status,'blocked');
+console.log('Free-plan error handling and independent daily-history checks passed.');
