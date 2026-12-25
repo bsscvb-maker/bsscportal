@@ -1,0 +1,28 @@
+name: OneRoad isolated review
+on:
+  push:
+    branches: ['oneroad/migration-preview']
+permissions:
+  contents: read
+concurrency:
+  group: oneroad-review
+  cancel-in-progress: true
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check quota safety and route preservation
+        run: node --test oneroad-regression.test.cjs
+      - name: Install browser for synthetic fixture only
+        run: |
+          npm install --no-save --no-package-lock playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Review isolated UI
+        run: node tests/oneroad-browser.cjs
