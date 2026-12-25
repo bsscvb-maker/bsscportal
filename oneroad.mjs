@@ -1,5 +1,5 @@
 import {mountBikePreview} from './bike-preview.mjs?v=20261225-dashboard1';
-import {mountMigrationTracker} from './migration-status.mjs?v=20261225-dashboard1';
+import {mountMigrationTracker,parseMigrationTracker} from './migration-status.mjs?v=20261225-dashboard1';
 import { BUDGET_METRICS, budgetDay, parseLedger, budgetForDay, budgetRemaining, budgetState, reserveBeforeRun, REHEARSAL_RESERVATION, GIB } from './oneroad-budget.mjs?v=20261225-meter1';
 // BSSC OneRoad: read-only monitoring and migration planning. No cloud data writes or stored monitoring credentials.
 export const METRICS = Object.freeze([
@@ -317,10 +317,265 @@ function gauge(parent,label,value,limit,valueText,dialLabel='QUOTA USED'){
 const CSS = '.oneroad{grid-column:1/-1;min-width:0;color:#f5f5f5;background:#080809;border:1px solid #414146;border-radius:16px;padding:clamp(14px,3vw,26px);font:inherit;line-height:1.5}.oneroad *{box-sizing:border-box}.oneroad h2,.oneroad h3,.oneroad p{margin:0;color:inherit}.oneroad h2{font-size:1.4rem}.oneroad h3{font-size:1.05rem}.oneroad .or-muted{color:#b8b8c1;font-size:.9rem}.oneroad .or-heading{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:start}.oneroad .or-sub{margin-top:4px}.oneroad .or-section{margin-top:25px}.oneroad .or-panel{background:#17171b;border:1px solid #34343b;border-radius:12px;padding:16px;min-width:0}.oneroad .or-notice{margin-top:14px;padding:12px 14px;border-left:4px solid #e9af43;background:#232018;border-radius:6px;color:#f5e1b1;font-weight:650}.oneroad .or-notice.green{border-color:#36b979;background:#10261b;color:#bbefd2}.oneroad .or-notice.red{border-color:#ef676c;background:#301719;color:#ffc6c8}.oneroad .or-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin-top:12px}.oneroad .or-meter{display:flex;justify-content:center;margin:8px auto;width:min(100%,230px)}.oneroad .or-dial{display:block;width:100%;height:auto;overflow:visible}.oneroad .or-rim{fill:#09090b;stroke:#72747b;stroke-width:3}.oneroad .or-face{fill:#131316;stroke:#28282e;stroke-width:2}.oneroad .or-tick{stroke:#84848b;stroke-width:1.2}.oneroad .or-tick.major{stroke:#f6f6f6;stroke-width:2.4}.oneroad .or-zone{stroke-width:8;stroke-linecap:butt}.oneroad .or-zone.green{stroke:#45c885}.oneroad .or-zone.yellow{stroke:#f5c14e}.oneroad .or-zone.red{stroke:#f06c70}.oneroad .or-scale{fill:#e9e9ed;font-size:12px;font-weight:800;text-anchor:middle}.oneroad .or-needle{fill:#f5f5f7;stroke:#bd1838;stroke-width:1.5;filter:drop-shadow(0 0 3px #0008)}.oneroad .or-needle circle{fill:#bd1838;stroke:#fafafa;stroke-width:2}.oneroad .or-lcd{fill:#070708;stroke:#55555c;stroke-width:1}.oneroad .or-percent{fill:#fbfbfc;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;text-anchor:middle}.oneroad .or-dial-label{fill:#bcbcc7;font-size:8px;font-weight:700;letter-spacing:1px;text-anchor:middle}.oneroad .or-history-layout{display:grid;grid-template-columns:minmax(155px,240px) minmax(0,1fr);gap:16px;align-items:center}.oneroad .or-history-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.oneroad .or-history-controls select{max-width:100%;min-width:140px;background:#0b0b0e;border:1px solid #777781;border-radius:7px;padding:10px;color:white;font:inherit}.oneroad .or-history-readout{display:grid;gap:8px}.oneroad .or-history-metric{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #34343b}.oneroad .or-history-metric:last-child{border:0}.oneroad .or-history-metric strong{font-variant-numeric:tabular-nums}.oneroad .or-history .or-panel{margin-top:12px}@media(max-width:520px){.oneroad .or-history-layout{grid-template-columns:1fr}.oneroad .or-history-layout>.or-meter{max-width:205px}}.oneroad .or-value{font-size:1.32rem;font-weight:800;font-variant-numeric:tabular-nums}.oneroad .or-status{font-size:.82rem;font-weight:750;border-radius:6px;padding:4px 8px;display:inline-block;white-space:nowrap}.oneroad .or-status.verified,.oneroad .or-status.green{background:#153b28;color:#a3e9c1}.oneroad .or-status.underway,.oneroad .or-status.yellow{background:#3e3217;color:#ffe0a1}.oneroad .or-status.pending,.oneroad .or-status.red{background:#492126;color:#ffc4c6}.oneroad .or-status.unknown{background:#34343a;color:#e6e6ec}.oneroad .or-stages{display:grid;gap:8px;margin-top:12px}.oneroad .or-stage{display:grid;grid-template-columns:112px 1fr;gap:12px;align-items:start;padding:12px;background:#17171b;border:1px solid #34343b;border-radius:10px}.oneroad fieldset{min-width:0;border:1px solid #414146;border-radius:10px;padding:12px;margin:12px 0}.oneroad label{display:grid;gap:5px;font-size:.88rem;font-weight:700}.oneroad input{width:100%;min-width:0;background:#0b0b0e;border:1px solid #777781;border-radius:7px;padding:10px;color:white;font:inherit}.oneroad button{font:inherit;cursor:pointer;min-height:44px;border-radius:8px;border:1px solid #9b3349;color:white;background:#a91d36;padding:8px 14px;font-weight:750}.oneroad button.or-secondary{background:#28282f;border-color:#6c6c76}.oneroad input:focus-visible,.oneroad button:focus-visible,.oneroad a:focus-visible{outline:3px solid #e8b64d;outline-offset:2px}.oneroad .or-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:end}.oneroad [hidden]{display:none!important}.oneroad select{background:#0b0b0e;border:1px solid #777781;border-radius:7px;padding:10px;color:#fff;font:inherit;max-width:100%}.oneroad a{color:#f2b4be;text-decoration:underline}.oneroad .or-native-link{display:inline-flex;align-items:center;min-height:44px;padding:10px 15px;border-radius:8px;background:#a91d36;border:1px solid #9b3349;color:#fff;text-decoration:none;font-weight:750}.oneroad .or-native-link:hover{background:#bd2440}.oneroad .or-row{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}.oneroad .or-description{margin-top:6px}.oneroad .or-legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.oneroad .or-section>p{margin-top:5px}@media(max-width:520px){.oneroad .or-stage{grid-template-columns:1fr;gap:6px}.oneroad .or-panel{padding:12px}}@media(prefers-reduced-motion:reduce){.oneroad .or-needle{transition:none}}';
 const DASHBOARD_CSS = '.oneroad .or-section{margin-top:20px}.oneroad .or-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0}.oneroad .or-kpi{padding:12px;background:#101014;border:1px solid #34343b;border-radius:10px;min-width:0}.oneroad .or-kpi strong{font-size:1.5rem;display:block;font-variant-numeric:tabular-nums}.oneroad .or-kpi .or-muted{font-size:.78rem}.oneroad .or-next-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px}.oneroad .or-next{padding:12px;border:1px solid #45454e;border-radius:9px;background:#111115;display:grid;gap:5px;align-content:start}.oneroad .or-next h3{font-size:1rem}.oneroad .or-next button{justify-self:start;margin-top:3px}.oneroad .or-details{margin-top:12px;border:1px solid #414146;border-radius:9px;background:#111114;padding:10px 12px}.oneroad .or-details>summary{cursor:pointer;font-weight:750;list-style-position:inside;padding:4px 0}.oneroad .or-details>summary:focus-visible{outline:3px solid #e8b64d}.oneroad .or-module-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;border-bottom:1px solid #34343b;padding:9px 0}.oneroad .or-module-row:last-child{border-bottom:0}.oneroad .or-current-gauges{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}.oneroad .or-current-gauges .or-panel{padding:12px}.oneroad .or-current-gauges .or-value{font-size:1rem;overflow-wrap:anywhere}.oneroad .or-current-gauges h3{font-size:.95rem}.oneroad .or-current-gauges .or-muted{font-size:.8rem}.oneroad .or-current-gauges .or-meter{width:min(100%,210px)}.oneroad .or-compact-status{margin-top:8px;font-size:.86rem}.oneroad .or-dashboard-tools{margin:12px 0}.oneroad .or-dashboard-tools .or-actions{margin-top:8px}.oneroad .or-stage h3{font-size:.95rem}.oneroad .or-stage p{font-size:.86rem}@media(max-width:760px){.oneroad .or-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:440px){.oneroad .or-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.oneroad .or-module-row{grid-template-columns:minmax(0,1fr) auto}.oneroad .or-module-row .or-status{grid-column:1/-1;justify-self:start}.oneroad .or-current-gauges{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))}}';
 const statusLabel={verified:'Verified',underway:'In progress',pending:'Pending',unknown:'Not connected',green:'Green',yellow:'Caution',red:'Hold'};
+
+/* Coarse, conservative planning bands based on source inventory (2026-12-25).
+   No private spreadsheet rows, identifiers, precise source counts, or credentials are embedded.
+   These are estimates for copy + validation, not actual quota, permission, or migration commands. */
+const MODULE_FORECASTS=[
+ {
+  "key": "admin",
+  "label": "Administration",
+  "reads": 600,
+  "writes": 200,
+  "deletes": 0,
+  "storage": 2097152,
+  "egress": 6291456,
+  "note": "Operations & access records; keep admin entry visible."
+ },
+ {
+  "key": "bikenights",
+  "label": "Bike Nights",
+  "reads": 750,
+  "writes": 250,
+  "deletes": 0,
+  "storage": 2097152,
+  "egress": 8388608,
+  "note": "Source rows and bounded comparison; no second copy once verified."
+ },
+ {
+  "key": "volunteers",
+  "label": "Events & Volunteers",
+  "reads": 150,
+  "writes": 50,
+  "deletes": 0,
+  "storage": 1048576,
+  "egress": 4194304,
+  "note": "Events, assignments and checklist; no second copy once verified."
+ },
+ {
+  "key": "bft",
+  "label": "Bikes for Tykes",
+  "reads": 4500,
+  "writes": 1500,
+  "deletes": 0,
+  "storage": 12582912,
+  "egress": 37748736,
+  "note": "Ticket, donation, result and event-operations records."
+ },
+ {
+  "key": "records",
+  "label": "Club Records",
+  "reads": 1950,
+  "writes": 650,
+  "deletes": 0,
+  "storage": 8388608,
+  "egress": 25165824,
+  "note": "Agendas, minutes, decisions, actions and board service; document links retained."
+ },
+ {
+  "key": "finance",
+  "label": "Finance",
+  "reads": 12000,
+  "writes": 4000,
+  "deletes": 0,
+  "storage": 33554432,
+  "egress": 134217728,
+  "note": "Transactions, budget, reconciliation and requests; derived reports may overlap."
+ },
+ {
+  "key": "marketplace",
+  "label": "Marketplace",
+  "reads": 900,
+  "writes": 300,
+  "deletes": 0,
+  "storage": 4194304,
+  "egress": 12582912,
+  "note": "Orders, fulfillment, payments and history; derived tabs may overlap."
+ },
+ {
+  "key": "merchandiseCatalog",
+  "label": "Merchandise Catalog",
+  "reads": 9000,
+  "writes": 3000,
+  "deletes": 0,
+  "storage": 25165824,
+  "egress": 75497472,
+  "note": "Catalog item metadata and pricing; images/PDF stay in existing hosting."
+ },
+ {
+  "key": "shipments",
+  "label": "Shipments",
+  "reads": 150,
+  "writes": 50,
+  "deletes": 0,
+  "storage": 1048576,
+  "egress": 4194304,
+  "note": "Shipment records; tracking remains external."
+ },
+ {
+  "key": "membership",
+  "label": "Membership / Members Only",
+  "reads": 19500,
+  "writes": 6500,
+  "deletes": 0,
+  "storage": 67108864,
+  "egress": 201326592,
+  "note": "Roster years, waivers, dues, LMS and member-related metadata; photos stay outside Firestore."
+ },
+ {
+  "key": "sponsors",
+  "label": "Sponsorships",
+  "reads": 600,
+  "writes": 200,
+  "deletes": 0,
+  "storage": 2097152,
+  "egress": 6291456,
+  "note": "Sponsor, contribution, outreach and request records."
+ },
+ {
+  "key": "storage",
+  "label": "Storage Inventory",
+  "reads": 450,
+  "writes": 150,
+  "deletes": 0,
+  "storage": 2097152,
+  "egress": 6291456,
+  "note": "Inventory source rows."
+ },
+ {
+  "key": "tracker",
+  "label": "Task Tracker",
+  "reads": 1200,
+  "writes": 400,
+  "deletes": 0,
+  "storage": 4194304,
+  "egress": 12582912,
+  "note": "Task database and intake; duplicated records may reduce usage."
+ },
+ {
+  "key": "websiteAnalytics",
+  "label": "Website Analytics",
+  "reads": 0,
+  "writes": 0,
+  "deletes": 0,
+  "storage": 0,
+  "egress": 0,
+  "note": "External analytics integration; no known Firestore copy. Scope check."
+ },
+ {
+  "key": "public",
+  "label": "Public website",
+  "reads": 300,
+  "writes": 100,
+  "deletes": 0,
+  "storage": 1048576,
+  "egress": 4194304,
+  "note": "Provisional configuration/metadata only; static pages and media stay hosted."
+ }
+];
+const MODULE_METRICS=['reads','writes','deletes','storage','egress'];
+const TRACKER_NAMES={membership:'Membership / Members Only',public:'Public website'};
+let hideVerifiedCutovers=true,retiredStyle=null;
+function clearRetiredNavigation(){retiredStyle?.remove();retiredStyle=null;}
+export function moduleForecasts(trackerRows){
+  return MODULE_FORECASTS.map(base=>{
+    const rows=(trackerRows||[]).filter(r=>r.module===(TRACKER_NAMES[base.key]||base.label));
+    const cutover=base.key!=='admin'&&base.key!=='websiteAnalytics'&&base.key!=='public'&&rows.length>0&&rows.every(r=>r.status==='Complete')&&rows.some(r=>/cutover/i.test(r.id+' '+r.milestone)&&r.status==='Complete');
+    const copy=rows.some(r=>['bike-copy','events-copy'].includes(r.id)&&r.status==='Complete');
+    const result={...base,cutover,copy,trackerKnown:trackerRows!==null,stage:cutover?'Cutover verified':copy?'Copied · verify cutover':rows.some(r=>r.status==='Hold')?'On hold':rows.some(r=>r.status==='Action required')?'Action required':rows.some(r=>r.status==='In progress')?'In progress':rows.length?'Not cut over':'Scope check'};
+    if(cutover)for(const id of MODULE_METRICS)result[id]=0;
+    else if(copy){Object.assign(result,{reads:base.key==='bikenights'?300:50,writes:0,deletes:0,storage:0,egress:(base.key==='bikenights'?16:2)*1048576});}
+    return result;
+  });
+}
+export function migrationHeadroom(reserved,actual={}){
+  if(!reserved)return null;
+  return Object.fromEntries(BUDGET_METRICS.map(m=>{
+    // Strictly below the stop threshold; actual usage is independent, never added to reservations.
+    const ceiling=Math.ceil(m.limit*.8)-1;
+    const local=Math.max(0,ceiling-reserved[m.id]);
+    const measured=actual[m.id];
+    const provider=Number.isFinite(measured)?Math.max(0,Math.ceil(m.freeLimit*.8)-1-measured):Infinity;
+    return [m.id,Math.max(0,Math.min(local,provider))];
+  }));
+}
+export function forecastDays(rows,headroom){
+  if(!headroom)return {days:null,block:'Journal unavailable'};
+  const total=Object.fromEntries(MODULE_METRICS.map(id=>[id,rows.reduce((n,r)=>n+r[id],0)]));
+  if(total.storage>headroom.storage)return {days:null,block:'Storage headroom insufficient; review data scope'};
+  if(total.egress>headroom.egress)return {days:null,block:'Monthly transfer headroom insufficient; review scope or wait for reset'};
+  const days=Math.max(...BUDGET_METRICS.filter(m=>m.period==='daily').map(m=>{
+    const quota=Math.ceil(m.limit*.8)-1;
+    return total[m.id]===0?0:total[m.id]<=headroom[m.id]?1:1+Math.ceil((total[m.id]-headroom[m.id])/quota);
+  }));
+  return {days,block:''};
+}
+function syncRetiredNavigation(rows,authorized){
+  const keys=authorized&&hideVerifiedCutovers&&rows?moduleForecasts(rows).filter(r=>r.cutover).map(r=>r.key):[];
+  if(!keys.length){clearRetiredNavigation();return;}
+  const css=keys.map(k=>'.sidebar [data-module="'+k+'"], .mobile-more-sheet [data-mobile-module="'+k+'"]').join(',')+'{display:none!important}';
+  if(retiredStyle?.textContent===css)return;
+  clearRetiredNavigation();retiredStyle=document.createElement('style');retiredStyle.textContent=css;document.head.append(retiredStyle);
+}
+function forecastNumber(n,m){return m.bytes?moneyless.format(n/1048576)+' MiB':countFmt.format(n);}
+function makeBudgetTable(host){
+  add(host,'h2','','Module migration budget');
+  add(host,'p','or-muted or-description','Estimated remaining work · percentage of headroom before the 80% stop line. No deletes planned; existing documents and media links stay intact.');
+  const info=add(host,'p','or-muted or-compact-status','Loading live tracker and allowance…');info.setAttribute('role','status');
+  const controls=add(host,'div','or-actions');
+  const reveal=add(controls,'button','or-secondary','Show completed modules');reveal.type='button';
+  const wrap=add(host,'div');wrap.style.overflowX='auto';wrap.style.marginTop='10px';
+  const table=add(wrap,'table','or-budget-table');table.style.cssText='border-collapse:collapse;width:100%;min-width:850px;text-align:left;font-variant-numeric:tabular-nums;font-size:.86rem';
+  const header=add(table,'thead');const hr=add(header,'tr');
+  for(const label of ['Module','Reads','Writes','Deletes','Storage','Transfer','Readiness']){const th=add(hr,'th','',label);th.setAttribute('scope','col');th.style.cssText='padding:9px 7px;border-bottom:1px solid #555;white-space:nowrap';}
+  const body=add(table,'tbody'),foot=add(table,'tfoot');
+  const notes=add(host,'details','or-details');add(notes,'summary','','Estimate assumptions');add(notes,'p','or-muted or-description','Source inventory: active Google Sheets / module tabs and catalog metadata, inspected December 25, 2026. Rounded planning bands; one document per source record, extra write allowance, approximately three reads per planned write, conservative storage/index and transfer overhead. Derived tables may overlap; media and document binaries are not budgeted for a Firestore move. Public site and analytics scope require confirmation. Re-estimate before each batch; actual provider usage must be verified. Days are quota-day lower bounds, excluding approval, workflow testing and cutover.');
+  const noteList=add(notes,'div','or-stages');for(const r of MODULE_FORECASTS){const p=add(noteList,'p','or-muted');add(p,'strong','',r.label+': ');p.append(document.createTextNode(r.note));}
+  return {info,body,foot,reveal};
+}
+function updateBudgetTable(ui,trackerRows,reserved,actual,authorized){
+  if(!ui)return;
+  const rows=moduleForecasts(trackerRows),headroom=migrationHeadroom(reserved,actual),verified=BUDGET_METRICS.every(m=>Number.isFinite(actual[m.id]));
+  const totals=Object.fromEntries(MODULE_METRICS.map(id=>[id,rows.reduce((n,r)=>n+r[id],0)]));
+  const result=forecastDays(rows,headroom);
+  const count=rows.filter(r=>r.cutover).length;
+  ui.info.textContent=(result.days===null?'Quota-day estimate unavailable: '+result.block:result.days+' quota day'+(result.days===1?'':'s')+' minimum for estimated data operations')+' · '+count+'/'+rows.length+' cut over · '+(!trackerRows?'tracker unverified · ':'')+(verified?'actual readings current':'actual Firebase usage not verified');
+  ui.reveal.textContent=hideVerifiedCutovers?'Show completed modules':'Hide completed modules';
+  ui.reveal.disabled=!trackerRows||count===0;
+  ui.reveal.title=count?'Toggle verified cutovers in old portal navigation':'No module has a verified cutover yet';
+  ui.body.replaceChildren();ui.foot.replaceChildren();
+  function metricCell(tr,r,m){
+    const td=add(tr,'td');td.style.cssText='padding:8px 7px;border-bottom:1px solid #34343b;white-space:nowrap;vertical-align:top';
+    add(td,'strong','',forecastNumber(r[m.id],m));
+    const v=headroom?.[m.id];const percent=v===undefined?'—':r[m.id]===0?'0%':v===0?'No room':compactPercent(r[m.id]/v);
+    add(td,'div','or-muted',percent);
+  }
+  for(const r of rows){
+    const tr=add(ui.body,'tr');const label=add(tr,'td');label.style.cssText='padding:8px 7px;border-bottom:1px solid #34343b;vertical-align:top;min-width:150px';
+    add(label,'strong','',r.label);add(label,'div','or-muted',r.stage);
+    for(const m of BUDGET_METRICS)metricCell(tr,r,m);
+    const status=add(tr,'td');status.style.cssText='padding:8px 7px;border-bottom:1px solid #34343b;vertical-align:top';
+    const total=MODULE_METRICS.reduce((n,id)=>n+r[id],0);
+    let txt='Verify actual',color='yellow';
+    if(r.cutover){txt=hideVerifiedCutovers?'Cut over · hidden':'Cut over';color='verified';}
+    else if(total===0){txt='Scope check';color='unknown';}
+    else if(!trackerRows||!headroom){txt='Verify tracker / quota';color='unknown';}
+    else if(r.stage==='On hold'){txt='Hold';color='red';}
+    else if(BUDGET_METRICS.some(m=>r[m.id]>headroom[m.id]&&m.period!=='daily')){txt='Wait / review scope';color='red';}
+    else if(BUDGET_METRICS.some(m=>r[m.id]>0&&headroom[m.id]===0)){txt='Wait for quota';color='red';}
+    else if(BUDGET_METRICS.some(m=>r[m.id]>headroom[m.id])){txt='Split into batches';color='yellow';}
+    else if(r.copy){txt='Verify cutover';color='yellow';}
+    else if(verified){txt='Fits · verify batch';color='verified';}
+    add(status,'span','or-status '+color,txt);
+  }
+  const tr=add(ui.foot,'tr');const label=add(tr,'th','','Remaining estimate');label.style.cssText='padding:9px 7px;text-align:left';for(const m of BUDGET_METRICS)metricCell(tr,totals,m);add(tr,'td','or-muted','Planning only');
+  syncRetiredNavigation(trackerRows,authorized);
+}
+
 let snapshot=null;
 let closeMonitoring=()=>{};
 let plan=Object.fromEntries(METRICS.map(m=>[m.id,'']));
-export function clearSession(){closeMonitoring();snapshot=null;plan=Object.fromEntries(METRICS.map(m=>[m.id,'']));}
+export function clearSession(){closeMonitoring();clearRetiredNavigation();snapshot=null;plan=Object.fromEntries(METRICS.map(m=>[m.id,'']));}
 export function render(host,options={}) {
   closeMonitoring();
   host.replaceChildren();
@@ -329,8 +584,10 @@ export function render(host,options={}) {
   const top=add(root,'div','or-heading');
   add(top,'h2','','Migration dashboard');
   add(top,'span','or-status verified','Spark plan · $0/month');
-  let closeTracker=()=>{};
-  if(options.tracker?.authorized?.()){const liveTracker=add(root,'section','or-section or-panel');closeTracker=mountMigrationTracker(liveTracker,options.tracker);}
+  let closeTracker=()=>{},trackerRows=null,budgetUI=null;
+  const trackerAllowed=()=>root.isConnected&&options.tracker?.authorized?.()===true;
+  if(!trackerAllowed())clearRetiredNavigation();
+  if(trackerAllowed()){const liveTracker=add(root,'section','or-section or-panel');closeTracker=mountMigrationTracker(liveTracker,{...options.tracker,read:async()=>{try{const raw=await options.tracker.read();if(trackerAllowed()){trackerRows=parseMigrationTracker(raw);refreshModuleBudget();}return raw;}catch(e){trackerRows=null;clearRetiredNavigation();refreshModuleBudget();throw e;}}});}
   const quota=add(root,'section','or-section');
   const quotaHead=add(quota,'div','or-row');add(quotaHead,'h2','','Firebase gauges');add(quotaHead,'span','or-status verified','50% safety budget');
   const status=add(quota,'div','or-notice red','Journal unavailable — pause transfers.');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
@@ -522,7 +779,14 @@ export function render(host,options={}) {
       }
     }
   }
+  function refreshModuleBudget(){
+    if(!budgetUI||!root.isConnected)return;
+    const reserved=ledgerState?budgetForDay(ledgerState.events,budgetDay(),'migration').values:null;
+    const actual=Object.fromEntries(METRICS.map(m=>{const value=actualReading(m);return [m.id,value===null?null:m.integer?value:Math.ceil(value*GIB)];}));
+    updateBudgetTable(budgetUI,trackerAllowed()?trackerRows:null,reserved,actual,trackerAllowed());
+  }
   function redraw(){
+    refreshModuleBudget();
     form.hidden=displayMode!=='actual';testBudget.hidden=displayMode!=='rehearsal';refreshBudget.hidden=false;
     const connected=ledgerState!==null,results=connected?budgetForDay(ledgerState.events,budgetDay(),displayMode==='rehearsal'?'rehearsal':'migration'):null;
     const peak=results?Math.max(...BUDGET_METRICS.map(m=>results.values[m.id]/m.limit)):null;
@@ -586,6 +850,7 @@ export function render(host,options={}) {
   const timer=setInterval(()=>{if(!root.isConnected){clearInterval(timer);stopMonitor();return;}if(monitorSession&&!authorized()){stopMonitor();if(monitorButton){monitorButton.textContent='Connect Firebase monitoring';monitorNote.textContent='Monitoring disconnected.';}renderHistory();}redraw();},30000);
   if(options.bikePreview?.authorized?.()){const preview=add(root,'section','or-section or-panel');preview.id='oneroad-bike-preview';closeBikePreview=mountBikePreview(preview,options.bikePreview,()=>void refreshLedger());}
   if(!options.tracker?.authorized?.()){const notice=add(root,'section','or-section');add(notice,'p','or-notice red','Private migration tracker unavailable. Sign in as the club administrator to view current status.');}
+  if(trackerAllowed()){const budgetPanel=add(root,'section','or-section or-panel');budgetUI=makeBudgetTable(budgetPanel);budgetUI.reveal.onclick=()=>{hideVerifiedCutovers=!hideVerifiedCutovers;refreshModuleBudget();};refreshModuleBudget();}
   const sources=add(gaugeTools,'p','or-muted or-section');const doc=add(sources,'a','','Firestore limits reference');doc.href='https://firebase.google.com/docs/firestore/quotas';doc.target='_blank';doc.rel='noopener noreferrer';
 }
 
