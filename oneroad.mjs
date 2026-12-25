@@ -1,6 +1,6 @@
 import {mountBikePreview} from './bike-preview.mjs?v=20261225-dashboard1';
 import {mountEventsPreview} from './events-preview.mjs?v=20261225-events1';
-import {mountMigrationTracker,parseMigrationTracker} from './migration-status.mjs?v=20261225-status1';
+import {mountMigrationTracker,parseMigrationTracker} from './migration-status.mjs?v=20261225-cleanup1';
 import { BUDGET_METRICS, budgetDay, parseLedger, budgetForDay, budgetRemaining, budgetState, reserveBeforeRun, REHEARSAL_RESERVATION, GIB } from './oneroad-budget.mjs?v=20261225-meter1';
 // BSSC OneRoad: read-only monitoring and migration planning. No cloud data writes or stored monitoring credentials.
 export const METRICS = Object.freeze([
@@ -371,8 +371,21 @@ const COCKPIT_CSS=`
 .oneroad .or-meter.red .or-cockpit-state{fill:#ff9ba5}
 .oneroad .or-meter.unknown .or-cockpit-plaque{stroke:#777d88}
 .oneroad .or-meter.unknown .or-cockpit-state{fill:#b5bbc5}
-@media(max-width:440px){.oneroad .or-cockpit-brand img{width:48px;height:48px}.oneroad .or-current-gauges .or-panel{padding:10px}}
+.oneroad .or-current-gauges{grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;gap:8px}
+.oneroad .or-current-gauges .or-panel{min-width:0;padding:10px}
+.oneroad .or-gauge-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:4px;min-height:44px}
+.oneroad .or-gauge-heading h3{line-height:1.2;overflow-wrap:anywhere}
+.oneroad .or-gauge-heading .or-status{justify-self:end;font-size:.68rem;padding:3px 5px;white-space:nowrap}
+.oneroad .or-gauge-actual{border-bottom:1px solid #414146;min-height:54px;padding:0 0 6px;margin-bottom:6px}
+.oneroad .or-current-gauges .or-value,.oneroad .or-current-gauges .or-muted{overflow-wrap:anywhere}
+.oneroad .or-quota-actions{gap:6px;margin:6px 0}.oneroad .or-quota-actions .or-actions{margin:0}
+.oneroad .or-usage-toggle{min-height:36px;font-size:.8rem;padding:6px 10px}
+.oneroad .or-collapsed-tools:not([open]){position:absolute;width:1px;height:1px;padding:0;margin:0;border:0;overflow:hidden;clip-path:inset(50%)}
+.oneroad .or-collapsed-tools[open]{position:static}
+@media(max-width:900px){.oneroad .or-current-gauges{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:440px){.oneroad .or-current-gauges{grid-template-columns:repeat(2,minmax(0,1fr))}.oneroad .or-gauge-heading{min-height:52px}.oneroad .or-cockpit-brand img{width:48px;height:48px}.oneroad .or-current-gauges .or-panel{padding:10px}}
 `;
+const metricDisplayName=m=>m.id==='egress'?'Data Transfer':m.label;
 const statusLabel={verified:'Verified',underway:'In progress',pending:'Pending',unknown:'Not connected',green:'Green',yellow:'Caution',red:'Hold'};
 
 /* Coarse, conservative planning bands based on source inventory (2026-12-25).
@@ -651,7 +664,14 @@ export function render(host,options={}) {
   const quota=add(root,'section','or-section');
   const quotaHead=add(quota,'div','or-row');add(quotaHead,'h2','','Firebase gauges');add(quotaHead,'span','or-status verified','50% safety budget');
   const status=add(quota,'div','or-notice red','Journal unavailable — pause transfers.');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
-  const gaugeTools=add(quota,'details','or-details or-dashboard-tools');gaugeTools.id='oneroad-usage-tools';add(gaugeTools,'summary','','Verify usage & check a batch');
+  const quotaActions=add(quota,'div','or-row or-quota-actions');
+  add(quotaActions,'p','or-muted','Firebase readings and migration reservations are separate.');
+  const actualActions=add(quotaActions,'div','or-actions');
+  const providerUsage=add(actualActions,'a','or-task-link','Firebase usage');providerUsage.href=FIREBASE_USAGE_URL;providerUsage.target='_blank';providerUsage.rel='noopener noreferrer';
+  const toolsButton=add(actualActions,'button','or-secondary or-usage-toggle','Usage tools');toolsButton.type='button';toolsButton.setAttribute('aria-controls','oneroad-usage-tools');toolsButton.setAttribute('aria-expanded','false');
+  const gaugeTools=add(quota,'details','or-details or-dashboard-tools or-collapsed-tools');gaugeTools.id='oneroad-usage-tools';const toolsSummary=add(gaugeTools,'summary','','Usage controls');
+  toolsButton.onclick=()=>{gaugeTools.open=!gaugeTools.open;if(gaugeTools.open)toolsSummary.focus();};
+  gaugeTools.addEventListener('toggle',()=>toolsButton.setAttribute('aria-expanded',String(gaugeTools.open)));
   const nativeActions=add(gaugeTools,'div','or-actions');
   const nativeLink=add(nativeActions,'a','or-native-link','Google usage gauges');
   nativeLink.href=NATIVE_MONITOR_URL;nativeLink.target='_blank';nativeLink.rel='noopener noreferrer';
@@ -750,8 +770,8 @@ export function render(host,options={}) {
     const entries=loadDailyHistory();historyPanel.replaceChildren();
     backupActions.hidden=displayMode!=='actual';backupNote.hidden=displayMode!=='actual';pastLink.hidden=displayMode!=='actual';
     if(displayMode!=='actual'){
-      historyHint.textContent='Saved automatically · migration reservations';
-      const controls=add(historyPanel,'div','or-history-controls');const label=add(controls,'label','','Quota day (Pacific)');const dayInput=add(label,'input');dayInput.type='date';dayInput.setAttribute('aria-label','Migration history day');
+      historyHint.textContent='Automatic history of migration reservations (not measured Firebase usage).';
+      const controls=add(historyPanel,'div','or-history-controls');const label=add(controls,'label','','History Date');const dayInput=add(label,'input');dayInput.type='date';dayInput.setAttribute('aria-label','Migration history day');
       const today=budgetDay(),modeEvents=ledgerState?.events?.filter(e=>e.mode===displayMode)??[];
       const earliest=modeEvents[0]?.day??today;dayInput.min=earliest;dayInput.max=today;
       if(!selectedHistoryDay||selectedHistoryDay<earliest||selectedHistoryDay>today)selectedHistoryDay=today;dayInput.value=selectedHistoryDay;
@@ -760,13 +780,13 @@ export function render(host,options={}) {
       const peak=sample?BUDGET_METRICS.map(m=>({metric:m,ratio:sample.values[m.id]/m.limit})).reduce((a,b)=>a.ratio>=b.ratio?a:b):null;
       const layout=add(historyPanel,'div','or-history-layout');gauge(layout,'Highest daily migration allowance used',peak?100*peak.ratio:null,100,peak?percentFmt.format(peak.ratio*100)+'% of '+peak.metric.label:'Unknown');
       const readout=add(layout,'div','or-history-readout');add(readout,'h3','',sample?(sample.eventCount?'Highest allowance used: '+peak.metric.label:'No reservations on this day'):'Journal unavailable');
-      add(readout,'p','or-muted',displayMode==='rehearsal'?'Test data only.':'Storage cumulative · transfer month-to-date');
-      for(const m of BUDGET_METRICS){const line=add(readout,'div','or-history-metric');add(line,'span','',m.label);add(line,'strong','',sample?budgetFmt(sample.values[m.id],m):'Unknown');}
+      add(readout,'p','or-muted',displayMode==='rehearsal'?'Test data only.':'Storage cumulative · transfer month-to-date. Daily quota resets at midnight Pacific.');
+      for(const m of BUDGET_METRICS){const line=add(readout,'div','or-history-metric');add(line,'span','',metricDisplayName(m));add(line,'strong','',sample?budgetFmt(sample.values[m.id],m):'Unknown');}
       return;
     }
     if(monitorSession){
       historyHint.textContent='Choose one of the last 30 completed quota days. Counts come from Google Cloud Monitoring, not final billing; missing readings stay unknown. The permanent daily archive is not active.';
-      const controls=add(historyPanel,'div','or-history-controls');const label=add(controls,'label','','Day');
+      const controls=add(historyPanel,'div','or-history-controls');const label=add(controls,'label','','History Date');
       const select=add(label,'select');select.setAttribute('aria-label','Historical quota day');
       const days=recentQuotaDays();if(!days.includes(selectedHistoryDay))selectedHistoryDay=days[0];
       for(const day of days){const opt=add(select,'option','',day);opt.value=day;}select.value=selectedHistoryDay;
@@ -785,7 +805,7 @@ export function render(host,options={}) {
     }
     historyHint.textContent='Select a recorded day to see its highest daily quota, measured operations, and any recorded storage and transfer readings. Manual readings stay on this browser; permanent automatic history is not connected.';
     const controls=add(historyPanel,'div','or-history-controls');
-    const label=add(controls,'label','','Day');const select=add(label,'select');select.setAttribute('aria-label','Recorded quota day');
+    const label=add(controls,'label','','History Date');const select=add(label,'select');select.setAttribute('aria-label','Recorded quota day');
     if(!entries.length){const opt=add(select,'option','','No recorded days');opt.value='';select.disabled=true;}
     else for(const e of entries){const peak=peakDaily(e);const opt=add(select,'option','',e.day+' — '+compactPercent(peak.ratio));opt.value=e.day;}
     if(!entries.some(e=>e.day===selectedHistoryDay))selectedHistoryDay=entries[0]?.day??'';
@@ -797,7 +817,7 @@ export function render(host,options={}) {
     const readout=add(layout,'div','or-history-readout');
     add(readout,'h3','',peak?'Highest daily usage: '+peak.metric.label:'No daily history yet');
     add(readout,'p','or-muted',e?'Last manual reading: '+new Date(e.at).toLocaleString()+' · not a final daily total. History day follows Pacific time.':'A day appears here after a valid usage reading is recorded. Missing days are not zero.');
-    for(const m of METRICS){const line=add(readout,'div','or-history-metric');add(line,'span','',m.label+(m.period==='daily'?'':m.period==='monthly'?' (month to date)':' (at reading)'));const v=parseMetric(e?.values?.[m.id],m);add(line,'strong','',(v===null?'—':fmt(v,m))+' / '+fmt(m.limit,m));}
+    for(const m of METRICS){const line=add(readout,'div','or-history-metric');add(line,'span','',metricDisplayName(m)+(m.period==='daily'?'':m.period==='monthly'?' (month to date)':' (at reading)'));const v=parseMetric(e?.values?.[m.id],m);add(line,'strong','',(v===null?'—':fmt(v,m))+' / '+fmt(m.limit,m));}
   }
   renderHistory();
   const form=add(gaugeTools,'form','or-panel or-section');
@@ -824,19 +844,33 @@ export function render(host,options={}) {
   function actualReading(m){return monitorSession?monitoredValue(monitorCurrent,m.id):metricFresh(snapshot,m)?parseMetric(snapshot.values[m.id],m):null;}
   function renderGaugeCards(results,outcome=null){
     cards.replaceChildren();
+    const savedReading=displayMode==='rehearsal'?null:loadDailyHistory()[0];
     for(const m of BUDGET_METRICS){
-      const value=results?results.values[m.id]:null,remaining=budgetRemaining(value,m.limit),state=budgetState(value,m.limit);
-      const card=add(cards,'article','or-panel');const h=add(card,'div','or-row');add(h,'h3','',m.label);add(h,'span','or-status '+state,state==='unknown'?'No reading':statusLabel[state]);
-      gauge(card,m.label+' migration budget',value,m.limit,budgetFmt(value,m)+' reserved','BUDGET USED');
-      add(card,'div','or-value','Reserved: '+budgetFmt(value,m));add(card,'div','or-value','Left: '+budgetFmt(remaining,m));add(card,'div','or-muted','Budget: '+budgetFmt(m.limit,m));add(card,'div','or-muted','Free limit: '+budgetFmt(m.freeLimit,m)+' / '+(m.period==='persistent'?'stored':m.period==='monthly'?'month':'day'));
-      if(displayMode!=='rehearsal'){
-        const metric=METRICS.find(x=>x.id===m.id),reading=actualReading(metric),actualState=reading===null?'unknown':level(reading,metric.limit);
-        const actual=add(card,'div','or-muted or-compact-status');actual.style.borderTop='1px solid #414146';actual.style.paddingTop='8px';
-        add(actual,'div','',reading===null?'Actual: not verified':'Actual: '+fmt(reading,metric)+' ('+compactPercent(reading/metric.limit)+')');
-        if(reading!==null){add(actual,'span','or-status '+actualState,statusLabel[actualState]);add(actual,'div','',monitorSession?'Monitoring estimate':'Verified manual reading');}
-        const projected=outcome?.rows.find(r=>r.metric.id===m.id)?.projected;
-        if(outcome)add(actual,'div','',projected==null?'After batch: unknown':'After batch: '+fmt(projected,metric)+' ('+compactPercent(projected/metric.limit)+')');
-      }
+      const value=results?results.values[m.id]:null,remaining=budgetRemaining(value,m.limit),reservationState=budgetState(value,m.limit);
+      const metric=METRICS.find(x=>x.id===m.id),current=displayMode==='rehearsal'?null:actualReading(metric);
+      const fromSaved=current===null&&metricFresh(savedReading,metric);
+      const reading=fromSaved?parseMetric(savedReading.values[m.id],metric):current;
+      const actualState=reading===null?'unknown':level(reading,metric.limit);
+      const state=actualState==='red'||reservationState==='red'?'red':actualState==='yellow'||reservationState==='yellow'?'yellow':reservationState==='unknown'?'unknown':reservationState;
+      const name=metricDisplayName(m);
+      const card=add(cards,'article','or-panel');const h=add(card,'div','or-row or-gauge-heading');add(h,'h3','',name);
+      const badge=add(h,'span','or-status '+state,state==='unknown'?'Unknown':state==='green'?'OK':statusLabel[state]);
+      badge.title='Safety status: reserved migration allowance and available Firebase readings; not a transfer authorization.';
+      badge.setAttribute('aria-label',badge.title+' '+badge.textContent);
+      // Provider readings take precedence. A fallback reservation dial is explicitly labeled, never passed off as actual.
+      const actualAvailable=reading!==null;
+      if(actualAvailable)gauge(card,name+' actual Firebase usage',reading,metric.limit,fmt(reading,metric)+' reported','ACTUAL USED');
+      else gauge(card,name+' migration budget',value,m.limit,budgetFmt(value,m)+' reserved',displayMode==='rehearsal'?'TEST RESERVED':'RESERVED');
+      const actual=add(card,'div','or-gauge-actual');
+      add(actual,'div','or-value',displayMode==='rehearsal'?'Test data':actualAvailable?'Actual: '+fmt(reading,metric)+' ('+compactPercent(reading/metric.limit)+')':'Actual: unavailable');
+      if(actualAvailable){
+        const observedAt=fromSaved?savedReading.at:monitorSession?monitorCurrent?.observedAt?.[metric.id]:snapshot?.at;
+        add(actual,'div','or-muted',(fromSaved?'Saved console reading':monitorSession?'Google estimate':'Verified console reading')+(Number.isFinite(observedAt)?' · '+new Date(observedAt).toLocaleTimeString():''));
+      }else if(displayMode!=='rehearsal')add(actual,'div','or-muted','Dial shows reservation, not actual usage.');
+      add(card,'div','or-value','Reserved: '+budgetFmt(value,m)+(value===null?'':' ('+compactPercent(value/m.limit)+')'));
+      add(card,'div','or-value','Left: '+budgetFmt(remaining,m));add(card,'div','or-muted','Budget: '+budgetFmt(m.limit,m));add(card,'div','or-muted','Free limit: '+budgetFmt(m.freeLimit,m)+' / '+(m.period==='persistent'?'stored':m.period==='monthly'?'month':'day'));
+      const projected=outcome?.rows.find(r=>r.metric.id===m.id)?.projected;
+      if(displayMode!=='rehearsal'&&outcome)add(card,'div','or-muted',projected==null?'After batch: unknown':'After batch: '+fmt(projected,metric)+' ('+compactPercent(projected/metric.limit)+')');
     }
   }
   function refreshModuleBudget(){
@@ -860,7 +894,7 @@ export function render(host,options={}) {
       if(displayMode==='migration'&&measuredLevels.includes('red')){status.className='or-notice red';status.textContent='HOLD — actual Firebase usage reached 80%. Do not transfer data.';}
       else if(displayMode==='migration'&&measuredLevels.includes('yellow')&&connected&&peak<.8){status.className='or-notice';status.textContent='CAUTION — actual Firebase usage reached 60%. Verify and reduce the batch.';}
       status.hidden=displayMode==='migration'&&connected&&!status.textContent;
-      stamp.textContent=displayMode==='rehearsal'?'Rehearsal only; no Firebase operations.':'Migration reservations · actual usage must be verified before each batch.';
+      stamp.textContent=displayMode==='rehearsal'?'Rehearsal only; no Firebase operations.':measured.every(v=>v!==null)?'Reported readings and reservations are shown separately. Verify actual quota before each batch.':'Reservations refresh automatically. Actual usage is unavailable or incomplete; use the free Firebase console before each batch.';
       renderGaugeCards(results);
       return;
     }
@@ -908,11 +942,12 @@ export function render(host,options={}) {
   redraw();void refreshLedger();ledgerTimer=setInterval(()=>{if(!root.isConnected||!ledgerConfig?.authorized?.()){clearInterval(ledgerTimer);ledgerTimer=null;ledgerState=null;if(root.isConnected){redraw();renderHistory();}return;}void refreshLedger();},60000);
   // Refresh freshness while the page remains visible; never poll a paid service.
   const timer=setInterval(()=>{if(!root.isConnected){clearInterval(timer);stopMonitor();return;}if(monitorSession&&!authorized()){stopMonitor();if(monitorButton){monitorButton.textContent='Connect Firebase monitoring';monitorNote.textContent='Monitoring disconnected.';}renderHistory();}redraw();},30000);
-  if(options.bikePreview?.authorized?.()){const preview=add(root,'section','or-section or-panel');preview.id='oneroad-bike-preview';closeBikePreview=mountBikePreview(preview,options.bikePreview,()=>void refreshLedger());}
-  if(options.eventPreview?.authorized?.()){const preview=add(root,'section','or-section or-panel');preview.id='oneroad-events-preview';closeEventsPreview=mountEventsPreview(preview,options.eventPreview,()=>void refreshLedger());}
+  if(options.bikePreview?.authorized?.()){const preview=add(gaugeTools,'section','or-section or-panel');preview.id='oneroad-bike-preview';closeBikePreview=mountBikePreview(preview,options.bikePreview,()=>void refreshLedger());}
+  if(options.eventPreview?.authorized?.()){const preview=add(gaugeTools,'section','or-section or-panel');preview.id='oneroad-events-preview';closeEventsPreview=mountEventsPreview(preview,options.eventPreview,()=>void refreshLedger());}
   if(!options.tracker?.authorized?.()){const notice=add(root,'section','or-section');add(notice,'p','or-notice red','Private migration tracker unavailable. Sign in as the club administrator to view current status.');}
   if(trackerAllowed()){const budgetPanel=add(root,'section','or-section or-panel');budgetUI=makeBudgetTable(budgetPanel);budgetUI.reveal.onclick=()=>{hideVerifiedCutovers=!hideVerifiedCutovers;refreshModuleBudget();};refreshModuleBudget();}
   const sources=add(gaugeTools,'p','or-muted or-section');const doc=add(sources,'a','','Firestore limits reference');doc.href='https://firebase.google.com/docs/firestore/quotas';doc.target='_blank';doc.rel='noopener noreferrer';
 }
+
 
 
