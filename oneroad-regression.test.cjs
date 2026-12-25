@@ -13,5 +13,17 @@ test('OneRoad only extends existing routes and denies unapproved access',()=>{
   assert.ok(nav.includes("key !== 'oneroad' && key !== catalog"));
   assert.ok(nav.includes("view.module==='oneroad'&&!window.BSSCOneRoadAllowed"));
   assert.ok(nav.includes("['home','admin','oneroad'].includes(button.dataset.module)"));
-  assert.ok(!/\bfetch\s*\(/.test(fs.readFileSync('oneroad.mjs','utf8')));
+  const monitor=fs.readFileSync('oneroad.mjs','utf8');
+  // The former no-network preview now permits only a Google identity check and
+  // a project-scoped read-only Monitoring API request; never database writes.
+  assert.equal([...monitor.matchAll(/\bfetch\s*\(/g)].length,1);
+  assert.ok(monitor.includes("fetch('https://www.googleapis.com/oauth2/v2/userinfo'"));
+  assert.ok(monitor.includes('fetcher(monitorUrl(id,start,end,page)'));
+  assert.ok(monitor.includes('https://www.googleapis.com/auth/monitoring.read'));
+  assert.ok(monitor.includes('https://monitoring.googleapis.com/v3/projects/'));
+  assert.ok(monitor.includes('include_granted_scopes:false'));
+  assert.ok(monitor.includes('info.verified_email!==true'));
+  assert.ok(nav.includes('accessToken===portalToken&&sessionUser?.isAdmin===true&&sessionUser?.email===administrator'));
+  assert.ok(!/method\s*:\s*['"](?:POST|PUT|PATCH|DELETE)['"]/.test(monitor));
+  assert.ok(!/https:\/\/firestore\.googleapis\.com\/v1/.test(monitor));
 });
