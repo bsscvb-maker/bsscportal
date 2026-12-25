@@ -27,10 +27,12 @@ export function level(value,limit) {
   const ratio=value/limit;
   return ratio>=HOLD-1e-12?'red':ratio>=CAUTION-1e-12?'yellow':'green';
 }
+export function metricFresh(snapshot,m,now=Date.now()) {
+  return Boolean(snapshot && m && Number.isFinite(snapshot.at) && now>=snapshot.at && now-snapshot.at<=MAX_AGE_MS &&
+    parseMetric(snapshot.values?.[m.id],m)!==null && periodKey(new Date(snapshot.at),m.period)===periodKey(new Date(now),m.period));
+}
 export function snapshotFresh(snapshot,now=Date.now()) {
-  if (!snapshot || !Number.isFinite(snapshot.at) || now<snapshot.at || now-snapshot.at>MAX_AGE_MS) return false;
-  return METRICS.every(m=>parseMetric(snapshot.values?.[m.id],m)!==null &&
-    periodKey(new Date(snapshot.at),m.period)===periodKey(new Date(now),m.period));
+  return METRICS.every(m=>metricFresh(snapshot,m,now));
 }
 export function assess(snapshot,plan,now=Date.now()) {
   const fresh=snapshotFresh(snapshot,now);
@@ -56,6 +58,8 @@ export function dailyEntry(sample) {
   if(!sample||typeof sample.at!=='number'||!Number.isFinite(sample.at)||!Number.isFinite(new Date(sample.at).getTime()))return null;
   const values={};
   for(const m of DAILY_METRICS){const v=parseMetric(sample.values?.[m.id],m);if(v===null)return null;values[m.id]=v;}
+  // Storage is persistent and transfer is monthly. Preserve optional observed values without treating them as daily counters.
+  for(const m of METRICS.filter(m=>m.period!=='daily')){const v=parseMetric(sample.values?.[m.id],m);if(v!==null)values[m.id]=v;}
   return {day:periodKey(new Date(sample.at),'daily'),at:sample.at,values,source:'manual'};
 }
 export function normalizeDailyHistory(entries) {
@@ -71,6 +75,16 @@ export function recordDailyHistory(entries,sample) {
   const next=dailyEntry(sample);
   return normalizeDailyHistory([...normalizeDailyHistory(entries),...(next?[next]:[])]);
 }
+export const HISTORY_BACKUP_PROJECT='bssc-members-portal';
+export const HISTORY_BACKUP_MAX_BYTES=2_000_000;
+export function exportHistory(entries){return JSON.stringify({schemaVersion:1,project:HISTORY_BACKUP_PROJECT,entries:normalizeDailyHistory(entries)},null,2);}
+export function importHistory(raw,existing=[],now=Date.now()){
+  if(typeof raw!=='string'||new TextEncoder().encode(raw).byteLength>HISTORY_BACKUP_MAX_BYTES)throw Error('Invalid or oversized backup');
+  const backup=JSON.parse(raw);
+  if(backup?.schemaVersion!==1||backup.project!==HISTORY_BACKUP_PROJECT||!Array.isArray(backup.entries)||backup.entries.length>50000)throw Error('Not a OneRoad history backup');
+  for(const e of backup.entries){const clean=dailyEntry(e);if(!clean||e.source!=='manual'||clean.day!==e.day||e.at>now||METRICS.some(m=>e.values?.[m.id]!=null&&parseMetric(e.values[m.id],m)===null))throw Error('Invalid history entry');}
+  return normalizeDailyHistory([...normalizeDailyHistory(existing),...backup.entries]);
+}
 export function peakDaily(entry) {
   const clean=dailyEntry(entry);
   if(!clean)return null;
@@ -83,6 +97,7 @@ export function peakDaily(entry) {
 export const MONITOR_PROJECT = 'bssc-members-portal';
 // Native Console reads do not require enabling billing. Keep the direct API opt-in disabled.
 export const NATIVE_MONITOR_URL = 'https://console.cloud.google.com/monitoring/dashboards/builder/ae134ed8-20ad-4d26-a954-42cf15918dbc;customDuration=today?project=bssc-members-portal';
+export const FIREBASE_USAGE_URL='https://console.firebase.google.com/project/bssc-members-portal/usage';
 export const DIRECT_MONITORING_ENABLED = false;
 export const MONITOR_DATABASE = '(default)';
 export const MONITOR_SCOPE = 'https://www.googleapis.com/auth/monitoring.read';
@@ -258,7 +273,7 @@ function saveDailyHistory(sample){
 const stages=[
   ['verified','Repository and portal inventory','Three source repositories located; existing Management Portal routes mapped.'],
   ['verified','Firebase plan and database readiness','Spark plan ($0/month) and empty Firestore Standard database verified in Northern Virginia (us-east4). No club data imported.'],
-  ['underway','Navigation and OneRoad tracker','Admin-only dashboard published. Native Google gauges configured for automatic refresh and previous-day selection. Spark plan retained; the direct API remains disabled to avoid billing. Data availability and permanent archive are not yet verified.'],
+  ['underway','Navigation and OneRoad tracker','Admin-only dashboard published. Reads, writes and deletes verified against Google’s Usage page. Storage and monthly transfer are not yet reported. Spark retained; automatic in-portal collection and permanent automated history remain blocked.'],
   ['underway','Dependency and data-source review','Core workbook structures verified; one legacy reference unresolved. Classify authoritative and calculated tabs and map Apps Script, authentication, payment and document integrations.'],
   ['underway','Firebase foundation and permissions','49 access-control checks passed using a fake database. Production remains locked; real roster, garage photo and other module permissions still require validation.'],
   ['underway','Safe copy and reconciliation','Fake database transfer, interruption recovery, duplicate prevention and record-count/hash checks passed. Real source mapping, backups and quota confirmation still required.'],
@@ -333,7 +348,8 @@ export function render(host,options={}) {
   const nativeActions=add(quota,'div','or-actions');
   const nativeLink=add(nativeActions,'a','or-native-link','Open automatic Google gauges');
   nativeLink.href=NATIVE_MONITOR_URL;nativeLink.target='_blank';nativeLink.rel='noopener noreferrer';
-  add(quota,'p','or-muted or-description','Google’s native dashboard refreshes automatically and lets you choose prior days. Sign in as the club Web Administrator; set Today and America/Los Angeles (Pacific). Its data may be delayed or missing. No billing was enabled. The gauges below use separately verified manual values.');
+  const usageLink=add(nativeActions,'a','or-native-link','Open Firebase usage & billing');usageLink.href=FIREBASE_USAGE_URL;usageLink.target='_blank';usageLink.rel='noopener noreferrer';
+  add(quota,'p','or-muted or-description','Reads, writes and deletes are verified in Google. In that dashboard, select Today (Pacific) and turn on Auto refresh each time you open it. Storage and monthly transfer are not yet verified. OneRoad’s dials below display separately entered console readings; unknown is never zero. The $0 Spark plan remains unchanged.');
   const cards=add(quota,'div','or-grid or-current-gauges');
   const stamp=add(quota,'p','or-muted or-description','Usage unknown — live monitoring not connected.');
   const monitorConfig=DIRECT_MONITORING_ENABLED?options.monitoring:null;
@@ -400,9 +416,17 @@ export function render(host,options={}) {
     }finally{clearTimeout(timeout);if(historyController===controller)historyController=null;}
   }
   const history=add(quota,'section','or-section or-history');add(history,'h2','','Daily usage history');
-  const historyHint=add(history,'p','or-muted','Select a recorded day to see its highest daily quota and actual reads, writes and deletes. Manual readings stay on this browser; automatic history is not connected yet.');
+  const historyHint=add(history,'p','or-muted','Select a recorded day to see its highest daily quota, measured operations, and any recorded storage and transfer readings. Manual readings stay on this browser; automatic history is not connected yet.');
   const pastLink=add(history,'a','','View earlier days in Google’s automatic gauges');pastLink.href=NATIVE_MONITOR_URL;pastLink.target='_blank';pastLink.rel='noopener noreferrer';
-  add(history,'p','or-muted or-description','Google retains Firestore monitoring samples for about six weeks. The date selector shows the gauges for your chosen day; the separate permanent automatic archive remains unavailable.');
+  add(history,'p','or-muted or-description','Google retains Firestore monitoring samples for about six weeks. Free backups below preserve your separately recorded history outside this browser. Automatic collection and a permanent automatic archive are not connected.');
+  const backupActions=add(history,'div','or-actions');
+  const backupBtn=add(backupActions,'button','or-secondary','Download history backup');backupBtn.type='button';
+  const restoreBtn=add(backupActions,'button','or-secondary','Restore history backup');restoreBtn.type='button';
+  const restoreFile=add(backupActions,'input');restoreFile.type='file';restoreFile.accept='.json,application/json';restoreFile.hidden=true;restoreFile.style.display='none';restoreFile.setAttribute('aria-label','Choose OneRoad history backup');
+  const backupNote=add(history,'p','or-muted or-description','Keep the downloaded file in a private club folder. Restoring merges days; it never authorizes a transfer.');backupNote.setAttribute('role','status');
+  backupBtn.onclick=()=>{try{const blob=new Blob([exportHistory(loadDailyHistory())],{type:'application/json'});const url=URL.createObjectURL(blob);const a=node('a');a.href=url;a.download='BSSC-OneRoad-Usage-History-'+periodKey(new Date(),'daily')+'.json';root.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);backupNote.textContent='History backup downloaded. Store it in a private club folder.';}catch{backupNote.textContent='Backup could not be downloaded.';}};
+  restoreBtn.onclick=()=>restoreFile.click();
+  restoreFile.onchange=async()=>{const f=restoreFile.files?.[0];if(!f)return;try{if(f.size>HISTORY_BACKUP_MAX_BYTES)throw Error('Oversized');const next=importHistory(await f.text(),loadDailyHistory());if(!root.isConnected)return;localStorage.setItem(HISTORY_KEY,JSON.stringify(next));dailyHistory=next;renderHistory();backupNote.textContent='History restored. Existing days were merged; current gauges and migration authorization are unchanged.';}catch{backupNote.textContent='Unable to restore. Use a valid OneRoad backup; existing history is unchanged.';}finally{restoreFile.value='';}};
   const historyPanel=add(history,'div','or-panel');
   let selectedHistoryDay='';
   function renderHistory(){
@@ -426,7 +450,7 @@ export function render(host,options={}) {
       if(!result&&!historyController)void loadMonitorHistory(selectedHistoryDay);
       return;
     }
-    historyHint.textContent='Select a recorded day to see its highest daily quota and actual reads, writes and deletes. Manual readings stay on this browser; permanent automatic history is not connected.';
+    historyHint.textContent='Select a recorded day to see its highest daily quota, measured operations, and any recorded storage and transfer readings. Manual readings stay on this browser; permanent automatic history is not connected.';
     const controls=add(historyPanel,'div','or-history-controls');
     const label=add(controls,'label','','Day');const select=add(label,'select');select.setAttribute('aria-label','Recorded quota day');
     if(!entries.length){const opt=add(select,'option','','No recorded days');opt.value='';select.disabled=true;}
@@ -440,7 +464,7 @@ export function render(host,options={}) {
     const readout=add(layout,'div','or-history-readout');
     add(readout,'h3','',peak?'Highest daily usage: '+peak.metric.label:'No daily history yet');
     add(readout,'p','or-muted',e?'Last manual reading: '+new Date(e.at).toLocaleString()+' · not a final daily total. History day follows Pacific time.':'A day appears here after a valid usage reading is recorded. Missing days are not zero.');
-    for(const m of DAILY_METRICS){const line=add(readout,'div','or-history-metric');add(line,'span','',m.label);add(line,'strong','',e?fmt(e.values[m.id],m)+' / '+fmt(m.limit,m):'— / '+fmt(m.limit,m));}
+    for(const m of METRICS){const line=add(readout,'div','or-history-metric');add(line,'span','',m.label+(m.period==='daily'?'':m.period==='monthly'?' (month to date)':' (at reading)'));const v=parseMetric(e?.values?.[m.id],m);add(line,'strong','',(v===null?'—':fmt(v,m))+' / '+fmt(m.limit,m));}
   }
   renderHistory();
   const form=add(quota,'form','or-panel or-section');
@@ -452,13 +476,13 @@ export function render(host,options={}) {
   for(const m of METRICS){inputs[m.id]=input(obsGrid,m,snapshot?.values?.[m.id],'');plannedInputs[m.id]=input(plannedGrid,m,plan[m.id],'');}
   const historyActions=add(obs,'div','or-actions');
   const saveDay=add(historyActions,'button','or-secondary','Save daily gauge reading');saveDay.type='button';
-  const saveDayNote=add(obs,'p','or-muted or-description','Save reads, writes and deletes to this browser’s daily history. No batch estimate, storage or transfer value is needed.');
+  const saveDayNote=add(obs,'p','or-muted or-description','Save verified reads, writes and deletes. Enter storage and monthly transfer only when actually reported. The current dials update; missing values remain unknown.');
   saveDayNote.setAttribute('role','status');
   saveDay.onclick=()=>{
-    const values=Object.fromEntries(DAILY_METRICS.map(m=>[m.id,parseMetric(inputs[m.id].value,m)]));
+    const values=Object.fromEntries(METRICS.map(m=>[m.id,parseMetric(inputs[m.id].value,m)]));
     if(DAILY_METRICS.some(m=>values[m.id]===null)){saveDayNote.textContent='Enter actual measured reads, writes and deletes. Unknown is not zero.';return;}
-    const sample={at:Date.now(),values};const persisted=saveDailyHistory(sample);
-    selectedHistoryDay=periodKey(new Date(sample.at),'daily');renderHistory();
+    const sample={at:Date.now(),values};snapshot=sample;const persisted=saveDailyHistory(sample);
+    selectedHistoryDay=periodKey(new Date(sample.at),'daily');renderHistory();redraw();
     saveDayNote.textContent=persisted?'Daily gauge reading saved on this browser.':'Daily reading is temporary: browser storage is unavailable.';
   };
   const tools=add(form,'div','or-actions');const calculate=add(tools,'button','','Assess estimated batch');calculate.type='submit';
@@ -469,6 +493,10 @@ export function render(host,options={}) {
     const fresh=snapshotFresh(snapshot);
     status.className='or-notice '+(outcome.status==='low'?'green':outcome.status==='caution'?'':'red');
     status.textContent=outcome.reason;
+    if(!monitorSession&&snapshot){const known=METRICS.filter(m=>metricFresh(snapshot,m)).map(m=>level(parseMetric(snapshot.values[m.id],m),m.limit));
+      if(known.includes('red')){status.className='or-notice red';status.textContent='HOLD — a recorded reading reached 80%. Do not transfer data.';}
+      else if(!fresh&&known.includes('yellow')){status.className='or-notice red';status.textContent='HOLD — a recorded reading reached 60% and some readings are unavailable. Do not transfer data.';}
+    }
     if(monitorSession){
       const monitored=METRICS.map(m=>monitoredValue(monitorCurrent,m.id));
       if(monitored.some((v,i)=>v!==null&&level(v,METRICS[i].limit)==='red')){status.className='or-notice red';status.textContent='HOLD — measured usage reached the 80% safety threshold. Do not transfer data.';}
@@ -478,7 +506,7 @@ export function render(host,options={}) {
     stamp.textContent=monitorSession?'Gauges: Google Cloud Monitoring estimates. Batch assessment below uses separately verified manual readings.':snapshot?'Manual snapshot captured '+new Date(snapshot.at).toLocaleString()+(fresh?' · current estimate only, not live.':' · stale; refresh before assessing.'):'No verified readings entered here. Open the automatic Google gauges above.';
     cards.replaceChildren();
     for(const row of outcome.rows){const {metric:m,used,projected}=row;const card=add(cards,'article','or-panel');
-      const reading=monitorSession?monitoredValue(monitorCurrent,m.id):fresh?used:null;
+      const reading=monitorSession?monitoredValue(monitorCurrent,m.id):metricFresh(snapshot,m)?used:null;
       const state=reading===null?'unknown':level(reading,m.limit);
       const h=add(card,'div','or-row');add(h,'h3','',m.label);add(h,'span','or-status '+state,state==='unknown'&&monitorSession?'No reading':statusLabel[state]);
       gauge(card,m.label,reading,m.limit,reading===null?'Unknown':fmt(reading,m)+' of '+fmt(m.limit,m));
@@ -489,7 +517,7 @@ export function render(host,options={}) {
     }
   }
   form.onsubmit=e=>{e.preventDefault();const values={};for(const m of METRICS){values[m.id]=parseMetric(inputs[m.id].value,m);plan[m.id]=plannedInputs[m.id].value;}
-    if(METRICS.some(m=>values[m.id]===null)){snapshot=null;redraw();status.textContent='All observed values must be valid non-negative numbers. Do not substitute zero for unavailable usage.';return;}
+    if(METRICS.some(m=>values[m.id]===null)){snapshot={at:Date.now(),values};redraw();if(!METRICS.some(m=>metricFresh(snapshot,m)&&level(values[m.id],m.limit)!=='green'))status.textContent='HOLD — some observed readings are missing. Do not substitute zero for unavailable usage.';return;}
     snapshot={at:Date.now(),values};const persisted=saveDailyHistory(snapshot);selectedHistoryDay=periodKey(new Date(snapshot.at),'daily');renderHistory();if(!persisted)historyHint.textContent='Browser storage unavailable. Recorded history is temporary until automatic monitoring is connected.';redraw();
   };
   clear.onclick=()=>{clearSession();render(host,options);};
