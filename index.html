@@ -2526,7 +2526,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
     const FINANCE_SPREADSHEET_ID = '1a6DfwnnNmy0ykQi7S8DKAt1RhauTh7ISwxSXm59b5NU';
     const CASH_TALLY_SPREADSHEET_ID = '16bMnwTt8H6Z2ZCc3uMk7THRXZOrY4efi1gY53nqFCHw';
     const MEMBERSHIP_SPREADSHEET_ID = '1G1GhywDG-FYEo00fY_FeWheScve333LIdBqZpqLbZZM';
-    const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/userinfo.email';
+    const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/analytics.readonly';
     const SESSION_KEY = 'bssc-google-session-edit-v2';
     const IDLE_TIMEOUT_MS = 60 * 60 * 1000;
     let tokenClient;
@@ -2603,12 +2603,14 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       setTimeout(() => { if (accessToken) loadSharedPortalAudit(); }, 1500);
     }
 
+    function returnToManagementTool(){const q=new URLSearchParams(location.search),page=q.get('returnTo');if(!['members-audit.html','profile-requests.html'].includes(page))return false;const target=new URL(page,location.href),request=q.get('request');if(page==='profile-requests.html'&&/^[a-f0-9-]{36}$/i.test(request||''))target.searchParams.set('request',request);location.replace(target.href);return true;}
     async function finishPortalLogin() {
       const gate=document.getElementById('authGate');
       gate.classList.remove('hidden');
       setAuthLoading(true);
       try {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        if(returnToManagementTool())return;
         await showModule('home');
         await startPortalSession();
         if(!accessToken)throw new Error('Your session ended. Sign in again to continue.');
@@ -2669,6 +2671,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       const hasSavedSession=restoreSession();
       document.documentElement.classList.remove('bssc-session-pending');
       if (hasSavedSession) {
+        if(returnToManagementTool())return;
         setTimeout(async()=>{const done=window.bsscActivity?.begin()||(()=>{});try{restorePortalView();await startPortalSession()}finally{done()}},0);
       }
     }
@@ -2722,6 +2725,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
       document.getElementById('authGate').classList.remove('hidden');
     });
 
+    window.addEventListener('storage',e=>{if((e.key===SESSION_KEY||e.key===null)&&accessToken){let next=null;try{next=JSON.parse(localStorage.getItem(SESSION_KEY)||'null')}catch{}if(next?.accessToken!==accessToken){accessToken='';portalAuditActorPromise=null;portalAuditSheetReadyPromise=null;portalAuditSharedEvents=[];portalAuditSharedState='not-loaded';portalAuditSharedError='';document.getElementById('authGate').classList.remove('hidden');document.getElementById('authError').textContent='Management session changed. Sign in to continue.';}}});
     ['click','keydown','scroll','touchstart'].forEach(eventName => document.addEventListener(eventName, recordActivity, {passive:true}));
     setInterval(() => {
       try {
@@ -10417,7 +10421,7 @@ document.addEventListener('DOMContentLoaded',syncPortalYearCards);
 
     const modules = {
       merchandiseCatalog:{title:'Merchandise Catalog',description:'Browse adult club merchandise options and build a shortlist.',tasks:[]},
-      websiteAnalytics:{title:"Website Analytics",description:"See how people find and use the public BoneShakers website.",tasks:[]},
+      websiteAnalytics:{title:"Website Analytics",description:"Compare activity on the two public BoneShakers websites.",tasks:[]},
       shipments:{title:"Shipments",description:"Track club packages and see their latest delivery updates.",tasks:[]},
       tracker:{title:"Task Tracker",description:"Manage club priorities and progress.",tasks:[]},
       storage:{title:"Storage Inventory",description:"Find supplies and check quantities, colors, and locations.",tasks:[]},
@@ -10879,7 +10883,7 @@ document.addEventListener('click',function(event){
 </script>
 
 
-<script src="website-analytics.js?v=20261119"></script>
+<script src="website-analytics.js?v=20261225-02"></script>
 <script src="portal-navigation.js?v=20261220-back-patch-nav-fix"></script>
 <script src="bssc-lms.js?v=20261217-recent-training"></script>
 <script src="sister-membership.js?v=20261120-voting1"></script>
