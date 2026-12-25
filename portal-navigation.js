@@ -881,7 +881,8 @@
         if(result?.updates?.updatedRows!==1)throw Error('Preview reservation not confirmed');
       }
     };
-    return {bikePreview,monitoring:{clientId:GOOGLE_CLIENT_ID,email:administrator,authorized},ledger:{
+    const tracker={authorized,read:async()=>{const url=journalBase.slice(0,journalBase.lastIndexOf('/values/')+8)+encodeURIComponent("'Migration Tracker'!A4:G101")+'?valueRenderOption=UNFORMATTED_VALUE';return (await journalRequest(url)).values;},link:'https://docs.google.com/spreadsheets/d/'+journalBase.split('/spreadsheets/')[1].split('/')[0]+'/edit#gid=1825230626'};
+    return {bikePreview,tracker,monitoring:{clientId:GOOGLE_CLIENT_ID,email:administrator,authorized},ledger:{
       authorized,
       read:readJournal,
       appendTest:async(row)=>{
@@ -910,7 +911,7 @@
         openModule(key);
         document.getElementById('addPortalFollowUp').hidden=true;
         try{
-          const tracker=await import('./oneroad.mjs?v=20261225-bikepreview1');
+          const tracker=await import('./oneroad.mjs?v=20261225-dashboard1');
           if(token!==accessToken||!window.BSSCOneRoadAllowed||moduleLoadingKey!==key)return;
           window.BSSCOneRoad=tracker;
           tracker.render(document.getElementById('detailTasks'),oneRoadOptions(user,token));

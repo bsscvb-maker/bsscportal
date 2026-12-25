@@ -97,12 +97,12 @@ const statusText=v=>v===null?'Not set':v?'Yes':'No';
 export function mountBikePreview(host,config,onJournalChanged=()=>{}){
   if(!config?.authorized?.())return ()=>{};
   const heading=el(host,'div','','or-row');el(heading,'h2','Bike Nights — Firebase preview');el(heading,'span','Read-only','or-status verified');
-  el(host,'p','149 records copied and reconciled on December 25, 2026. The existing Bike Nights module remains on Google Sheets. Select Compare to check the current live data.','or-muted');
-  const form=el(host,'form','','or-actions');const label=el(form,'label','Existing BSSC Members Only administrator password');
+  el(host,'p','149/149 baseline copied · Current module: Google Sheets.','or-muted');
+  const form=el(host,'form','','or-actions');const label=el(form,'label','Administrator password');
   const pw=el(label,'input');pw.type='password';pw.required=true;pw.autocomplete='current-password';pw.setAttribute('aria-label','Firebase administrator password');
-  const button=el(form,'button','Compare Firebase with Google Sheets');button.type='submit';
+  const button=el(form,'button','Compare records');button.type='submit';
   const clear=el(form,'button','Clear preview','or-secondary');clear.type='button';
-  const status=el(host,'p','Sign in to check the live Firebase collection. One bounded read; usage is reserved before it runs.','or-muted or-description');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  const status=el(host,'p','Read-only check. Usage is reserved before comparing.','or-muted or-description');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
   const result=el(host,'div');let controller=null,generation=0,closed=false;
   const authorized=()=>!closed&&host.isConnected&&config.authorized();
   function reset(){generation++;controller?.abort();controller=null;pw.value='';result.replaceChildren();button.disabled=false;status.className='or-muted or-description';status.textContent='Preview cleared. No records were edited.';}
