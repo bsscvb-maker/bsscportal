@@ -154,7 +154,9 @@ const MONITOR_ACCESS_HINTS=Object.freeze({
   ACCESS_TOKEN_SCOPE_INSUFFICIENT:'The Google authorization did not include the required read-only Monitoring scope.',
   IAM_PERMISSION_DENIED:'The signed-in account does not have the required Monitoring read permission.',
   USER_PROJECT_DENIED:'The requesting project is not permitted to use the Monitoring API.',
-  CONSUMER_INVALID:'Google could not accept the requesting Cloud project.'
+  CONSUMER_INVALID:'Google could not accept the requesting Cloud project.',
+  BILLING_DISABLED:'Google requires billing for this monitoring connection. OneRoad will not enable billing; use verified console readings instead.',
+  BILLING_NOT_ENABLED:'Google requires billing for this monitoring connection. OneRoad will not enable billing; use verified console readings instead.'
 });
 async function monitorRequestError(response){
   const status=Number(response.status);let reason=null;
@@ -163,6 +165,8 @@ async function monitorRequestError(response){
     for(const detail of payload?.error?.details??[]){
       if(detail?.['@type']==='type.googleapis.com/google.rpc.ErrorInfo'&&Object.hasOwn(MONITOR_ACCESS_HINTS,detail.reason)){reason=detail.reason;break;}
     }
+    // Some billing-required responses omit ErrorInfo. Match only the known phrase; never display the provider body.
+    if(status===403&&typeof payload?.error?.message==='string'&&/\b(?:requires billing to be enabled|billing (?:is |has )?not enabled|billing is disabled)\b/i.test(payload.error.message))reason='BILLING_DISABLED';
   }catch{}
   const e=Error('Monitoring request failed');e.status=status;e.reason=reason;return e;
 }
@@ -251,7 +255,7 @@ function saveDailyHistory(sample){
 const stages=[
   ['verified','Repository and portal inventory','Three source repositories located; existing Management Portal routes mapped.'],
   ['verified','Firebase plan and database readiness','Spark plan ($0/month) and empty Firestore Standard database verified in Northern Virginia (us-east4). No club data imported.'],
-  ['underway','Navigation and OneRoad tracker','Admin-only dashboard published. Google authorization verified; live usage is unavailable pending monitoring configuration. Permanent history is not yet active.'],
+  ['underway','Navigation and OneRoad tracker','Admin-only dashboard published. Read-only monitoring tested through Google Cloud Shell; the portal connection is blocked. Free plan retained. Manual daily gauge history is available; permanent automatic history is not yet active.'],
   ['underway','Dependency and data-source review','Core workbook structures verified; one legacy reference unresolved. Classify authoritative and calculated tabs and map Apps Script, authentication, payment and document integrations.'],
   ['underway','Firebase foundation and permissions','49 access-control checks passed using a fake database. Production remains locked; real roster, garage photo and other module permissions still require validation.'],
   ['underway','Safe copy and reconciliation','Fake database transfer, interruption recovery, duplicate prevention and record-count/hash checks passed. Real source mapping, backups and quota confirmation still required.'],
@@ -351,6 +355,12 @@ export function render(host,options={}) {
       },fail);}catch{fail('Monitoring sign-in could not start.');}
     };
   }
+  function stopOnAccessFailure(error){
+    if(![401,403].includes(error?.status))return false;
+    stopMonitor();monitorButton.disabled=false;monitorButton.textContent='Connect Firebase monitoring';
+    monitorNote.textContent=monitorAccessMessage(error)+' Automatic retries stopped. Manual history is available below.';
+    renderHistory();redraw();return true;
+  }
   async function refreshMonitor(){
     if(!authorized()||!monitorSession||Date.now()>=monitorSession.expiresAt-60000){stopMonitor();if(root.isConnected&&monitorButton){monitorButton.disabled=false;monitorButton.textContent='Connect Firebase monitoring';monitorNote.textContent='Monitoring session ended. Reconnect to refresh.';renderHistory();redraw();}return;}
     if(monitorController)return;
@@ -364,6 +374,7 @@ export function render(host,options={}) {
       redraw();
     }catch(error){
       if(generation!==monitorGeneration||!authorized())return;
+      if(stopOnAccessFailure(error))return;
       monitorCurrent=null;monitorNote.textContent=monitorAccessMessage(error);redraw();
     }finally{clearTimeout(timeout);if(monitorController===controller)monitorController=null;}
   }
@@ -375,8 +386,9 @@ export function render(host,options={}) {
       const result=await readMonitoredDay(day,{token:monitorSession.token,signal:controller.signal});
       if(generation!==monitorGeneration||historyController!==controller||!authorized())return;
       monitorHistory=result;renderHistory();
-    }catch{
+    }catch(error){
       if(generation!==monitorGeneration||historyController!==controller||!authorized())return;
+      if(stopOnAccessFailure(error))return;
       monitorHistory={day,error:true,values:{}};renderHistory();
     }finally{clearTimeout(timeout);if(historyController===controller)historyController=null;}
   }
@@ -405,7 +417,7 @@ export function render(host,options={}) {
       if(!result&&!historyController)void loadMonitorHistory(selectedHistoryDay);
       return;
     }
-    historyHint.textContent='Select a recorded day to see its highest daily quota and actual reads, writes and deletes. Manual readings stay on this browser; automatic history is not connected.';
+    historyHint.textContent='Select a recorded day to see its highest daily quota and actual reads, writes and deletes. Manual readings stay on this browser; permanent automatic history is not connected.';
     const controls=add(historyPanel,'div','or-history-controls');
     const label=add(controls,'label','','Day');const select=add(label,'select');select.setAttribute('aria-label','Recorded quota day');
     if(!entries.length){const opt=add(select,'option','','No recorded days');opt.value='';select.disabled=true;}
@@ -429,6 +441,17 @@ export function render(host,options={}) {
   const planned=add(form,'fieldset');add(planned,'legend','','Estimated additional use (next batch)');const plannedGrid=add(planned,'div','or-grid');const plannedInputs={};
   function input(grid,m,value,prefix){const label=add(grid,'label','',prefix+m.label+m.unit);const i=add(label,'input');i.type='number';i.min='0';i.step=m.integer?'1':'any';i.inputMode=m.integer?'numeric':'decimal';i.placeholder='Not entered';i.value=value??'';return i;}
   for(const m of METRICS){inputs[m.id]=input(obsGrid,m,snapshot?.values?.[m.id],'');plannedInputs[m.id]=input(plannedGrid,m,plan[m.id],'');}
+  const historyActions=add(obs,'div','or-actions');
+  const saveDay=add(historyActions,'button','or-secondary','Save daily gauge reading');saveDay.type='button';
+  const saveDayNote=add(obs,'p','or-muted or-description','Save reads, writes and deletes to this browser’s daily history. No batch estimate, storage or transfer value is needed.');
+  saveDayNote.setAttribute('role','status');
+  saveDay.onclick=()=>{
+    const values=Object.fromEntries(DAILY_METRICS.map(m=>[m.id,parseMetric(inputs[m.id].value,m)]));
+    if(DAILY_METRICS.some(m=>values[m.id]===null)){saveDayNote.textContent='Enter actual measured reads, writes and deletes. Unknown is not zero.';return;}
+    const sample={at:Date.now(),values};const persisted=saveDailyHistory(sample);
+    selectedHistoryDay=periodKey(new Date(sample.at),'daily');renderHistory();
+    saveDayNote.textContent=persisted?'Daily gauge reading saved on this browser.':'Daily reading is temporary: browser storage is unavailable.';
+  };
   const tools=add(form,'div','or-actions');const calculate=add(tools,'button','','Assess estimated batch');calculate.type='submit';
   const clear=add(tools,'button','or-secondary','Clear snapshot');clear.type='button';
   const link=add(tools,'a','','Open Firebase console');link.href='https://console.firebase.google.com/';link.target='_blank';link.rel='noopener noreferrer';
