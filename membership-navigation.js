@@ -320,3 +320,20 @@
  });
  render();mountAdmin();window.BSSCMembershipNavigation={classify,areas,raw,openArea,openLeadership,reconcileElectionReport};
 })();
+
+/* Web Administrator shortcut: same verified owner navigation gate as OneRoad.
+   The destination independently validates the management session on the server. */
+(function(){
+ const sidebar=document.getElementById('sidebar'),admin=sidebar?.querySelector('[data-module="admin"]'),gate=document.getElementById('authGate');
+ if(!admin||!gate||sidebar.querySelector('[data-membership-activation]')||typeof window.bsscSyncOneRoadNavigation!=='function')return;
+ const button=document.createElement('button');
+ button.type='button';button.setAttribute('data-membership-activation','');button.style.setProperty('display','none','important');
+ const icon=document.createElement('span');icon.className='nav-icon';icon.setAttribute('aria-hidden','true');icon.textContent='✓';
+ button.append(icon,document.createTextNode('Membership Activation'));admin.after(button);
+ const sync=()=>{const allowed=window.BSSCOneRoadAllowed===true&&gate.classList.contains('hidden');button.hidden=!allowed;button.style.setProperty('display',allowed?'':'none',allowed?'':'important');};
+ const existing=window.bsscSyncOneRoadNavigation;
+ window.bsscSyncOneRoadNavigation=function(...args){const result=existing.apply(this,args);sync();return result;};
+ button.addEventListener('click',()=>{if(window.BSSCOneRoadAllowed===true&&gate.classList.contains('hidden'))window.location.assign(new URL('./members-audit.html',window.location.href));});
+ new MutationObserver(sync).observe(gate,{attributes:true,attributeFilter:['class']});
+ sync();
+})();
