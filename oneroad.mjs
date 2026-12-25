@@ -1,3 +1,4 @@
+import {mountBikePreview} from './bike-preview.mjs?v=20261225-bikepreview1';
 import { BUDGET_METRICS, budgetDay, parseLedger, budgetForDay, budgetRemaining, budgetState, reserveBeforeRun, REHEARSAL_RESERVATION, GIB } from './oneroad-budget.mjs?v=20261225-meter1';
 // BSSC OneRoad: read-only monitoring and migration planning. No cloud data writes or stored monitoring credentials.
 export const METRICS = Object.freeze([
@@ -276,11 +277,11 @@ const budgetFmt=(v,m)=>v===null?'Unknown':m.bytes?(v>=GIB?moneyless.format(v/GIB
 export function actualRemaining(value,metric){const n=parseMetric(value,metric);return n===null?null:Math.max(0,metric.limit-n);}
 const stages=[
   ['verified','Repository and portal inventory','Three source repositories located; existing Management Portal routes mapped.'],
-  ['verified','Firebase plan and database readiness','Spark plan ($0/month) and empty Firestore Standard database verified in Northern Virginia (us-east4). No club data imported.'],
-  ['underway','Navigation and OneRoad tracker','Admin-only automatic migration budget meter and private journal added. Actual Google operation readings verified separately; actual project storage/transfer and production execution remain unverified.'],
+  ['verified','Firebase plan and database readiness','Spark plan ($0/month) and Firestore Standard verified in Northern Virginia (us-east4). Bike Nights: 149 documents copied and reconciled.'],
+  ['underway','Navigation and OneRoad tracker','Admin-only automatic migration budget meter, private history and read-only Bike Nights preview. Actual provider storage and transfer remain unverified.'],
   ['underway','Dependency and data-source review','Core workbook structures verified; one legacy reference unresolved. Classify authoritative and calculated tabs and map Apps Script, authentication, payment and document integrations.'],
   ['underway','Firebase foundation and permissions','49 access-control checks passed using a fake database. Production remains locked; real roster, garage photo and other module permissions still require validation.'],
-  ['underway','Safe copy and reconciliation','Fake database transfer, interruption recovery, duplicate prevention and record-count/hash checks passed. Real source mapping, backups and quota confirmation still required.'],
+  ['underway','Safe copy and reconciliation','Bike Nights pilot and six bounded batches: 149 of 149 records exactly reconciled on December 25. Original Google Sheet and backup preserved. Other modules remain to be migrated.'],
   ['pending','End-to-end verification','Test role isolation, workflows, payments/sandbox, mobile devices, backups, rollback and quota limits.'],
   ['pending','Hosting cutover and old-site retirement','Verify unified domain, login and data access; switch only after approval and preserve old services and originals until accepted.']
 ];
@@ -343,7 +344,7 @@ export function render(host,options={}) {
   const style=add(root,'style');style.textContent=CSS;
   const top=add(root,'div','or-heading');
   const heading=add(top,'div');add(heading,'h2','','One website. One login. One database.');
-  add(heading,'p','or-muted or-sub','Migration control center — review only. No production transfer is enabled.');
+  add(heading,'p','or-muted or-sub','Migration control center — Bike Nights copied and verified. No portal cutover or production migration is enabled here.');
   add(top,'span','or-status underway','Review stage');
   const quota=add(root,'section','or-section');add(quota,'h2','','Firebase quota guard');
   add(quota,'p','or-muted','Cloud Firestore Standard free tier • daily limits reset approximately midnight Pacific; storage persists and outbound transfer is monthly.');
@@ -372,7 +373,8 @@ export function render(host,options={}) {
     monitorGeneration++;monitorSession=null;monitorCurrent=null;monitorHistory=null;clearInterval(ledgerTimer);ledgerTimer=null;
     monitorController?.abort();historyController?.abort();monitorController=null;historyController=null;clearInterval(monitorTimer);monitorTimer=null;
   }
-  closeMonitoring=stopMonitor;
+  let closeBikePreview=()=>{};
+  closeMonitoring=()=>{closeBikePreview();stopMonitor();};
   if(monitorConfig){
     const actions=add(quota,'div','or-actions');monitorButton=add(actions,'button','or-secondary','Connect Firebase monitoring');monitorButton.type='button';
     monitorNote=add(quota,'p','or-muted or-description','Read-only connection • refreshes every five minutes while signed in. No Firebase records are read or changed.');
@@ -583,6 +585,7 @@ export function render(host,options={}) {
   redraw();void refreshLedger();ledgerTimer=setInterval(()=>{if(!root.isConnected||!ledgerConfig?.authorized?.()){clearInterval(ledgerTimer);ledgerTimer=null;ledgerState=null;if(root.isConnected){redraw();renderHistory();}return;}void refreshLedger();},60000);
   // Refresh freshness while the page remains visible; never poll a paid service.
   const timer=setInterval(()=>{if(!root.isConnected){clearInterval(timer);stopMonitor();return;}if(monitorSession&&!authorized()){stopMonitor();if(monitorButton){monitorButton.textContent='Connect Firebase monitoring';monitorNote.textContent='Monitoring disconnected.';}renderHistory();}if(displayMode!=='actual'||monitorSession||snapshot&&!snapshotFresh(snapshot))redraw();},30000);
+  if(options.bikePreview?.authorized?.()){const preview=add(root,'section','or-section or-panel');closeBikePreview=mountBikePreview(preview,options.bikePreview,()=>void refreshLedger());}
   const road=add(root,'section','or-section');add(road,'h2','','Migration roadmap');
   add(road,'p','or-muted','Green is evidence-backed, yellow is active work, red is pending or blocked. Staging is not production acceptance.');
   const stageGrid=add(road,'div','or-stages');
@@ -591,3 +594,4 @@ export function render(host,options={}) {
   const groupGrid=add(scope,'div','or-grid');for(const [title,description] of groups){const c=add(groupGrid,'article','or-panel');add(c,'h3','',title);add(c,'p','or-muted or-description',description);}
   const sources=add(root,'p','or-muted or-section');add(sources,'span','','Quota reference: ');const doc=add(sources,'a','','Firestore usage and limits');doc.href='https://firebase.google.com/docs/firestore/quotas';doc.target='_blank';doc.rel='noopener noreferrer';
 }
+
