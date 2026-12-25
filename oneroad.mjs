@@ -286,7 +286,7 @@ function arc(radius,start,end){
  return 'M '+x1.toFixed(2)+' '+y1.toFixed(2)+' A '+radius+' '+radius+' 0 '+(end-start>180?1:0)+' 1 '+x2.toFixed(2)+' '+y2.toFixed(2);
 }
 export function needleAngle(ratio){return Number.isFinite(ratio)&&ratio>=0?-135+Math.min(1,ratio)*270:null;}
-function gauge(parent,label,value,limit,valueText){
+function gauge(parent,label,value,limit,valueText,dialLabel='QUOTA USED'){
  const ratio=Number.isFinite(value)&&value>=0&&limit>0?value/limit:null;
  const state=ratio===null?'unknown':level(value,limit);
  const wrap=add(parent,'div','or-meter '+state);
@@ -310,7 +310,7 @@ function gauge(parent,label,value,limit,valueText){
   const needle=svgNode('g',{class:'or-needle',transform:'rotate('+angle+' 120 120)','data-angle':angle});
   needle.append(svgNode('path',{d:'M 116 133 L 120 36 L 124 133 Z'}),svgNode('circle',{cx:120,cy:120,r:7}));svg.append(needle);
  }
- svg.append(svgNode('rect',{x:74,y:153,width:92,height:48,rx:7,class:'or-lcd'}),svgNode('text',{x:120,y:178,class:'or-percent'},compactPercent(ratio)),svgNode('text',{x:120,y:193,class:'or-dial-label'},ratio===null?'NO READING':'QUOTA USED'));
+ svg.append(svgNode('rect',{x:74,y:153,width:92,height:48,rx:7,class:'or-lcd'}),svgNode('text',{x:120,y:178,class:'or-percent'},compactPercent(ratio)),svgNode('text',{x:120,y:193,class:'or-dial-label'},ratio===null?'NO READING':dialLabel));
  wrap.append(svg);
  return wrap;
 }
@@ -334,23 +334,23 @@ export function render(host,options={}) {
   const quota=add(root,'section','or-section');
   const quotaHead=add(quota,'div','or-row');add(quotaHead,'h2','','Firebase gauges');add(quotaHead,'span','or-status verified','50% safety budget');
   const status=add(quota,'div','or-notice red','Journal unavailable — pause transfers.');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
-  const legend=add(quota,'div','or-legend');[['green','Safe < 60%'],['yellow','Caution 60–79%'],['red','Stop ≥ 80%']].forEach(([cls,txt])=>add(legend,'span','or-status '+cls,txt));
-  const gaugeTools=add(quota,'details','or-details or-dashboard-tools');add(gaugeTools,'summary','','Gauge settings & actual Firebase usage');
+  const gaugeTools=add(quota,'details','or-details or-dashboard-tools');add(gaugeTools,'summary','','Verify usage & check a batch');
   const nativeActions=add(gaugeTools,'div','or-actions');
   const nativeLink=add(nativeActions,'a','or-native-link','Google usage gauges');
   nativeLink.href=NATIVE_MONITOR_URL;nativeLink.target='_blank';nativeLink.rel='noopener noreferrer';
   const usageLink=add(nativeActions,'a','or-native-link','Firebase usage & billing');usageLink.href=FIREBASE_USAGE_URL;usageLink.target='_blank';usageLink.rel='noopener noreferrer';
-  add(gaugeTools,'p','or-muted or-description','OneRoad reserves half the free quota as a buffer. Reads, writes and deletes reset around midnight Pacific; storage accumulates; transfer resets monthly. Firebase totals (including other apps) must be checked separately. Storage and transfer are estimates until verified.');
+  add(gaugeTools,'p','or-muted or-description','The gauges show reserved migration budget, not total Firebase usage. Use console readings to verify actual usage before each batch. Automated migration remains disabled until the runner and quota checks are verified. Daily operations reset around midnight Pacific; storage persists; transfer resets monthly.');
   let displayMode='migration',ledgerState=null,ledgerLoading=false,ledgerTimer=null,ledgerError='';
   const ledgerConfig=options.ledger;
   const modeRow=add(gaugeTools,'div','or-actions');
-  const meterLabel=add(modeRow,'label','','Gauge mode');const modeSelect=add(meterLabel,'select');modeSelect.setAttribute('aria-label','Gauge mode');
-  for(const [value,label] of [['migration','Migration budget'],['actual','Actual Firebase readings'],['rehearsal','Test gauges']]){const opt=add(modeSelect,'option','',label);opt.value=value;}modeSelect.value=displayMode;
+  const meterLabel=add(modeRow,'label','','Tools');const modeSelect=add(meterLabel,'select');modeSelect.setAttribute('aria-label','Gauge mode');
+  for(const [value,label] of [['migration','Migration overview'],['actual','Record usage & assess batch'],['rehearsal','Test gauges']]){const opt=add(modeSelect,'option','',label);opt.value=value;}modeSelect.value=displayMode;
   const refreshBudget=add(modeRow,'button','or-secondary','Refresh meter');refreshBudget.type='button';
   const testBudget=add(modeRow,'button','or-secondary','Run gauge rehearsal');testBudget.type='button';testBudget.hidden=true;
   const ledgerNote=add(quota,'p','or-muted or-compact-status','Loading journal…');ledgerNote.setAttribute('role','status');
   const cards=add(quota,'div','or-grid or-current-gauges');
   const stamp=add(quota,'p','or-muted or-compact-status','Usage unknown.');
+  quota.append(gaugeTools);
   const monitorConfig=DIRECT_MONITORING_ENABLED?options.monitoring:null;
   let monitorSession=null,monitorCurrent=null,monitorHistory=null,monitorTimer=null,monitorController=null,historyController=null,monitorGeneration=0;
   let monitorNote=null,monitorButton=null;
@@ -504,21 +504,42 @@ export function render(host,options={}) {
   const tools=add(form,'div','or-actions');const calculate=add(tools,'button','','Assess estimated batch');calculate.type='submit';
   const clear=add(tools,'button','or-secondary','Clear snapshot');clear.type='button';
   const link=add(tools,'a','','Open Firebase console');link.href='https://console.firebase.google.com/';link.target='_blank';link.rel='noopener noreferrer';
+  function actualReading(m){return monitorSession?monitoredValue(monitorCurrent,m.id):metricFresh(snapshot,m)?parseMetric(snapshot.values[m.id],m):null;}
+  function renderGaugeCards(results,outcome=null){
+    cards.replaceChildren();
+    for(const m of BUDGET_METRICS){
+      const value=results?results.values[m.id]:null,remaining=budgetRemaining(value,m.limit),state=budgetState(value,m.limit);
+      const card=add(cards,'article','or-panel');const h=add(card,'div','or-row');add(h,'h3','',m.label);add(h,'span','or-status '+state,state==='unknown'?'No reading':statusLabel[state]);
+      gauge(card,m.label+' migration budget',value,m.limit,budgetFmt(value,m)+' reserved','BUDGET USED');
+      add(card,'div','or-value','Reserved: '+budgetFmt(value,m));add(card,'div','or-value','Left: '+budgetFmt(remaining,m));add(card,'div','or-muted','Budget: '+budgetFmt(m.limit,m));add(card,'div','or-muted','Free limit: '+budgetFmt(m.freeLimit,m)+' / '+(m.period==='persistent'?'stored':m.period==='monthly'?'month':'day'));
+      if(displayMode!=='rehearsal'){
+        const metric=METRICS.find(x=>x.id===m.id),reading=actualReading(metric),actualState=reading===null?'unknown':level(reading,metric.limit);
+        const actual=add(card,'div','or-muted or-compact-status');actual.style.borderTop='1px solid #414146';actual.style.paddingTop='8px';
+        add(actual,'div','',reading===null?'Actual: not verified':'Actual: '+fmt(reading,metric)+' ('+compactPercent(reading/metric.limit)+')');
+        if(reading!==null){add(actual,'span','or-status '+actualState,statusLabel[actualState]);add(actual,'div','',monitorSession?'Monitoring estimate':'Verified manual reading');}
+        const projected=outcome?.rows.find(r=>r.metric.id===m.id)?.projected;
+        if(outcome)add(actual,'div','',projected==null?'After batch: unknown':'After batch: '+fmt(projected,metric)+' ('+compactPercent(projected/metric.limit)+')');
+      }
+    }
+  }
   function redraw(){
-    form.hidden=displayMode!=='actual';testBudget.hidden=displayMode!=='rehearsal';refreshBudget.hidden=displayMode==='actual';
+    form.hidden=displayMode!=='actual';testBudget.hidden=displayMode!=='rehearsal';refreshBudget.hidden=false;
+    const connected=ledgerState!==null,results=connected?budgetForDay(ledgerState.events,budgetDay(),displayMode==='rehearsal'?'rehearsal':'migration'):null;
+    const peak=results?Math.max(...BUDGET_METRICS.map(m=>results.values[m.id]/m.limit)):null;
+    const measured=METRICS.map(m=>actualReading(m));
+    const measuredLevels=measured.map((v,i)=>v===null?'unknown':level(v,METRICS[i].limit));
+    status.hidden=false;
+    ledgerNote.textContent=ledgerLoading?'Refreshing…':connected?'Journal connected · '+new Date(ledgerState.checkedAt).toLocaleTimeString():ledgerError||'Loading journal…';
     if(displayMode!=='actual'){
-      const connected=ledgerState!==null,results=connected?budgetForDay(ledgerState.events,budgetDay(),displayMode):null;
-      const peak=results?Math.max(...BUDGET_METRICS.map(m=>results.values[m.id]/m.limit)):null;
-      status.className='or-notice '+(displayMode==='rehearsal'&&connected&&peak<.8?(peak>=.6?'':'green'):'red');
-      status.textContent=!connected?'HOLD — journal unavailable.':displayMode==='rehearsal'?(peak>=.8?'TEST — stop threshold reached.':'TEST — no Firebase operations.'):peak>=.8?'HOLD — migration budget at 80%.':'Automated migration locked — verify batches before proceeding.';
-      ledgerNote.textContent=ledgerLoading?'Refreshing…':connected?'Journal connected · '+new Date(ledgerState.checkedAt).toLocaleTimeString():ledgerError||'Loading journal…';
-      stamp.textContent='Reserved budget, not total Firebase usage. Storage & transfer estimated.';
-      cards.replaceChildren();
-      for(const m of BUDGET_METRICS){const value=results?results.values[m.id]:null,remaining=budgetRemaining(value,m.limit),state=budgetState(value,m.limit);const card=add(cards,'article','or-panel');const h=add(card,'div','or-row');add(h,'h3','',m.label);add(h,'span','or-status '+state,state==='unknown'?'No reading':statusLabel[state]);gauge(card,m.label,value,m.limit,budgetFmt(value,m)+' reserved');
-        add(card,'div','or-value','Reserved: '+budgetFmt(value,m));add(card,'div','or-value','Left: '+budgetFmt(remaining,m));add(card,'div','or-muted','Budget: '+budgetFmt(m.limit,m));add(card,'div','or-muted','Free limit: '+budgetFmt(m.freeLimit,m)+' / '+(m.period==='persistent'?'stored':m.period==='monthly'?'month':'day'));}
+      status.className='or-notice '+(!connected||peak>=.8?'red':peak>=.6?'':'green');
+      status.textContent=!connected?'HOLD — journal unavailable.':displayMode==='rehearsal'?(peak>=.8?'TEST — stop threshold reached.':'TEST — no Firebase operations.'):peak>=.8?'HOLD — migration budget at 80%.':peak>=.6?'CAUTION — split the next migration batch.':'';
+      if(displayMode==='migration'&&measuredLevels.includes('red')){status.className='or-notice red';status.textContent='HOLD — actual Firebase usage reached 80%. Do not transfer data.';}
+      else if(displayMode==='migration'&&measuredLevels.includes('yellow')&&connected&&peak<.8){status.className='or-notice';status.textContent='CAUTION — actual Firebase usage reached 60%. Verify and reduce the batch.';}
+      status.hidden=displayMode==='migration'&&connected&&!status.textContent;
+      stamp.textContent=displayMode==='rehearsal'?'Rehearsal only; no Firebase operations.':'Migration reservations · actual usage must be verified before each batch.';
+      renderGaugeCards(results);
       return;
     }
-    ledgerNote.textContent='Verified Firebase values are separate from OneRoad’s automatic reservations. Enter only measured console readings.';
     const outcome=assess(snapshot,plan);
     const fresh=snapshotFresh(snapshot);
     status.className='or-notice '+(outcome.status==='low'?'green':outcome.status==='caution'?'':'red');
@@ -533,19 +554,11 @@ export function render(host,options={}) {
       else if(monitored.some((v,i)=>v!==null&&level(v,METRICS[i].limit)==='yellow')&&outcome.status!=='hold'){status.className='or-notice red';status.textContent='CAUTION — monitored usage reached 60%. Verify exact quotas and reduce the batch.';}
       else if(monitored.some(v=>v===null)&&outcome.status!=='hold'){status.className='or-notice red';status.textContent='Monitoring has missing or delayed readings. Do not start a transfer.';}
     }
-    stamp.textContent=monitorSession?'Gauges: Google Cloud Monitoring estimates. Batch assessment below uses separately verified manual readings.':snapshot?'Manual snapshot captured '+new Date(snapshot.at).toLocaleString()+(fresh?' · current estimate only, not live.':' · stale; refresh before assessing.'):'No verified readings entered here. Open the automatic Google gauges above.';
-    cards.replaceChildren();
-    for(const row of outcome.rows){const {metric:m,used,projected}=row;const card=add(cards,'article','or-panel');
-      const reading=monitorSession?monitoredValue(monitorCurrent,m.id):metricFresh(snapshot,m)?used:null;
-      const state=reading===null?'unknown':level(reading,m.limit);
-      const h=add(card,'div','or-row');add(h,'h3','',m.label);add(h,'span','or-status '+state,state==='unknown'&&monitorSession?'No reading':statusLabel[state]);
-      gauge(card,m.label,reading,m.limit,reading===null?'Unknown':fmt(reading,m)+' of '+fmt(m.limit,m));
-      add(card,'div','or-value','Used: '+(reading===null?'Unknown':fmt(reading,m)));
-      const remaining=actualRemaining(reading,m);add(card,'div','or-value','Remaining: '+(remaining===null?'Unknown':(m.integer?'':'Approx. ')+fmt(remaining,m)));
-      if(monitorSession)add(card,'div','or-muted',reading!==null?'Monitoring estimate':m.id==='egress'?'Separate quota reading needed':'No recent measurement');
-      add(card,'div','or-muted','Limit '+fmt(m.limit,m)+' · '+m.period);
-      add(card,'div','or-muted',projected===null?'After batch: unknown':(monitorSession?'Manual estimate after batch: ':'After batch: ')+fmt(projected,m)+' ('+moneyless.format(100*projected/m.limit)+'%)');
-    }
+    stamp.textContent=monitorSession?'Actual readings: Google Cloud Monitoring estimates. Batch assessment uses separately verified manual readings.':snapshot?'Actual snapshot '+new Date(snapshot.at).toLocaleString()+(fresh?' · not live.':' · stale; refresh before assessing.'):'Actual usage not verified. Enter console readings below.';
+    if(!connected){status.className='or-notice red';status.textContent='HOLD — migration journal unavailable.';}
+    else if(peak>=.8){status.className='or-notice red';status.textContent='HOLD — migration budget at 80%.';}
+    else if(peak>=.6&&outcome.status==='low'){status.className='or-notice';status.textContent='CAUTION — migration budget reached 60%. Split the next batch.';}
+    renderGaugeCards(results,outcome);
   }
   form.onsubmit=e=>{e.preventDefault();const values={};for(const m of METRICS){values[m.id]=parseMetric(inputs[m.id].value,m);plan[m.id]=plannedInputs[m.id].value;}
     if(METRICS.some(m=>values[m.id]===null)){snapshot={at:Date.now(),values};redraw();if(!METRICS.some(m=>metricFresh(snapshot,m)&&level(values[m.id],m.limit)!=='green'))status.textContent='HOLD — some observed readings are missing. Do not substitute zero for unavailable usage.';return;}
@@ -559,7 +572,7 @@ export function render(host,options={}) {
     catch{ledgerState=null;ledgerError='Private journal could not be read. No migration is permitted.';}
     finally{ledgerLoading=false;if(root.isConnected){redraw();renderHistory();}}
   }
-  modeSelect.onchange=()=>{displayMode=modeSelect.value;selectedHistoryDay='';redraw();renderHistory();if(displayMode!=='actual')void refreshLedger();};
+  modeSelect.onchange=()=>{displayMode=modeSelect.value;selectedHistoryDay='';redraw();renderHistory();void refreshLedger();};
   refreshBudget.onclick=()=>void refreshLedger();
   testBudget.onclick=async()=>{
     if(displayMode!=='rehearsal'||!ledgerConfig?.authorized?.()||!navigator.locks||!crypto.randomUUID){ledgerNote.textContent='Rehearsal requires the signed-in administrator and browser lock support.';return;}
@@ -570,7 +583,7 @@ export function render(host,options={}) {
   };
   redraw();void refreshLedger();ledgerTimer=setInterval(()=>{if(!root.isConnected||!ledgerConfig?.authorized?.()){clearInterval(ledgerTimer);ledgerTimer=null;ledgerState=null;if(root.isConnected){redraw();renderHistory();}return;}void refreshLedger();},60000);
   // Refresh freshness while the page remains visible; never poll a paid service.
-  const timer=setInterval(()=>{if(!root.isConnected){clearInterval(timer);stopMonitor();return;}if(monitorSession&&!authorized()){stopMonitor();if(monitorButton){monitorButton.textContent='Connect Firebase monitoring';monitorNote.textContent='Monitoring disconnected.';}renderHistory();}if(displayMode!=='actual'||monitorSession||snapshot&&!snapshotFresh(snapshot))redraw();},30000);
+  const timer=setInterval(()=>{if(!root.isConnected){clearInterval(timer);stopMonitor();return;}if(monitorSession&&!authorized()){stopMonitor();if(monitorButton){monitorButton.textContent='Connect Firebase monitoring';monitorNote.textContent='Monitoring disconnected.';}renderHistory();}redraw();},30000);
   if(options.bikePreview?.authorized?.()){const preview=add(root,'section','or-section or-panel');preview.id='oneroad-bike-preview';closeBikePreview=mountBikePreview(preview,options.bikePreview,()=>void refreshLedger());}
   if(!options.tracker?.authorized?.()){const notice=add(root,'section','or-section');add(notice,'p','or-notice red','Private migration tracker unavailable. Sign in as the club administrator to view current status.');}
   const sources=add(gaugeTools,'p','or-muted or-section');const doc=add(sources,'a','','Firestore limits reference');doc.href='https://firebase.google.com/docs/firestore/quotas';doc.target='_blank';doc.rel='noopener noreferrer';
