@@ -32,6 +32,28 @@ export function level(value,limit,caution=CAUTION,hold=HOLD) {
   return ratio>=hold-1e-12?'red':ratio>=caution-1e-12?'yellow':'green';
 }
 export function actualLevel(value,limit){return level(value,limit,ACTUAL_CAUTION,ACTUAL_HOLD);}
+export const RELAY_REFRESH=5*60*1000;
+export const RELAY_HEADERS=Object.freeze(['schema','source','project','quota_day','checked_at','through_at','reads','writes','deletes','storage_bytes','egress_bytes','reads_latest','writes_latest','deletes_latest','storage_latest']);
+export function parseUsageRelay(rows,now=Date.now()){
+  if(!Array.isArray(rows)||rows.length!==2||JSON.stringify(rows[0])!==JSON.stringify(RELAY_HEADERS)||!Array.isArray(rows[1]))throw Error('Invalid private relay schema');
+  const a=rows[1],at=Date.parse(a[4]),through=Date.parse(a[5]);
+  if(a[0]!=='oneroad-relay-v1'||a[1]!=='cloud-monitoring'||a[2]!=='bssc-members-portal'||!Number.isFinite(at)||!Number.isFinite(through)||at>now+60000||through>=at||at-through>10*60000||a[3]!==periodKey(new Date(at),'daily'))throw Error('Invalid provider snapshot');
+  const values={},observedAt={};
+  for(const [i,id] of ['reads','writes','deletes','storage','egress'].entries()){
+    const raw=a[6+i],n=raw===''||raw==null?null:raw;
+    if(n!==null&&(!Number.isSafeInteger(n)||n<0))throw Error('Invalid provider total');
+    const observed=Date.parse(a[11+i]);
+    if(id==='egress'&&n!==null)throw Error('Unsupported transfer metric');
+    if(n!==null&&(!Number.isFinite(observed)||observed>through))throw Error('Unverified provider observation');
+    if(n!==null&&i<3&&periodKey(new Date(observed),'daily')!==a[3])throw Error('Provider observation outside quota day');
+    values[id]=n===null?null:i>=3?n/1073741824:n;
+    observedAt[id]=Number.isFinite(observed)?observed:null;
+  }
+  return {at,through,day:a[3],values,observedAt,source:'cloud-monitoring'};
+}
+export function relayMetricFresh(sample,m,now=Date.now()){
+  return !!sample&&sample.source==='cloud-monitoring'&&sample.through<=now&&now-sample.through<=MAX_AGE_MS&&metricFresh(sample,m,now)&&now>=sample.at&&(m.id!=='storage'||now-sample.observedAt.storage<=MAX_AGE_MS);
+}
 export function metricFresh(snapshot,m,now=Date.now()) {
   return Boolean(snapshot && m && Number.isFinite(snapshot.at) && now>=snapshot.at && now-snapshot.at<=MAX_AGE_MS &&
     parseMetric(snapshot.values?.[m.id],m)!==null && periodKey(new Date(snapshot.at),m.period)===periodKey(new Date(now),m.period));
@@ -683,7 +705,7 @@ export function render(host,options={}) {
   const nativeLink=add(nativeActions,'a','or-native-link','Google usage gauges');
   nativeLink.href=NATIVE_MONITOR_URL;nativeLink.target='_blank';nativeLink.rel='noopener noreferrer';
   const usageLink=add(nativeActions,'a','or-native-link','Firebase usage & billing');usageLink.href=FIREBASE_USAGE_URL;usageLink.target='_blank';usageLink.rel='noopener noreferrer';
-  add(gaugeTools,'p','or-muted or-description','Direct Monitoring access is disabled to preserve Spark. Record reported Firebase console readings here; missing values stay unknown. A reading is current for 15 minutes only. Daily operations reset around midnight Pacific; storage persists; transfer resets monthly.');
+  add(gaugeTools,'p','or-muted or-description','The private Monitoring relay refreshes every five minutes during an active authorized Cloud Shell session. Direct browser Monitoring is disabled because Google requires billing for its quota project. Record verified console readings as a fallback. Missing and stale values never authorize migration; daily operations reset around midnight Pacific.');
   let displayMode='migration',ledgerState=null,ledgerLoading=false,ledgerTimer=null,ledgerError='';
   const ledgerConfig=options.ledger;
   const modeRow=add(gaugeTools,'div','or-actions');
@@ -694,17 +716,37 @@ export function render(host,options={}) {
   const ledgerNote=add(quota,'p','or-muted or-compact-status','Loading journal…');ledgerNote.setAttribute('role','status');
   const cards=add(quota,'div','or-grid or-current-gauges');
   const stamp=add(quota,'p','or-muted or-compact-status','Usage unknown.');
+  const relayNote=add(quota,'p','or-muted or-compact-status','Checking private Monitoring relay…');relayNote.setAttribute('role','status');
   quota.append(gaugeTools);
   const monitorConfig=DIRECT_MONITORING_ENABLED?options.monitoring:null;
   let monitorSession=null,monitorCurrent=null,monitorHistory=null,monitorTimer=null,monitorController=null,historyController=null,monitorGeneration=0;
   let monitorNote=null,monitorButton=null;
+  let relaySnapshot=null,relayBusy=false,relayError='',relayLastAttempt=0,relayClosed=false,relayGeneration=0;
+  const relayConfig=options.usageRelay;
+  const relayAuthorized=()=>!relayClosed&&root.isConnected&&relayConfig?.authorized?.()===true;
+  function stopRelay(){relayClosed=true;relayGeneration++;relaySnapshot=null;}
+  async function refreshRelay(){
+    if(!relayAuthorized()||relayBusy)return;
+    relayBusy=true;relayLastAttempt=Date.now();const generation=relayGeneration;
+    relayNote.textContent='Reading private Monitoring snapshot…';
+    try{
+      const data=await relayConfig.read();if(!relayAuthorized()||generation!==relayGeneration)return;
+      try{relaySnapshot=parseUsageRelay(data);relayError='';}catch{relayError='Private relay snapshot is invalid; verify the journal.';}
+    }
+    catch{if(relayAuthorized()&&generation===relayGeneration)relayError='Private relay request failed; retrying while authorized.';}
+    finally{relayBusy=false;if(relayAuthorized()&&generation===relayGeneration)redraw();}
+  }
+  function pollRelay(){
+    if(!relayAuthorized()){relaySnapshot=null;relayLastAttempt=0;return;}
+    if(!relayLastAttempt||Date.now()-relayLastAttempt>=(relayError?60000:RELAY_REFRESH))void refreshRelay();
+  }
   const authorized=()=>root.isConnected&&monitorConfig?.authorized?.()===true;
   function stopMonitor(){
     monitorGeneration++;monitorSession=null;monitorCurrent=null;monitorHistory=null;clearInterval(ledgerTimer);ledgerTimer=null;
     monitorController?.abort();historyController?.abort();monitorController=null;historyController=null;clearInterval(monitorTimer);monitorTimer=null;
   }
   let closeBikePreview=()=>{},closeEventsPreview=()=>{};
-  closeMonitoring=()=>{closeTracker();closeBikePreview();closeEventsPreview();stopMonitor();};
+  closeMonitoring=()=>{closeTracker();closeBikePreview();closeEventsPreview();stopMonitor();stopRelay();};
   if(monitorConfig){
     const actions=add(gaugeTools,'div','or-actions');monitorButton=add(actions,'button','or-secondary','Connect Firebase monitoring');monitorButton.type='button';
     monitorNote=add(gaugeTools,'p','or-muted or-description','Read-only usage refresh every five minutes; no record operations.');
@@ -854,14 +896,15 @@ export function render(host,options={}) {
     return [snapshot,...loadDailyHistory()].filter(s=>s&&Number.isFinite(s.at)&&s.at<=Date.now()&&parseMetric(s.values?.[m.id],m)!==null).sort((a,b)=>b.at-a.at)[0]??null;
   }
   function actualReading(m){
-    const observed=recordedReading(m),monitored=monitorSession?monitoredValue(monitorCurrent,m.id):null;
-    return monitored!==null?monitored:metricFresh(observed,m)?parseMetric(observed.values[m.id],m):null;
+    const shown=displayReading(m);return shown.stale?null:shown.value;
   }
   function displayReading(m){
     const monitored=monitorSession?monitoredValue(monitorCurrent,m.id):null;
     if(monitored!==null)return {value:monitored,at:monitorCurrent.observedAt[m.id],source:'Google Monitoring',stale:false};
-    const observed=recordedReading(m);
-    return observed?{value:parseMetric(observed.values[m.id],m),at:observed.at,source:'Firebase console',stale:!metricFresh(observed,m)}:{value:null,at:null,source:'',stale:false};
+    const observed=recordedReading(m),recorded=observed?{value:parseMetric(observed.values[m.id],m),at:observed.at,source:'Firebase console',stale:!metricFresh(observed,m)}:null;
+    const value=parseMetric(relayAuthorized()?relaySnapshot?.values?.[m.id]:null,m),relayed=value===null?null:{value,at:relaySnapshot.at,source:'Cloud Monitoring · through '+new Date(relaySnapshot.through).toLocaleTimeString(),stale:!relayMetricFresh(relaySnapshot,m)};
+    const candidates=[relayed,recorded].filter(Boolean).sort((a,b)=>Number(a.stale)-Number(b.stale)||b.at-a.at);
+    return candidates[0]??{value:null,at:null,source:'',stale:false};
   }
   function renderGaugeCards(results,outcome=null){
     cards.replaceChildren();
@@ -896,6 +939,8 @@ export function render(host,options={}) {
   }
   function redraw(){
     refreshModuleBudget();
+    relayNote.textContent=relaySnapshot?'Private Monitoring relay · last checked '+new Date(relaySnapshot.at).toLocaleString()+' · provider through '+new Date(relaySnapshot.through).toLocaleTimeString()+(relayError?' · '+relayError:'')+(Date.now()-relaySnapshot.through>MAX_AGE_MS?' · STALE — restart the interactive relay if needed.':' · refresh target: five minutes during an active session'):(relayBusy?'Reading private Monitoring snapshot…':!relayAuthorized()?'Waiting for authorized OneRoad session.':relayError||'No private Monitoring snapshot yet.')+' Direct billing-required API route remains disabled.';
+    relayNote.hidden=displayMode==='rehearsal';
     form.hidden=displayMode!=='actual';testBudget.hidden=displayMode!=='rehearsal';refreshBudget.hidden=false;
     const connected=ledgerState!==null,results=connected?budgetForDay(ledgerState.events,budgetDay(),displayMode==='rehearsal'?'rehearsal':'migration'):null;
     const peak=results?Math.max(...BUDGET_METRICS.map(m=>results.values[m.id]/m.limit)):null;
@@ -910,7 +955,7 @@ export function render(host,options={}) {
       else if(displayMode==='migration'&&measuredLevels.includes('yellow')&&connected&&peak<.8){status.className='or-notice';status.textContent='CAUTION — actual Firebase usage reached 40% of free quota. Verify and reduce the batch.';}
       if(displayMode==='migration'&&measured.some(v=>v===null)&&!status.className.includes(' red')){status.className='or-notice red';status.textContent='HOLD — current Firebase readings incomplete. Check Firebase before migrating.';}
       status.hidden=displayMode==='migration'&&connected&&!status.textContent;
-      stamp.textContent=displayMode==='rehearsal'?'Rehearsal only; no Firebase operations.':measured.every(v=>v!==null)?'Reported usage recorded; verify quota before each batch.':'Some actual readings are unavailable or stale. No automatic Firebase sync on the current Spark connection. Record current console readings before each batch.';
+      stamp.textContent=displayMode==='rehearsal'?'Rehearsal only; no Firebase operations.':measured.every(v=>v!==null)?'Reported usage recorded; verify quota before each batch.':'Some actual readings are unavailable or stale. Verify all quota readings before each batch; the interactive no-cost Monitoring relay cannot supply monthly transfer.';
       renderGaugeCards(results);
       return;
     }
@@ -948,7 +993,7 @@ export function render(host,options={}) {
   }
   recordButton.onclick=()=>{displayMode='actual';modeSelect.value=displayMode;gaugeTools.open=true;selectedHistoryDay='';redraw();renderHistory();form.scrollIntoView({block:'nearest'});inputs.reads.focus();};
   modeSelect.onchange=()=>{displayMode=modeSelect.value;selectedHistoryDay='';redraw();renderHistory();void refreshLedger();};
-  refreshBudget.onclick=()=>void refreshLedger();
+  refreshBudget.onclick=()=>{void refreshLedger();void refreshRelay();};
   testBudget.onclick=async()=>{
     if(displayMode!=='rehearsal'||!ledgerConfig?.authorized?.()||!navigator.locks||!crypto.randomUUID){ledgerNote.textContent='Rehearsal requires the signed-in administrator and browser lock support.';return;}
     testBudget.disabled=true;
@@ -956,9 +1001,9 @@ export function render(host,options={}) {
     catch(e){await refreshLedger();if(root.isConnected)ledgerNote.textContent=e?.message?.startsWith('HOLD:')?'Rehearsal hold: allowance would reach 80%. No test was recorded.':'Rehearsal could not be verified; no Firebase operation ran.';}
     finally{testBudget.disabled=false;}
   };
-  redraw();void refreshLedger();ledgerTimer=setInterval(()=>{if(!root.isConnected||!ledgerConfig?.authorized?.()){clearInterval(ledgerTimer);ledgerTimer=null;ledgerState=null;if(root.isConnected){redraw();renderHistory();}return;}void refreshLedger();},60000);
+  redraw();pollRelay();void refreshLedger();ledgerTimer=setInterval(()=>{if(!root.isConnected||!ledgerConfig?.authorized?.()){clearInterval(ledgerTimer);ledgerTimer=null;ledgerState=null;if(root.isConnected){redraw();renderHistory();}return;}void refreshLedger();},60000);
   // Refresh freshness while the page remains visible; never poll a paid service.
-  const timer=setInterval(()=>{if(!root.isConnected){clearInterval(timer);stopMonitor();return;}if(monitorSession&&!authorized()){stopMonitor();if(monitorButton){monitorButton.textContent='Connect Firebase monitoring';monitorNote.textContent='Monitoring disconnected.';}renderHistory();}redraw();},30000);
+  const timer=setInterval(()=>{if(!root.isConnected){clearInterval(timer);stopMonitor();stopRelay();return;}pollRelay();if(monitorSession&&!authorized()){stopMonitor();if(monitorButton){monitorButton.textContent='Connect Firebase monitoring';monitorNote.textContent='Monitoring disconnected.';}renderHistory();}redraw();},30000);
   if(options.bikePreview?.authorized?.()){const preview=add(gaugeTools,'section','or-section or-panel');preview.id='oneroad-bike-preview';closeBikePreview=mountBikePreview(preview,options.bikePreview,()=>void refreshLedger());}
   if(options.eventPreview?.authorized?.()){const preview=add(gaugeTools,'section','or-section or-panel');preview.id='oneroad-events-preview';closeEventsPreview=mountEventsPreview(preview,options.eventPreview,()=>void refreshLedger());}
   if(!options.tracker?.authorized?.()){const notice=add(root,'section','or-section');add(notice,'p','or-notice red','Private migration tracker unavailable. Sign in as the club administrator to view current status.');}
