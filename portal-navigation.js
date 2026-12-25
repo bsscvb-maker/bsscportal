@@ -866,9 +866,24 @@
       if(!response.ok||!authorized())throw Error('Private migration journal unavailable');
       return response.json();
     }
-    return {monitoring:{clientId:GOOGLE_CLIENT_ID,email:administrator,authorized},ledger:{
+    const readJournal=async()=>{const data=await journalRequest(journalBase+'?valueRenderOption=UNFORMATTED_VALUE&majorDimension=ROWS');return data.values;};
+    const bikePreview={
+      authorized,email:administrator,readJournal,
+      readConfig:async()=>{const url=journalBase.slice(0,journalBase.lastIndexOf('/values/')+8)+encodeURIComponent('PreviewConfig!A2:B3')+'?valueRenderOption=UNFORMATTED_VALUE';return (await journalRequest(url)).values;},
+      readSource:async()=>{
+        const url='https://sheets.googleapis.com/v4/spreadsheets/'+BIKE_NIGHTS_SPREADSHEET_ID+'/values/'+encodeURIComponent("'Raw Data - Bike Nights'!A1:H1000")+'?valueRenderOption=UNFORMATTED_VALUE&majorDimension=ROWS';
+        return (await journalRequest(url)).values;
+      },
+      appendPreview:async(row)=>{
+        // Only this fixed, read-only Bike Nights operation may be reserved by the browser.
+        if(!Array.isArray(row)||row.length!==9||!/^bn-preview-[a-zA-Z0-9-]{8,70}$/.test(row[0])||row[2]!=='migration'||row[8]!=='reserved'||JSON.stringify(row.slice(3,8))!==JSON.stringify([150,0,0,0,8*1024*1024]))throw Error('Invalid read-only preview reservation');
+        const result=await journalRequest(journalBase+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({majorDimension:'ROWS',values:[row]})});
+        if(result?.updates?.updatedRows!==1)throw Error('Preview reservation not confirmed');
+      }
+    };
+    return {bikePreview,monitoring:{clientId:GOOGLE_CLIENT_ID,email:administrator,authorized},ledger:{
       authorized,
-      read:async()=>{const data=await journalRequest(journalBase+'?valueRenderOption=UNFORMATTED_VALUE&majorDimension=ROWS');return data.values;},
+      read:readJournal,
       appendTest:async(row)=>{
         // The portal is intentionally rehearsal-only. No production append or Firebase write endpoint.
         if(!Array.isArray(row)||row.length!==9||row[2]!=='rehearsal'||row[8]!=='reserved'||!row.slice(3,8).every(v=>Number.isSafeInteger(v)&&v>=0))throw Error('Invalid rehearsal record');
@@ -895,7 +910,7 @@
         openModule(key);
         document.getElementById('addPortalFollowUp').hidden=true;
         try{
-          const tracker=await import('./oneroad.mjs?v=20261225-auto-meter1');
+          const tracker=await import('./oneroad.mjs?v=20261225-bikepreview1');
           if(token!==accessToken||!window.BSSCOneRoadAllowed||moduleLoadingKey!==key)return;
           window.BSSCOneRoad=tracker;
           tracker.render(document.getElementById('detailTasks'),oneRoadOptions(user,token));
@@ -1305,3 +1320,4 @@
  const start=()=>{setTimeout(check,3500);setInterval(check,60000);window.addEventListener('focus',check);document.addEventListener('visibilitychange',check);new MutationObserver(()=>{if(!config.authorized()&&dialog?.open)dialog.close()}).observe(document.body,{attributes:true,attributeFilter:['class','data-portal-authenticated']})};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })({name:'bssc',accent:'#a51a35',authorized:()=>typeof accessToken!=='undefined'&&!!accessToken&&document.getElementById('authGate')?.classList.contains('hidden')&&typeof window.bsscEmbeddedPortalAccess==='function',inTracker:()=>document.getElementById('trackerWorkspace')?.classList.contains('active')&&document.getElementById('detail')?.classList.contains('active'),open:()=>document.querySelector('.sidebar [data-module="tracker"]')?.click(),read:async({shared,intake})=>{await window.bsscEmbeddedPortalAccess('tracker',false);const actor=await getPortalAuditActor();if(!['bsscvb@boneshakerssocialclub.com','president@boneshakerssocialclub.com'].includes(String(actor).toLowerCase()))return [];const result=await Promise.allSettled([window.taskIntake.read(),fetch('https://script.google.com/macros/s/AKfycbyCVOwhCtWJX2X7bQE9dVNKgtVt-TBt8HTioqFf9Xk1EY-XM8joKX9GS5a0gAzvwouZgw/exec?action=getAll&_='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(15000)}).then(r=>{if(!r.ok)throw Error('Task service unavailable');return r.json()})]);return [...(result[0].status==='fulfilled'?intake(result[0].value):[]),...(result[1].status==='fulfilled'&&Array.isArray(result[1].value)?shared(result[1].value,'[BSSC_TASK_V2]'):[])]}});
+
