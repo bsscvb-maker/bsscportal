@@ -125,3 +125,12 @@ const readingOnly={at,values:{reads:5,writes:0,deletes:1}};
 assert.equal(recordDailyHistory([],readingOnly)[0].values.reads,5);
 assert.equal(assess(readingOnly,plan,at).status,'blocked');
 console.log('Free-plan error handling and independent daily-history checks passed.');
+
+import { NATIVE_MONITOR_URL, DIRECT_MONITORING_ENABLED } from './oneroad.mjs';
+const native=new URL(NATIVE_MONITOR_URL);
+assert.equal(native.origin,'https://console.cloud.google.com');
+assert.equal(native.searchParams.get('project'),'bssc-members-portal');
+assert.equal(native.searchParams.has('authuser'),false);
+assert.match(native.pathname,/\/monitoring\/dashboards\/builder\/.+;customDuration=today$/);
+assert.equal(DIRECT_MONITORING_ENABLED,false);
+console.log('Native free-console link and disabled direct API checks passed.');
