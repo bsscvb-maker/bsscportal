@@ -854,8 +854,16 @@
     });
     window.bsscSyncOneRoadNavigation?.(allowed(user,'oneroad'));
   }
+  function oneRoadOptions(user,portalToken){
+    return {monitoring:{
+      clientId:GOOGLE_CLIENT_ID,email:administrator,
+      authorized:()=>!!portalToken&&accessToken===portalToken&&sessionUser?.isAdmin===true&&sessionUser?.email===administrator&&
+        user?.email===administrator&&window.BSSCOneRoadAllowed===true&&moduleLoadingKey==='oneroad'&&
+        document.getElementById('authGate')?.classList.contains('hidden')===true
+    }};
+  }
   window.addEventListener('portalviewrestored',event=>{
-    if(event.detail?.module==='oneroad'&&window.BSSCOneRoadAllowed&&window.BSSCOneRoad)window.BSSCOneRoad.render(document.getElementById('detailTasks'));
+    if(event.detail?.module==='oneroad'&&window.BSSCOneRoadAllowed&&window.BSSCOneRoad)window.BSSCOneRoad.render(document.getElementById('detailTasks'),oneRoadOptions(sessionUser,accessToken));
   });
   showModule = async function(key) {
     try {
@@ -872,10 +880,10 @@
         openModule(key);
         document.getElementById('addPortalFollowUp').hidden=true;
         try{
-          const tracker=await import('./oneroad.mjs?v=20261225-review1');
+          const tracker=await import('./oneroad.mjs?v=20261225-review2');
           if(token!==accessToken||!window.BSSCOneRoadAllowed||moduleLoadingKey!==key)return;
           window.BSSCOneRoad=tracker;
-          tracker.render(document.getElementById('detailTasks'));
+          tracker.render(document.getElementById('detailTasks'),oneRoadOptions(user,token));
           moduleLoadingStates.set(key,{pending:0,loaded:true,error:false});
         }catch(error){
           if(moduleLoadingKey!==key||!window.BSSCOneRoadAllowed)return;

@@ -48,6 +48,40 @@ const stub='<html><head><meta name="viewport" content="width=device-width, initi
  await page.evaluate(()=>document.getElementById('authGate').classList.remove('hidden'));await page.waitForFunction(()=>!window.BSSCOneRoadAllowed);
  assert.equal(await page.locator('[data-module=oneroad]').isVisible(),false);assert.equal(await page.locator('[data-mobile-module=oneroad]').isVisible(),false);
  await page.reload();await page.waitForFunction(()=>window.ready);assert.equal(await page.locator('.or-current-gauges .or-needle').count(),0);assert.equal(await page.locator('.or-history select option').count(),2);assert.match(await page.locator('.or-history .or-history-readout').innerText(),/35,000/);
+
+ // Synthetic OAuth and Cloud Monitoring transport: never contact Google or the club.
+ await page.evaluate(()=>{
+   const realFetch=window.fetch;window.monitorRequests=[];
+   window.testNow=Date.parse('2026-12-25T20:00:00Z');Date.now=()=>window.testNow;
+   window.google={accounts:{oauth2:{hasGrantedAllScopes:()=>true,initTokenClient:opts=>({requestAccessToken:()=>opts.callback({access_token:'SYNTHETIC_ONLY',expires_in:'3600',scope:opts.scope})})}}};
+   window.fetch=async(url,options)=>{
+     if(typeof url!=='string')return realFetch(url,options);
+     if(url.startsWith('https://www.googleapis.com/oauth2/v2/userinfo'))return {ok:true,json:async()=>({email:'test-admin@example.invalid',verified_email:true})};
+     if(!url.startsWith('https://monitoring.googleapis.com/'))throw Error('Unexpected test request');
+     const u=new URL(url),filter=u.searchParams.get('filter'),type=filter.match(/metric.type = "([^"]+)"/)[1];
+     window.monitorRequests.push({type,auth:options.headers.Authorization});
+     const end=Date.parse(u.searchParams.get('interval.endTime'));
+     const value=type.includes('read_ops')?35000:type.includes('write_ops')?2000:type.includes('delete_ops')?0:536870912;
+     return {ok:true,json:async()=>({timeSeries:[{metric:{type,labels:{}},resource:{type:'firestore.googleapis.com/Database',labels:{database_id:'(default)',location:'us-east4'}},points:[{interval:{startTime:new Date(end-60000).toISOString(),endTime:new Date(end).toISOString()},value:{int64Value:String(value)}}]}]})};
+   };
+   window.bsscSyncOneRoadNavigation(true);moduleLoadingKey='oneroad';
+   window.BSSCOneRoad.render(document.getElementById('detailTasks'),{monitoring:{clientId:'synthetic',email:'test-admin@example.invalid',authorized:()=>window.BSSCOneRoadAllowed&&document.getElementById('authGate').classList.contains('hidden')}});
+ });
+ await page.getByRole('button',{name:'Connect Firebase monitoring'}).click();
+ await page.waitForFunction(()=>document.querySelector('.or-current-gauges').textContent.includes('35,000'));
+ await page.waitForFunction(()=>document.querySelector('.or-history .or-history-readout').textContent.includes('35,000'));
+ assert.equal(await page.locator('.or-current-gauges [role=meter]').count(),4);
+ assert.equal(await page.locator('.or-current-gauges .or-meter.yellow').count(),1);
+ assert.equal(await page.locator('.or-current-gauges .or-meter.unknown').count(),1);
+ assert.match(await page.locator('.or-notice').innerText(),/CAUTION/);
+ assert.equal(await page.getByRole('combobox',{name:'Historical quota day'}).locator('option').count(),30);
+ await page.getByRole('combobox',{name:'Historical quota day'}).selectOption({index:2});
+ await page.waitForFunction(()=>document.querySelector('.or-history .or-history-readout').textContent.includes('35,000'));
+ assert.equal(await page.evaluate(()=>window.monitorRequests.every(r=>r.auth==='Bearer SYNTHETIC_ONLY')),true);
+ assert.equal(await page.evaluate(()=>Object.values(localStorage).some(v=>v.includes('SYNTHETIC_ONLY'))),false);
+ await page.evaluate(()=>{window.BSSCOneRoad.clearSession();document.getElementById('authGate').classList.remove('hidden')});
+ await page.waitForFunction(()=>!window.BSSCOneRoadAllowed);
+ assert.equal(await page.locator('.oneroad').count(),0);
  assert.equal(err.length,0,err.join('\n'));
  assert.ok(nav.includes("key === 'oneroad') return user.isAdmin && user.email === administrator;"));
  assert.ok(nav.includes("key !== 'oneroad' && key !== catalog"));

@@ -1,4 +1,4 @@
-// BSSC OneRoad: read-only migration planning. No network requests, credentials or cloud data writes.
+// BSSC OneRoad: read-only monitoring and migration planning. No cloud data writes or stored monitoring credentials.
 export const METRICS = Object.freeze([
   {id:'reads',label:'Document reads',limit:50000,period:'daily',unit:'',integer:true},
   {id:'writes',label:'Document writes',limit:20000,period:'daily',unit:'',integer:true},
@@ -77,6 +77,142 @@ export function peakDaily(entry) {
   return DAILY_METRICS.map(m=>({metric:m,used:clean.values[m.id],ratio:clean.values[m.id]/m.limit}))
     .reduce((a,b)=>a.ratio>=b.ratio?a:b);
 }
+
+// Cloud Monitoring is an observational estimate, not the billing/quota authority.
+// Only Google-issued, read-only tokens from the verified web administrator are used.
+export const MONITOR_PROJECT = 'bssc-members-portal';
+export const MONITOR_DATABASE = '(default)';
+export const MONITOR_SCOPE = 'https://www.googleapis.com/auth/monitoring.read';
+const EMAIL_SCOPE = 'https://www.googleapis.com/auth/userinfo.email';
+export const MONITOR_METRICS = Object.freeze({
+  reads:'document/read_ops_count',writes:'document/write_ops_count',
+  deletes:'document/delete_ops_count',storage:'storage/data_and_index_storage_bytes'
+});
+const MONITOR_RESOURCE='firestore.googleapis.com/Database';
+const MONITOR_LAG=5*60*1000;
+const MONITOR_REFRESH=5*60*1000;
+const DAY_MS=86400000;
+const isoDay=ms=>new Date(ms).toISOString().slice(0,10);
+export function quotaDayBounds(day){
+  if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day))throw Error('Invalid quota day');
+  const utc=Date.parse(day+'T00:00:00Z');
+  if(!Number.isFinite(utc)||isoDay(utc)!==day)throw Error('Invalid quota day');
+  function midnight(key,center){
+    let lo=center-DAY_MS,hi=center+DAY_MS;
+    while(hi-lo>1){const middle=Math.floor((lo+hi)/2);if(periodKey(new Date(middle),'daily')>=key)hi=middle;else lo=middle;}
+    return hi;
+  }
+  return {start:midnight(day,utc),end:midnight(isoDay(utc+DAY_MS),utc+DAY_MS)};
+}
+export function recentQuotaDays(now=Date.now(),count=30){
+  const today=periodKey(new Date(now),'daily'),utc=Date.parse(today+'T00:00:00Z');
+  return Array.from({length:count},(_,i)=>isoDay(utc-(i+1)*DAY_MS));
+}
+export function monitorUrl(id,start,end,pageToken=''){
+  if(!Object.hasOwn(MONITOR_METRICS,id)||!Number.isFinite(start)||!Number.isFinite(end)||end<=start)throw Error('Invalid monitoring query');
+  const metric='firestore.googleapis.com/'+MONITOR_METRICS[id];
+  const q=new URLSearchParams({
+    filter:'project = "'+MONITOR_PROJECT+'" AND metric.type = "'+metric+'" AND resource.type = "'+MONITOR_RESOURCE+'" AND resource.labels.database_id = "'+MONITOR_DATABASE+'" AND resource.labels.location = "us-east4"',
+    'interval.startTime':new Date(start).toISOString(),'interval.endTime':new Date(end).toISOString(),view:'FULL',pageSize:'10000'
+  });
+  if(pageToken)q.set('pageToken',pageToken);
+  return 'https://monitoring.googleapis.com/v3/projects/'+MONITOR_PROJECT+'/timeSeries?'+q;
+}
+export function summarizeMonitorSeries(id,series,start,end){
+  if(!Object.hasOwn(MONITOR_METRICS,id)||!Array.isArray(series))throw Error('Invalid monitoring series');
+  const points=new Map();
+  for(const item of series){
+    if(item?.metric?.type!=='firestore.googleapis.com/'+MONITOR_METRICS[id]||item?.resource?.type!==MONITOR_RESOURCE||item?.resource?.labels?.database_id!==MONITOR_DATABASE||item?.resource?.labels?.location!=='us-east4')throw Error('Unexpected monitoring resource');
+    const labels=Object.entries(item.metric.labels??{}).sort((a,b)=>a[0].localeCompare(b[0]));
+    for(const p of item.points??[]){
+      const at=Date.parse(p?.interval?.endTime),from=Date.parse(p?.interval?.startTime);
+      const raw=p?.value?.int64Value;
+      const v=typeof raw==='string'&&/^\d+$/.test(raw)?Number(raw):NaN;
+      if(!Number.isFinite(at)||!Number.isSafeInteger(v))throw Error('Invalid monitoring point');
+      if(at<=start||at>end)continue;
+      if(id!=='storage'&&(!Number.isFinite(from)||from<start||from>=at))throw Error('Incomplete quota-day interval');
+      const key=JSON.stringify([labels,from,at]);
+      if(points.has(key)&&points.get(key).v!==v)throw Error('Conflicting metric sample');
+      points.set(key,{at,v});
+    }
+  }
+  if(!points.size)return {value:null,observedAt:null};
+  const values=[...points.values()],observedAt=values.reduce((max,x)=>Math.max(max,x.at),-Infinity);
+  if(id==='storage'){
+    const latest=values.filter(x=>x.at===observedAt);
+    if(latest.length!==1)throw Error('Ambiguous storage reading');
+    return {value:latest[0].v/1073741824,observedAt};
+  }
+  const value=values.reduce((total,x)=>total+x.v,0);
+  if(!Number.isSafeInteger(value))throw Error('Metric total overflow');
+  return {value,observedAt};
+}
+async function readMonitoringMetric(id,start,end,token,signal,fetcher=fetch){
+  if(end<=start)return {value:null,observedAt:null};
+  let page='',n=0;const series=[];
+  do{
+    if(++n>10)throw Error('Monitoring response exceeded safe page limit');
+    const r=await fetcher(monitorUrl(id,start,end,page),{headers:{Authorization:'Bearer '+token},cache:'no-store',signal,redirect:'error'});
+    if(!r.ok){const e=Error('Monitoring request failed');e.status=r.status;throw e;}
+    const data=await r.json();
+    if(data.executionErrors?.length||data.unreachable?.length)throw Error('Incomplete monitoring response');
+    if(data.timeSeries!==undefined&&!Array.isArray(data.timeSeries))throw Error('Invalid monitoring response');
+    series.push(...(data.timeSeries??[]));
+    page=data.nextPageToken??'';
+    if(typeof page!=='string')throw Error('Invalid monitoring page token');
+  }while(page);
+  return summarizeMonitorSeries(id,series,start,end);
+}
+export async function readMonitoredDay(day,{token,signal,now=Date.now(),fetcher=fetch}){
+  const {start,end}=quotaDayBounds(day),cutoff=Math.min(end,now-MONITOR_LAG);
+  if(start>now)throw Error('Future quota day');
+  const results=await Promise.allSettled(DAILY_METRICS.map(m=>readMonitoringMetric(m.id,start,cutoff,token,signal,fetcher)));
+  if(results.some(r=>r.status==='rejected'&&[401,403].includes(r.reason?.status)))throw Error('Monitoring access unavailable; reconnect or check Google permissions.');
+  if(signal?.aborted)throw Error('Monitoring cancelled');
+  const values={},observedAt={},errors=[];
+  DAILY_METRICS.forEach((m,i)=>{
+    const r=results[i];values[m.id]=r.status==='fulfilled'?r.value.value:null;
+    observedAt[m.id]=r.status==='fulfilled'?r.value.observedAt:null;
+    if(r.status==='rejected')errors.push(m.id);
+  });
+  return {day,cutoff,completeDay:cutoff===end,values,observedAt,errors,source:'monitoring'};
+}
+export async function readMonitoredCurrent({token,signal,now=Date.now(),fetcher=fetch}){
+  const day=periodKey(new Date(now),'daily'),cutoff=now-MONITOR_LAG;
+  const dayResult=await readMonitoredDay(day,{token,signal,now,fetcher});
+  let storage={value:null,observedAt:null};
+  try{storage=await readMonitoringMetric('storage',now-20*60*1000,cutoff,token,signal,fetcher);}
+  catch(e){if([401,403].includes(e.status))throw Error('Monitoring access unavailable; reconnect or check Google permissions.');dayResult.errors.push('storage');}
+  if(signal?.aborted)throw Error('Monitoring cancelled');
+  return {...dayResult,values:{...dayResult.values,storage:storage.value,egress:null},
+    observedAt:{...dayResult.observedAt,storage:storage.observedAt,egress:null},checkedAt:now};
+}
+export function monitoredValue(sample,id,now=Date.now()){
+  const metric=METRICS.find(m=>m.id===id),at=sample?.observedAt?.[id];
+  if(!metric||!Number.isFinite(at)||at>now||now-at>MAX_AGE_MS||
+     (metric.period==='daily'&&sample.day!==periodKey(new Date(now),'daily')))return null;
+  return parseMetric(sample.values?.[id],metric);
+}
+function loginMonitoring(config,callback,errorCallback){
+  const oauth=globalThis.google?.accounts?.oauth2;
+  if(!oauth||!config?.clientId||!config?.email||!config.authorized())return errorCallback('Monitoring sign-in is unavailable.');
+  const client=oauth.initTokenClient({client_id:config.clientId,scope:MONITOR_SCOPE+' '+EMAIL_SCOPE,
+    include_granted_scopes:false,login_hint:config.email,prompt:'select_account',
+    callback:async response=>{
+      if(!config.authorized())return errorCallback('Portal session ended.');
+      if(response.error||!response.access_token||!oauth.hasGrantedAllScopes(response,MONITOR_SCOPE,EMAIL_SCOPE))return errorCallback('Monitoring permission was not granted.');
+      try{
+        const r=await fetch('https://www.googleapis.com/oauth2/v2/userinfo',{headers:{Authorization:'Bearer '+response.access_token},cache:'no-store',redirect:'error'});
+        const info=await r.json();
+        if(!r.ok||info.verified_email!==true||String(info.email).toLowerCase()!==config.email.toLowerCase()||!config.authorized())throw Error('Wrong account');
+        const seconds=Number(response.expires_in);
+        if(!Number.isFinite(seconds)||seconds<=60)throw Error('Invalid token lifetime');
+        callback({token:response.access_token,expiresAt:Date.now()+seconds*1000});
+      }catch{return errorCallback('Sign in with the verified club Web Administrator account.');}
+    },error_callback:()=>errorCallback('Monitoring sign-in was cancelled or blocked.')});
+  client.requestAccessToken();
+}
+
 let dailyHistory=[];
 function loadDailyHistory(){
   try{const raw=localStorage.getItem(HISTORY_KEY);if(raw!==null)dailyHistory=normalizeDailyHistory([...dailyHistory,...JSON.parse(raw)]);}catch{}
@@ -145,9 +281,11 @@ function gauge(parent,label,value,limit,valueText){
 const CSS = '.oneroad{grid-column:1/-1;min-width:0;color:#f5f5f5;background:#080809;border:1px solid #414146;border-radius:16px;padding:clamp(14px,3vw,26px);font:inherit;line-height:1.5}.oneroad *{box-sizing:border-box}.oneroad h2,.oneroad h3,.oneroad p{margin:0;color:inherit}.oneroad h2{font-size:1.4rem}.oneroad h3{font-size:1.05rem}.oneroad .or-muted{color:#b8b8c1;font-size:.9rem}.oneroad .or-heading{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:start}.oneroad .or-sub{margin-top:4px}.oneroad .or-section{margin-top:25px}.oneroad .or-panel{background:#17171b;border:1px solid #34343b;border-radius:12px;padding:16px;min-width:0}.oneroad .or-notice{margin-top:14px;padding:12px 14px;border-left:4px solid #e9af43;background:#232018;border-radius:6px;color:#f5e1b1;font-weight:650}.oneroad .or-notice.green{border-color:#36b979;background:#10261b;color:#bbefd2}.oneroad .or-notice.red{border-color:#ef676c;background:#301719;color:#ffc6c8}.oneroad .or-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin-top:12px}.oneroad .or-meter{display:flex;justify-content:center;margin:8px auto;width:min(100%,230px)}.oneroad .or-dial{display:block;width:100%;height:auto;overflow:visible}.oneroad .or-rim{fill:#09090b;stroke:#72747b;stroke-width:3}.oneroad .or-face{fill:#131316;stroke:#28282e;stroke-width:2}.oneroad .or-tick{stroke:#84848b;stroke-width:1.2}.oneroad .or-tick.major{stroke:#f6f6f6;stroke-width:2.4}.oneroad .or-zone{stroke-width:8;stroke-linecap:butt}.oneroad .or-zone.green{stroke:#45c885}.oneroad .or-zone.yellow{stroke:#f5c14e}.oneroad .or-zone.red{stroke:#f06c70}.oneroad .or-scale{fill:#e9e9ed;font-size:12px;font-weight:800;text-anchor:middle}.oneroad .or-needle{fill:#f5f5f7;stroke:#bd1838;stroke-width:1.5;filter:drop-shadow(0 0 3px #0008)}.oneroad .or-needle circle{fill:#bd1838;stroke:#fafafa;stroke-width:2}.oneroad .or-lcd{fill:#070708;stroke:#55555c;stroke-width:1}.oneroad .or-percent{fill:#fbfbfc;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;text-anchor:middle}.oneroad .or-dial-label{fill:#bcbcc7;font-size:8px;font-weight:700;letter-spacing:1px;text-anchor:middle}.oneroad .or-history-layout{display:grid;grid-template-columns:minmax(155px,240px) minmax(0,1fr);gap:16px;align-items:center}.oneroad .or-history-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.oneroad .or-history-controls select{max-width:100%;min-width:140px;background:#0b0b0e;border:1px solid #777781;border-radius:7px;padding:10px;color:white;font:inherit}.oneroad .or-history-readout{display:grid;gap:8px}.oneroad .or-history-metric{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #34343b}.oneroad .or-history-metric:last-child{border:0}.oneroad .or-history-metric strong{font-variant-numeric:tabular-nums}.oneroad .or-history .or-panel{margin-top:12px}@media(max-width:520px){.oneroad .or-history-layout{grid-template-columns:1fr}.oneroad .or-history-layout>.or-meter{max-width:205px}}.oneroad .or-value{font-size:1.32rem;font-weight:800;font-variant-numeric:tabular-nums}.oneroad .or-status{font-size:.82rem;font-weight:750;border-radius:6px;padding:4px 8px;display:inline-block;white-space:nowrap}.oneroad .or-status.verified,.oneroad .or-status.green{background:#153b28;color:#a3e9c1}.oneroad .or-status.underway,.oneroad .or-status.yellow{background:#3e3217;color:#ffe0a1}.oneroad .or-status.pending,.oneroad .or-status.red{background:#492126;color:#ffc4c6}.oneroad .or-status.unknown{background:#34343a;color:#e6e6ec}.oneroad .or-stages{display:grid;gap:8px;margin-top:12px}.oneroad .or-stage{display:grid;grid-template-columns:112px 1fr;gap:12px;align-items:start;padding:12px;background:#17171b;border:1px solid #34343b;border-radius:10px}.oneroad fieldset{min-width:0;border:1px solid #414146;border-radius:10px;padding:12px;margin:12px 0}.oneroad label{display:grid;gap:5px;font-size:.88rem;font-weight:700}.oneroad input{width:100%;min-width:0;background:#0b0b0e;border:1px solid #777781;border-radius:7px;padding:10px;color:white;font:inherit}.oneroad button{font:inherit;cursor:pointer;min-height:44px;border-radius:8px;border:1px solid #9b3349;color:white;background:#a91d36;padding:8px 14px;font-weight:750}.oneroad button.or-secondary{background:#28282f;border-color:#6c6c76}.oneroad input:focus-visible,.oneroad button:focus-visible,.oneroad a:focus-visible{outline:3px solid #e8b64d;outline-offset:2px}.oneroad .or-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.oneroad a{color:#f2b4be;text-decoration:underline}.oneroad .or-row{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}.oneroad .or-description{margin-top:6px}.oneroad .or-legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.oneroad .or-section>p{margin-top:5px}@media(max-width:520px){.oneroad .or-stage{grid-template-columns:1fr;gap:6px}.oneroad .or-panel{padding:12px}}@media(prefers-reduced-motion:reduce){.oneroad .or-needle{transition:none}}';
 const statusLabel={verified:'Verified',underway:'In progress',pending:'Pending',unknown:'Not connected',green:'Green',yellow:'Caution',red:'Hold'};
 let snapshot=null;
+let closeMonitoring=()=>{};
 let plan=Object.fromEntries(METRICS.map(m=>[m.id,'']));
-export function clearSession(){snapshot=null;plan=Object.fromEntries(METRICS.map(m=>[m.id,'']));}
-export function render(host) {
+export function clearSession(){closeMonitoring();snapshot=null;plan=Object.fromEntries(METRICS.map(m=>[m.id,'']));}
+export function render(host,options={}) {
+  closeMonitoring();
   host.replaceChildren();
   const root=add(host,'section','oneroad');root.setAttribute('aria-label','BSSC OneRoad migration tracker');
   const style=add(root,'style');style.textContent=CSS;
@@ -161,12 +299,87 @@ export function render(host) {
   const legend=add(quota,'div','or-legend');[['green','Green · below 60%'],['yellow','Yellow · 60–79%'],['red','Red · 80% or more']].forEach(([cls,txt])=>add(legend,'span','or-status '+cls,txt));
   const cards=add(quota,'div','or-grid or-current-gauges');
   const stamp=add(quota,'p','or-muted or-description','Usage unknown — live monitoring not connected.');
+  const monitorConfig=options.monitoring;
+  let monitorSession=null,monitorCurrent=null,monitorHistory=null,monitorTimer=null,monitorController=null,historyController=null,monitorGeneration=0;
+  let monitorNote=null,monitorButton=null;
+  const authorized=()=>root.isConnected&&monitorConfig?.authorized?.()===true;
+  function stopMonitor(){
+    monitorGeneration++;monitorSession=null;monitorCurrent=null;monitorHistory=null;
+    monitorController?.abort();historyController?.abort();monitorController=null;historyController=null;clearInterval(monitorTimer);monitorTimer=null;
+  }
+  closeMonitoring=stopMonitor;
+  if(monitorConfig){
+    const actions=add(quota,'div','or-actions');monitorButton=add(actions,'button','or-secondary','Connect Firebase monitoring');monitorButton.type='button';
+    monitorNote=add(quota,'p','or-muted or-description','Read-only connection • refreshes every five minutes while signed in. No Firebase records are read or changed.');
+    monitorNote.setAttribute('role','status');
+    monitorButton.onclick=()=>{
+      if(monitorSession){stopMonitor();monitorButton.textContent='Connect Firebase monitoring';monitorNote.textContent='Disconnected.';renderHistory();redraw();return;}
+      if(!authorized())return;
+      monitorButton.disabled=true;monitorNote.textContent='Waiting for Google permission…';
+      const generation=++monitorGeneration;
+      const fail=message=>{if(generation!==monitorGeneration||!authorized())return;stopMonitor();monitorButton.disabled=false;monitorNote.textContent=message;monitorButton.textContent='Connect Firebase monitoring';renderHistory();redraw();};
+      try{loginMonitoring(monitorConfig,session=>{
+        if(generation!==monitorGeneration||!authorized())return;
+        monitorSession=session;monitorButton.disabled=false;monitorButton.textContent='Disconnect monitoring';monitorNote.textContent='Connected; checking Firebase usage…';
+        renderHistory();redraw();void refreshMonitor();monitorTimer=setInterval(()=>void refreshMonitor(),MONITOR_REFRESH);
+      },fail);}catch{fail('Monitoring sign-in could not start.');}
+    };
+  }
+  async function refreshMonitor(){
+    if(!authorized()||!monitorSession||Date.now()>=monitorSession.expiresAt-60000){stopMonitor();if(root.isConnected&&monitorButton){monitorButton.disabled=false;monitorButton.textContent='Connect Firebase monitoring';monitorNote.textContent='Monitoring session ended. Reconnect to refresh.';renderHistory();redraw();}return;}
+    if(monitorController)return;
+    const generation=monitorGeneration,controller=new AbortController();monitorController=controller;
+    const timeout=setTimeout(()=>controller.abort(),30000);
+    try{
+      const result=await readMonitoredCurrent({token:monitorSession.token,signal:controller.signal});
+      if(generation!==monitorGeneration||!authorized())return;
+      monitorCurrent=result;
+      monitorNote.textContent='Last checked '+new Date(monitorCurrent.checkedAt).toLocaleTimeString()+' • delayed monitoring estimates, not billed totals. Outbound transfer requires a separate reading.';
+      redraw();
+    }catch{
+      if(generation!==monitorGeneration||!authorized())return;
+      monitorCurrent=null;monitorNote.textContent='Monitoring unavailable. Reconnect or check Google permissions; do not transfer data.';redraw();
+    }finally{clearTimeout(timeout);if(monitorController===controller)monitorController=null;}
+  }
+  async function loadMonitorHistory(day){
+    if(!monitorSession||!authorized()||!day)return;
+    historyController?.abort();const controller=new AbortController();historyController=controller;const generation=monitorGeneration;
+    monitorHistory=null;renderHistory();const timeout=setTimeout(()=>controller.abort(),30000);
+    try{
+      const result=await readMonitoredDay(day,{token:monitorSession.token,signal:controller.signal});
+      if(generation!==monitorGeneration||historyController!==controller||!authorized())return;
+      monitorHistory=result;renderHistory();
+    }catch{
+      if(generation!==monitorGeneration||historyController!==controller||!authorized())return;
+      monitorHistory={day,error:true,values:{}};renderHistory();
+    }finally{clearTimeout(timeout);if(historyController===controller)historyController=null;}
+  }
   const history=add(quota,'section','or-section or-history');add(history,'h2','','Daily usage history');
   const historyHint=add(history,'p','or-muted','Select a recorded day to see its highest daily quota and actual reads, writes and deletes. Manual readings stay on this browser; automatic history is not connected yet.');
   const historyPanel=add(history,'div','or-panel');
   let selectedHistoryDay='';
   function renderHistory(){
     const entries=loadDailyHistory();historyPanel.replaceChildren();
+    if(monitorSession){
+      historyHint.textContent='Choose one of the last 30 completed quota days. Counts come from Google Cloud Monitoring, not final billing; missing readings stay unknown. The permanent daily archive is not active.';
+      const controls=add(historyPanel,'div','or-history-controls');const label=add(controls,'label','','Day');
+      const select=add(label,'select');select.setAttribute('aria-label','Historical quota day');
+      const days=recentQuotaDays();if(!days.includes(selectedHistoryDay))selectedHistoryDay=days[0];
+      for(const day of days){const opt=add(select,'option','',day);opt.value=day;}select.value=selectedHistoryDay;
+      select.onchange=()=>{selectedHistoryDay=select.value;void loadMonitorHistory(selectedHistoryDay);};
+      const result=monitorHistory?.day===selectedHistoryDay?monitorHistory:null;
+      const layout=add(historyPanel,'div','or-history-layout');
+      const complete=result&&!result.error&&result.completeDay&&DAILY_METRICS.every(m=>parseMetric(result.values?.[m.id],m)!==null);
+      const peak=complete?DAILY_METRICS.map(m=>({metric:m,ratio:result.values[m.id]/m.limit})).reduce((a,b)=>a.ratio>=b.ratio?a:b):null;
+      gauge(layout,'Highest recorded daily quota',peak?100*peak.ratio:null,100,peak?percentFmt.format(100*peak.ratio)+'% of '+peak.metric.label.toLowerCase():'Unknown');
+      const readout=add(layout,'div','or-history-readout');
+      add(readout,'h3','',peak?'Highest daily usage: '+peak.metric.label:result?.error?'Usage unavailable':result?'Incomplete usage data':'Loading usage…');
+      add(readout,'p','or-muted',result&&!result.completeDay&&!result.error?'This day is still settling. Counts may be incomplete.':'Pacific quota day • measured operations, not a certified billing total.');
+      for(const m of DAILY_METRICS){const line=add(readout,'div','or-history-metric');add(line,'span','',m.label);const v=parseMetric(result?.values?.[m.id],m);add(line,'strong','',(v===null?'—':fmt(v,m))+' / '+fmt(m.limit,m));}
+      if(!result&&!historyController)void loadMonitorHistory(selectedHistoryDay);
+      return;
+    }
+    historyHint.textContent='Select a recorded day to see its highest daily quota and actual reads, writes and deletes. Manual readings stay on this browser; automatic history is not connected.';
     const controls=add(historyPanel,'div','or-history-controls');
     const label=add(controls,'label','','Day');const select=add(label,'select');select.setAttribute('aria-label','Recorded quota day');
     if(!entries.length){const opt=add(select,'option','','No recorded days');opt.value='';select.disabled=true;}
@@ -198,24 +411,33 @@ export function render(host) {
     const fresh=snapshotFresh(snapshot);
     status.className='or-notice '+(outcome.status==='low'?'green':outcome.status==='caution'?'':'red');
     status.textContent=outcome.reason;
-    stamp.textContent=snapshot?'Manual snapshot captured '+new Date(snapshot.at).toLocaleString()+(fresh?' · current estimate only, not live.':' · stale; refresh before assessing.'):'Usage unknown — no live monitoring connection.';
+    if(monitorSession){
+      const monitored=METRICS.map(m=>monitoredValue(monitorCurrent,m.id));
+      if(monitored.some((v,i)=>v!==null&&level(v,METRICS[i].limit)==='red')){status.className='or-notice red';status.textContent='HOLD — measured usage reached the 80% safety threshold. Do not transfer data.';}
+      else if(monitored.some((v,i)=>v!==null&&level(v,METRICS[i].limit)==='yellow')&&outcome.status!=='hold'){status.className='or-notice red';status.textContent='CAUTION — monitored usage reached 60%. Verify exact quotas and reduce the batch.';}
+      else if(monitored.some(v=>v===null)&&outcome.status!=='hold'){status.className='or-notice red';status.textContent='Monitoring has missing or delayed readings. Do not start a transfer.';}
+    }
+    stamp.textContent=monitorSession?'Gauges: Google Cloud Monitoring estimates. Batch assessment below uses separately verified manual readings.':snapshot?'Manual snapshot captured '+new Date(snapshot.at).toLocaleString()+(fresh?' · current estimate only, not live.':' · stale; refresh before assessing.'):'Usage unknown — no live monitoring connection.';
     cards.replaceChildren();
     for(const row of outcome.rows){const {metric:m,used,projected}=row;const card=add(cards,'article','or-panel');
-      const h=add(card,'div','or-row');add(h,'h3','',m.label);add(h,'span','or-status '+row.level,statusLabel[row.level]);
-      gauge(card,m.label,fresh?used:null,m.limit,fmt(used??0,m)+' of '+fmt(m.limit,m));
-      add(card,'div','or-value',fresh&&used!==null?fmt(used,m):'—');
+      const reading=monitorSession?monitoredValue(monitorCurrent,m.id):fresh?used:null;
+      const state=reading===null?'unknown':level(reading,m.limit);
+      const h=add(card,'div','or-row');add(h,'h3','',m.label);add(h,'span','or-status '+state,statusLabel[state]);
+      gauge(card,m.label,reading,m.limit,reading===null?'Unknown':fmt(reading,m)+' of '+fmt(m.limit,m));
+      add(card,'div','or-value',reading===null?'—':fmt(reading,m));
+      if(monitorSession)add(card,'div','or-muted',reading!==null?'Monitoring estimate':m.id==='egress'?'Separate quota reading needed':'No recent measurement');
       add(card,'div','or-muted','Limit '+fmt(m.limit,m)+' · '+m.period);
-      add(card,'div','or-muted',projected===null?'After batch: unknown':'After batch: '+fmt(projected,m)+' ('+moneyless.format(100*projected/m.limit)+'%)');
+      add(card,'div','or-muted',projected===null?'After batch: unknown':(monitorSession?'Manual estimate after batch: ':'After batch: ')+fmt(projected,m)+' ('+moneyless.format(100*projected/m.limit)+'%)');
     }
   }
   form.onsubmit=e=>{e.preventDefault();const values={};for(const m of METRICS){values[m.id]=parseMetric(inputs[m.id].value,m);plan[m.id]=plannedInputs[m.id].value;}
     if(METRICS.some(m=>values[m.id]===null)){snapshot=null;redraw();status.textContent='All observed values must be valid non-negative numbers. Do not substitute zero for unavailable usage.';return;}
     snapshot={at:Date.now(),values};const persisted=saveDailyHistory(snapshot);selectedHistoryDay=periodKey(new Date(snapshot.at),'daily');renderHistory();if(!persisted)historyHint.textContent='Browser storage unavailable. Recorded history is temporary until automatic monitoring is connected.';redraw();
   };
-  clear.onclick=()=>{clearSession();render(host);};
+  clear.onclick=()=>{clearSession();render(host,options);};
   redraw();
   // Refresh freshness while the page remains visible; never poll a paid service.
-  const timer=setInterval(()=>{if(!root.isConnected){clearInterval(timer);return;}if(snapshot&&!snapshotFresh(snapshot))redraw();},30000);
+  const timer=setInterval(()=>{if(!root.isConnected){clearInterval(timer);stopMonitor();return;}if(monitorSession&&!authorized()){stopMonitor();if(monitorButton){monitorButton.textContent='Connect Firebase monitoring';monitorNote.textContent='Monitoring disconnected.';}renderHistory();}if(monitorSession||snapshot&&!snapshotFresh(snapshot))redraw();},30000);
   const road=add(root,'section','or-section');add(road,'h2','','Migration roadmap');
   add(road,'p','or-muted','Green is evidence-backed, yellow is active work, red is pending or blocked. Staging is not production acceptance.');
   const stageGrid=add(road,'div','or-stages');
