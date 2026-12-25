@@ -1,5 +1,6 @@
 import {mountBikePreview} from './bike-preview.mjs?v=20261225-dashboard1';
-import {mountMigrationTracker,parseMigrationTracker} from './migration-status.mjs?v=20261225-dashboard1';
+import {mountEventsPreview} from './events-preview.mjs?v=20261225-events1';
+import {mountMigrationTracker,parseMigrationTracker} from './migration-status.mjs?v=20261225-events1';
 import { BUDGET_METRICS, budgetDay, parseLedger, budgetForDay, budgetRemaining, budgetState, reserveBeforeRun, REHEARSAL_RESERVATION, GIB } from './oneroad-budget.mjs?v=20261225-meter1';
 // BSSC OneRoad: read-only monitoring and migration planning. No cloud data writes or stored monitoring credentials.
 export const METRICS = Object.freeze([
@@ -616,8 +617,8 @@ export function render(host,options={}) {
     monitorGeneration++;monitorSession=null;monitorCurrent=null;monitorHistory=null;clearInterval(ledgerTimer);ledgerTimer=null;
     monitorController?.abort();historyController?.abort();monitorController=null;historyController=null;clearInterval(monitorTimer);monitorTimer=null;
   }
-  let closeBikePreview=()=>{};
-  closeMonitoring=()=>{closeTracker();closeBikePreview();stopMonitor();};
+  let closeBikePreview=()=>{},closeEventsPreview=()=>{};
+  closeMonitoring=()=>{closeTracker();closeBikePreview();closeEventsPreview();stopMonitor();};
   if(monitorConfig){
     const actions=add(gaugeTools,'div','or-actions');monitorButton=add(actions,'button','or-secondary','Connect Firebase monitoring');monitorButton.type='button';
     monitorNote=add(gaugeTools,'p','or-muted or-description','Read-only usage refresh every five minutes; no record operations.');
@@ -849,6 +850,7 @@ export function render(host,options={}) {
   // Refresh freshness while the page remains visible; never poll a paid service.
   const timer=setInterval(()=>{if(!root.isConnected){clearInterval(timer);stopMonitor();return;}if(monitorSession&&!authorized()){stopMonitor();if(monitorButton){monitorButton.textContent='Connect Firebase monitoring';monitorNote.textContent='Monitoring disconnected.';}renderHistory();}redraw();},30000);
   if(options.bikePreview?.authorized?.()){const preview=add(root,'section','or-section or-panel');preview.id='oneroad-bike-preview';closeBikePreview=mountBikePreview(preview,options.bikePreview,()=>void refreshLedger());}
+  if(options.eventPreview?.authorized?.()){const preview=add(root,'section','or-section or-panel');preview.id='oneroad-events-preview';closeEventsPreview=mountEventsPreview(preview,options.eventPreview,()=>void refreshLedger());}
   if(!options.tracker?.authorized?.()){const notice=add(root,'section','or-section');add(notice,'p','or-notice red','Private migration tracker unavailable. Sign in as the club administrator to view current status.');}
   if(trackerAllowed()){const budgetPanel=add(root,'section','or-section or-panel');budgetUI=makeBudgetTable(budgetPanel);budgetUI.reveal.onclick=()=>{hideVerifiedCutovers=!hideVerifiedCutovers;refreshModuleBudget();};refreshModuleBudget();}
   const sources=add(gaugeTools,'p','or-muted or-section');const doc=add(sources,'a','','Firestore limits reference');doc.href='https://firebase.google.com/docs/firestore/quotas';doc.target='_blank';doc.rel='noopener noreferrer';

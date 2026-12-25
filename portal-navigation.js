@@ -881,8 +881,25 @@
         if(result?.updates?.updatedRows!==1)throw Error('Preview reservation not confirmed');
       }
     };
+    const eventPreview={
+      authorized,email:administrator,readJournal,readConfig:bikePreview.readConfig,
+      readSource:async()=>{
+        const params=new URLSearchParams({valueRenderOption:'UNFORMATTED_VALUE',majorDimension:'ROWS'});
+        for(const range of ["'Club Events'!A1:H2000","'Volunteer Assignments'!A1:J2000","'Event Checklist'!A1:H2000"])params.append('ranges',range);
+        const url='https://sheets.googleapis.com/v4/spreadsheets/'+MEMBERSHIP_SPREADSHEET_ID+'/values:batchGet?'+params.toString();
+        const data=await journalRequest(url);
+        if(!Array.isArray(data.valueRanges)||data.valueRanges.length!==3)throw Error('Event source unavailable');
+        return data.valueRanges.map(v=>v.values);
+      },
+      appendPreview:async(row)=>{
+        // One explicit, bounded, read-only Events preview reservation.
+        if(!Array.isArray(row)||row.length!==9||!/^ev-preview-[a-zA-Z0-9-]{8,70}$/.test(row[0])||row[2]!=='migration'||row[8]!=='reserved'||JSON.stringify(row.slice(3,8))!==JSON.stringify([2,0,0,0,1024*1024]))throw Error('Invalid Events preview reservation');
+        const result=await journalRequest(journalBase+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({majorDimension:'ROWS',values:[row]})});
+        if(result?.updates?.updatedRows!==1)throw Error('Events preview reservation not confirmed');
+      }
+    };
     const tracker={authorized,read:async()=>{const url=journalBase.slice(0,journalBase.lastIndexOf('/values/')+8)+encodeURIComponent("'Migration Tracker'!A4:G101")+'?valueRenderOption=UNFORMATTED_VALUE';return (await journalRequest(url)).values;},link:'https://docs.google.com/spreadsheets/d/'+journalBase.split('/spreadsheets/')[1].split('/')[0]+'/edit#gid=1825230626'};
-    return {bikePreview,tracker,monitoring:{clientId:GOOGLE_CLIENT_ID,email:administrator,authorized},ledger:{
+    return {bikePreview,eventPreview,tracker,monitoring:{clientId:GOOGLE_CLIENT_ID,email:administrator,authorized},ledger:{
       authorized,
       read:readJournal,
       appendTest:async(row)=>{
@@ -911,7 +928,7 @@
         openModule(key);
         document.getElementById('addPortalFollowUp').hidden=true;
         try{
-          const tracker=await import('./oneroad.mjs?v=20261225-dashboard1');
+          const tracker=await import('./oneroad.mjs?v=20261225-events1');
           if(token!==accessToken||!window.BSSCOneRoadAllowed||moduleLoadingKey!==key)return;
           window.BSSCOneRoad=tracker;
           tracker.render(document.getElementById('detailTasks'),oneRoadOptions(user,token));

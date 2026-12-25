@@ -67,9 +67,9 @@ export function mountMigrationTracker(host,config){
     if(s.action){
       el(action,'h3',s.action.module+' — '+s.action.milestone);
       el(action,'p',s.action.next,'or-muted');
-      if(s.action.id==='bike-live-check'){
+      if(s.action.id==='bike-live-check'||s.action.id==='events-preview'){
         const go=el(action,'button','Go to comparison');go.type='button';
-        go.onclick=()=>{const preview=host.closest('.oneroad')?.querySelector('#oneroad-bike-preview');if(preview){preview.scrollIntoView({block:'start'});preview.querySelector('input[type=password]')?.focus({preventScroll:true});}};
+        go.onclick=()=>{const preview=host.closest('.oneroad')?.querySelector(s.action.id==='events-preview'?'#oneroad-events-preview':'#oneroad-bike-preview');if(preview){preview.scrollIntoView({block:'start'});preview.querySelector('input[type=password]')?.focus({preventScroll:true});}};
       }
     }
     if(s.work&&s.work.id!==s.action?.id){
