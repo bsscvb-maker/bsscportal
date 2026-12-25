@@ -50,7 +50,7 @@ const stages=[
   ['verified','Repository and portal inventory','Three source repositories located; existing Management Portal routes mapped.'],
   ['verified','Firebase plan and database readiness','Spark plan verified; Firestore is not provisioned in the existing Members Portal project.'],
   ['underway','Navigation and OneRoad tracker','Grouped navigation and tracker in isolated review; production acceptance remains outstanding.'],
-  ['underway','Dependency and data-source review','Map current Sheets, Apps Script, Google OAuth, payment, member authentication, storage and document integrations.'],
+  ['underway','Dependency and data-source review','Core workbook structures verified; one legacy reference unresolved. Classify authoritative and calculated tabs and map Apps Script, authentication, payment and document integrations.'],
   ['pending','Firebase foundation and permissions','Confirm project/location, design schema, test access rules and provision a locked database only after review.'],
   ['pending','Safe copy and reconciliation','Inventory source records, archive original source data, run resumable staged copies and reconcile record counts and critical totals.'],
   ['pending','End-to-end verification','Test role isolation, workflows, payments/sandbox, mobile devices, backups, rollback and quota limits.'],
