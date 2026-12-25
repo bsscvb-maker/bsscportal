@@ -29,4 +29,10 @@ One website, one login, one structured database, one connected club. Eventual ta
 - Read-only API: https://docs.cloud.google.com/monitoring/api/ref_v3/rest/v3/projects.timeSeries/list
 - Google short-lived browser token and consent: https://developers.google.com/identity/oauth2/web/guides/use-token-model
 
-The tracker and navigation are staged, not a deployment or migration completion receipt. Keep this checkpoint updated as real verification completes.
+Keep this checkpoint updated as real verification completes.
+
+## December 25 live dashboard release (supersedes earlier UI staging status)
+
+- Management Portal runtime release: main commit `434180f4f224b72c02e39bd34597714eed6ab36a`, GitHub Pages run `51791410284` succeeded. Verified the actual signed-in Web Administrator portal: existing portal loads, grouped navigation appears, BSSC OneRoad opens immediately below Administration with car-style gauges, daily history gauge, monitoring connection button, and migration roadmap. The existing meeting workflow files were preserved.
+- Live Google monitoring consent has not been completed. Actual readings remain unknown; the permanent private daily archive is staged, not installed. No real records transferred, no change to production Firestore rules, DNS, billing, or authentication. The existing Spark database stays locked.
+- Phase 1 access-rule candidate is in `migration/oneroad/rules` for a separate local demo emulator only. It exercises private member data boundaries, curated member directory, shared garage with owner-only changes, explicit expiring server-managed permissions and default-denied other collections. VIN and media remain separate gates. Demo tests are queued; no production rules deployment is authorized. Actual roster grants and data projections must still be validated.

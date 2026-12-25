@@ -26,3 +26,22 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Review isolated UI
         run: node tests/oneroad-browser.cjs
+
+  rules-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+      - name: Install Firebase emulator test tools
+        run: npm install --no-save --no-package-lock firebase@12 @firebase/rules-unit-testing@5 firebase-tools@15
+      - name: Test demo-only permissions
+        run: npx firebase emulators:exec --only firestore --project demo-oneroad --config migration/oneroad/rules/firebase.json "node migration/oneroad/rules/rules.test.mjs"

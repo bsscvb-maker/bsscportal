@@ -1,0 +1,81 @@
+rules_version = '2';
+// ONE ROAD REVIEW ONLY. Not the deployed rules. Use demo-oneroad emulator only.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function grantPath() {
+      return /databases/$(database)/documents/accessGrants/$(request.auth.uid);
+    }
+    function grant() {
+      return get(grantPath()).data;
+    }
+    function enabledGrant() {
+      return verified() && exists(grantPath()) &&
+        grant().enabled == true &&
+        grant().validUntil is timestamp &&
+        request.time < grant().validUntil;
+    }
+    function activeMember() {
+      return enabledGrant() &&
+        grant().memberAccess == true &&
+        grant().memberId is string &&
+        grant().memberId.size() > 0;
+    }
+    function ownsMember(memberId) {
+      return activeMember() && grant().memberId == memberId;
+    }
+    function membershipReader() {
+      return enabledGrant() && grant().permissions is map &&
+        grant().permissions.membershipRead == true;
+    }
+    // Grants are server-managed, not a user-editable document.
+    match /accessGrants/{uid} {
+      allow read, write: if false;
+    }
+    // Official profile and membership information is read-only in this prototype.
+    match /membersPrivate/{memberId} {
+      allow get: if ownsMember(memberId) || membershipReader();
+      allow list: if membershipReader();
+      allow create, update, delete: if false;
+    }
+    // A separate allowlisted directory projection; source writer must validate
+    // that no contact/financial/private fields are written to this collection.
+    match /membersDirectory/{memberId} {
+      allow get, list: if activeMember() || membershipReader();
+      allow create, update, delete: if false;
+    }
+    function validVehicle(data) {
+      return data.keys().hasAll(['ownerId','year','make','model','color','nickname','createdAt','updatedAt']) &&
+        data.keys().hasOnly(['ownerId','year','make','model','color','nickname','createdAt','updatedAt']) &&
+        data.ownerId is string && data.ownerId.size() > 0 &&
+        data.year is int && data.year >= 1885 && data.year <= 2100 &&
+        data.make is string && data.make.size() > 0 && data.make.size() <= 80 &&
+        data.model is string && data.model.size() > 0 && data.model.size() <= 120 &&
+        data.color is string && data.color.size() <= 80 &&
+        data.nickname is string && data.nickname.size() <= 80 &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+    // All voluntarily uploaded bikes in this shared collection are club-visible.
+    // There is no private visibility flag. Media and VIN fields are not yet enabled.
+    match /vehicles/{bikeId} {
+      allow get, list: if activeMember();
+      allow create: if ownsMember(request.resource.data.ownerId) &&
+        validVehicle(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if ownsMember(resource.data.ownerId) &&
+        validVehicle(request.resource.data) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+          ['year','make','model','color','nickname','updatedAt']) &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if ownsMember(resource.data.ownerId);
+    }
+    // All finance, audit, role writes, attachments, training, communications,
+    // payment flow and unspecified collections remain denied pending separate gates.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
