@@ -16,7 +16,7 @@ const stub='<html><head><meta name="viewport" content="width=device-width, initi
  assert.equal(await page.locator('[role=group][aria-label=Commerce] [data-module]').count(),3);
  await page.locator('[data-module=bikenights]').click();assert.deepEqual(await page.evaluate(()=>clicked),['bikenights']);
  assert.equal(await page.locator('[data-module=oneroad]').isVisible(),false);
- assert.equal(await page.locator('.or-meter').count(),5);assert.equal(await page.locator('[role=meter]').count(),0);
+ assert.equal(await page.locator('.or-current-gauges .or-dial').count(),5);assert.equal(await page.locator('.or-history .or-dial').count(),1);assert.equal(await page.locator('.or-needle').count(),0);assert.equal(await page.locator('[role=meter]').count(),0);
  await page.evaluate(()=>{const sheet=document.createElement('section');sheet.className='mobile-more-sheet';sheet.innerHTML='<div class="mobile-more-grid"><button data-mobile-module="oneroad">BSSC OneRoad</button></div>';document.body.append(sheet);});
  await page.waitForFunction(()=>document.querySelector('[data-mobile-module=oneroad]').hidden);
  assert.equal(await page.locator('[data-mobile-module=oneroad]').isVisible(),false);
@@ -30,20 +30,28 @@ const stub='<html><head><meta name="viewport" content="width=device-width, initi
  for(let i=0;i<5;i++){await obs.nth(i).fill(['10000','1000','0','.1','1'][i]);await plan.nth(i).fill(['1000','100','0','0','.1'][i]);}
  await page.getByRole('button',{name:'Assess estimated batch'}).click();
  await page.waitForFunction(()=>document.querySelector('.or-notice').textContent.includes('Within planning headroom'));
- assert.equal(await page.locator('[role=meter]').count(),5);
- assert.equal(await page.locator('.or-meter.green').count(),5);
+ assert.equal(await page.locator('.or-current-gauges [role=meter]').count(),5);
+ assert.equal(await page.locator('.or-current-gauges .or-meter.green').count(),5);
+ assert.equal(await page.locator('.or-history [role=meter]').count(),1);
+ assert.equal(await page.locator('.or-current-gauges .or-needle').first().getAttribute('data-angle'),'-81');
+ assert.match(await page.locator('.or-history-panel, .or-history .or-history-readout').innerText(),/10,000/);
  await plan.nth(0).fill('30000');await page.getByRole('button',{name:'Assess estimated batch'}).click();
  assert.match(await page.locator('.or-notice').innerText(),/HOLD/);
  await obs.nth(0).fill('35000');await plan.nth(0).fill('100');await page.getByRole('button',{name:'Assess estimated batch'}).click();
- assert.match(await page.locator('.or-notice').innerText(),/CAUTION/);assert.equal(await page.locator('.or-meter.yellow').count(),1);
+ assert.match(await page.locator('.or-notice').innerText(),/CAUTION/);assert.equal(await page.locator('.or-current-gauges .or-meter.yellow').count(),1);assert.equal(await page.locator('.or-history .or-meter.yellow').count(),1);assert.equal(await page.locator('.or-history select option').count(),1);assert.match(await page.locator('.or-history .or-history-readout').innerText(),/35,000/);
  await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
- await page.getByRole('button',{name:'Clear snapshot'}).click();assert.equal(await page.locator('[role=meter]').count(),0);
+ await page.getByRole('button',{name:'Clear snapshot'}).click();assert.equal(await page.locator('.or-current-gauges [role=meter]').count(),0);assert.equal(await page.locator('.or-history [role=meter]').count(),1);
+ await page.evaluate(()=>{const m=window.BSSCOneRoad;const old=JSON.parse(localStorage.getItem(m.HISTORY_KEY));const past={at:Date.now()-86400000,values:{reads:2500,writes:100,deletes:0}};localStorage.setItem(m.HISTORY_KEY,JSON.stringify(m.recordDailyHistory(old,past)));m.render(document.getElementById('detailTasks'));});
+ assert.equal(await page.locator('.or-history select option').count(),2);
+ await page.getByRole('combobox',{name:'Recorded quota day'}).selectOption({index:1});
+ assert.match(await page.locator('.or-history .or-history-readout').innerText(),/2,500/);
  await page.evaluate(()=>document.getElementById('authGate').classList.remove('hidden'));await page.waitForFunction(()=>!window.BSSCOneRoadAllowed);
  assert.equal(await page.locator('[data-module=oneroad]').isVisible(),false);assert.equal(await page.locator('[data-mobile-module=oneroad]').isVisible(),false);
+ await page.reload();await page.waitForFunction(()=>window.ready);assert.equal(await page.locator('.or-current-gauges .or-needle').count(),0);assert.equal(await page.locator('.or-history select option').count(),2);assert.match(await page.locator('.or-history .or-history-readout').innerText(),/35,000/);
  assert.equal(err.length,0,err.join('\n'));
  assert.ok(nav.includes("key === 'oneroad') return user.isAdmin && user.email === administrator;"));
  assert.ok(nav.includes("key !== 'oneroad' && key !== catalog"));
  assert.ok(nav.includes("view.module==='oneroad'&&!window.BSSCOneRoadAllowed"));
- console.log('OneRoad isolated browser QA passed: groups, preserved click handlers, admin visibility, mobile, blank/current/yellow/red gauge states, reset and logout.');
+ console.log('OneRoad isolated browser QA passed: groups, preserved click handlers, admin visibility, mobile, blank/current/yellow/red needle states, history selection/persistence, reset and logout.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1)});
