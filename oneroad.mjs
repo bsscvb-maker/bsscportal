@@ -88,10 +88,10 @@ function saveDailyHistory(sample){
 }
 const stages=[
   ['verified','Repository and portal inventory','Three source repositories located; existing Management Portal routes mapped.'],
-  ['verified','Firebase plan and database readiness','Spark plan verified; Firestore is not provisioned in the existing Members Portal project.'],
+  ['verified','Firebase plan and database readiness','Spark plan ($0/month) and empty Firestore Standard database verified in Northern Virginia (us-east4). No club data imported.'],
   ['underway','Navigation and OneRoad tracker','Grouped navigation and tracker in isolated review; production acceptance remains outstanding.'],
   ['underway','Dependency and data-source review','Core workbook structures verified; one legacy reference unresolved. Classify authoritative and calculated tabs and map Apps Script, authentication, payment and document integrations.'],
-  ['pending','Firebase foundation and permissions','Confirm project/location, design schema, test access rules and provision a locked database only after review.'],
+  ['underway','Firebase foundation and permissions','Empty locked database provisioned; deny-all client rules verified. Design schema and test secure role/owner access before any data transfer.'],
   ['pending','Safe copy and reconciliation','Inventory source records, archive original source data, run resumable staged copies and reconcile record counts and critical totals.'],
   ['pending','End-to-end verification','Test role isolation, workflows, payments/sandbox, mobile devices, backups, rollback and quota limits.'],
   ['pending','Hosting cutover and old-site retirement','Verify unified domain, login and data access; switch only after approval and preserve old services and originals until accepted.']
@@ -160,7 +160,7 @@ export function render(host) {
   const status=add(quota,'div','or-notice red','No live monitoring connection. Do not start a data transfer.');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
   const legend=add(quota,'div','or-legend');[['green','Green · below 60%'],['yellow','Yellow · 60–79%'],['red','Red · 80% or more']].forEach(([cls,txt])=>add(legend,'span','or-status '+cls,txt));
   const cards=add(quota,'div','or-grid or-current-gauges');
-  const stamp=add(quota,'p','or-muted or-description','Usage unknown — no database provisioned at last review.');
+  const stamp=add(quota,'p','or-muted or-description','Usage unknown — live monitoring not connected.');
   const history=add(quota,'section','or-section or-history');add(history,'h2','','Daily usage history');
   const historyHint=add(history,'p','or-muted','Select a recorded day to see its highest daily quota and actual reads, writes and deletes. Manual readings stay on this browser; automatic history is not connected yet.');
   const historyPanel=add(history,'div','or-panel');
@@ -185,7 +185,7 @@ export function render(host) {
   renderHistory();
   const form=add(quota,'form','or-panel or-section');
   add(form,'h3','','Manual usage and batch estimate');
-  add(form,'p','or-muted or-description','Once the database exists, copy current measured usage from Firebase or Cloud Monitoring. The current snapshot expires after 15 minutes; the last observed reading for each quota day is saved to the history on this browser. Monitoring metrics can differ from billed operations; include retries and index reads in estimates.');
+  add(form,'p','or-muted or-description','Copy current measured usage from Firebase or Cloud Monitoring. The current snapshot expires after 15 minutes; the last observed reading for each quota day is saved to the history on this browser. Monitoring metrics can differ from billed operations; include retries and index reads in estimates.');
   const obs=add(form,'fieldset'),obsLegend=add(obs,'legend','','Observed usage (actual console values)');const obsGrid=add(obs,'div','or-grid');const inputs={};
   const planned=add(form,'fieldset');add(planned,'legend','','Estimated additional use (next batch)');const plannedGrid=add(planned,'div','or-grid');const plannedInputs={};
   function input(grid,m,value,prefix){const label=add(grid,'label','',prefix+m.label+m.unit);const i=add(label,'input');i.type='number';i.min='0';i.step=m.integer?'1':'any';i.inputMode=m.integer?'numeric':'decimal';i.placeholder='Not entered';i.value=value??'';return i;}
