@@ -154,3 +154,11 @@ assert.throws(()=>importHistory(exportHistory([dailyEntry(snapshot)]),[],at-1));
 assert.throws(()=>importHistory('x'.repeat(HISTORY_BACKUP_MAX_BYTES+1),[],at));
 assert.equal(new URL(FIREBASE_USAGE_URL).pathname,'/project/bssc-members-portal/usage');
 console.log('Partial-reading safety, storage/transfer history and backup/restore checks passed.');
+
+import { actualRemaining } from './oneroad.mjs';
+assert.equal(actualRemaining(6,METRICS[0]),49994);
+assert.equal(actualRemaining(1,METRICS[1]),19999);
+assert.equal(actualRemaining(3,METRICS[2]),19997);
+assert.equal(actualRemaining(null,METRICS[3]),null);
+assert.equal(actualRemaining(11,METRICS[4]),0);
+console.log('Exact observed counts remaining and unknown-value checks passed.');
