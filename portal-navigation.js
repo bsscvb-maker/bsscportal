@@ -855,11 +855,26 @@
     window.bsscSyncOneRoadNavigation?.(allowed(user,'oneroad'));
   }
   function oneRoadOptions(user,portalToken){
-    return {monitoring:{
-      clientId:GOOGLE_CLIENT_ID,email:administrator,
-      authorized:()=>!!portalToken&&accessToken===portalToken&&sessionUser?.isAdmin===true&&sessionUser?.email===administrator&&
-        user?.email===administrator&&window.BSSCOneRoadAllowed===true&&moduleLoadingKey==='oneroad'&&
-        document.getElementById('authGate')?.classList.contains('hidden')===true
+    const authorized=()=>!!portalToken&&accessToken===portalToken&&sessionUser?.isAdmin===true&&sessionUser?.email===administrator&&
+      user?.email===administrator&&window.BSSCOneRoadAllowed===true&&moduleLoadingKey==='oneroad'&&
+      document.getElementById('authGate')?.classList.contains('hidden')===true;
+    // Club administrator's private aggregate-only Sheets journal. No token is persisted.
+    const journalBase='https://sheets.googleapis.com/v4/spreadsheets/1tgSMZmyTGbnecHP7cE-8S247BdHIU83lDp36Rzs5gB4/values/'+encodeURIComponent('Ledger!B5:J');
+    async function journalRequest(url,options={}){
+      if(!authorized())throw Error('Club administrator sign-in required');
+      const response=await fetch(url,{...options,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000),headers:{Authorization:'Bearer '+portalToken,...(options.headers||{})}});
+      if(!response.ok||!authorized())throw Error('Private migration journal unavailable');
+      return response.json();
+    }
+    return {monitoring:{clientId:GOOGLE_CLIENT_ID,email:administrator,authorized},ledger:{
+      authorized,
+      read:async()=>{const data=await journalRequest(journalBase+'?valueRenderOption=UNFORMATTED_VALUE&majorDimension=ROWS');return data.values;},
+      appendTest:async(row)=>{
+        // The portal is intentionally rehearsal-only. No production append or Firebase write endpoint.
+        if(!Array.isArray(row)||row.length!==9||row[2]!=='rehearsal'||row[8]!=='reserved'||!row.slice(3,8).every(v=>Number.isSafeInteger(v)&&v>=0))throw Error('Invalid rehearsal record');
+        const result=await journalRequest(journalBase+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({majorDimension:'ROWS',values:[row]})});
+        if(result?.updates?.updatedRows!==1)throw Error('Rehearsal reservation not confirmed');
+      }
     }};
   }
   window.addEventListener('portalviewrestored',event=>{
@@ -880,7 +895,7 @@
         openModule(key);
         document.getElementById('addPortalFollowUp').hidden=true;
         try{
-          const tracker=await import('./oneroad.mjs?v=20261225-quota-backup1');
+          const tracker=await import('./oneroad.mjs?v=20261225-auto-meter1');
           if(token!==accessToken||!window.BSSCOneRoadAllowed||moduleLoadingKey!==key)return;
           window.BSSCOneRoad=tracker;
           tracker.render(document.getElementById('detailTasks'),oneRoadOptions(user,token));
