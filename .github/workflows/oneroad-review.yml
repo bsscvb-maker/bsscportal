@@ -45,5 +45,5 @@ jobs:
           java-version: '25'
       - name: Install Firebase emulator test tools
         run: npm install --no-save --no-package-lock firebase@12 @firebase/rules-unit-testing@5 firebase-tools@15
-      - name: Test demo-only permissions
-        run: npx firebase emulators:exec --only firestore --project demo-oneroad --config migration/oneroad/rules/firebase.json "node migration/oneroad/rules/rules.test.mjs"
+      - name: Test demo-only permissions and resumable copy
+        run: npx firebase emulators:exec --only firestore --project demo-oneroad --config migration/oneroad/rules/firebase.json "node migration/oneroad/rules/rules.test.mjs && node migration/oneroad/dry-run/emulator-rehearsal.mjs"

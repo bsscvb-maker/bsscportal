@@ -108,3 +108,10 @@ assert.deepEqual(empty.values,{reads:null,writes:null,deletes:null,storage:null,
 const incomplete=await readMonitoredDay(day,{token:'TEST_TOKEN_ONLY',now,fetcher:async()=>({ok:true,json:async()=>({executionErrors:[{code:13}]})})});
 assert.deepEqual(incomplete.errors,['reads','writes','deletes']);
 console.log('Monitoring tests passed: timezone/DST, project/database scoping, pagination-ready deduplication, no data, storage, stale samples, permission failures and partial responses.');
+
+const errorResponse=(reason,status=403)=>async()=>({ok:false,status,json:async()=>({error:{message:'UNTRUSTED_PRIVATE_TEXT',details:[{'@type':'type.googleapis.com/google.rpc.ErrorInfo',reason,metadata:{consumer:'UNTRUSTED_CONSUMER'}}]}})});
+for(const [reason,pattern] of [['SERVICE_DISABLED',/not enabled/],['ACCESS_TOKEN_SCOPE_INSUFFICIENT',/required read-only Monitoring scope/],['IAM_PERMISSION_DENIED',/required Monitoring read permission/],['UNKNOWN_PRIVATE_REASON',/Check Cloud Monitoring API enablement/]]){
+ await assert.rejects(readMonitoredCurrent({token:'TEST_TOKEN_ONLY',now,fetcher:errorResponse(reason)}),e=>e.status===403&&pattern.test(e.message)&&!e.message.includes('UNTRUSTED')&&!e.message.includes('UNKNOWN_PRIVATE_REASON'));
+}
+await assert.rejects(readMonitoredCurrent({token:'TEST_TOKEN_ONLY',now,fetcher:errorResponse('UNKNOWN',401)}),/HTTP 401.*Reconnect/);
+console.log('Monitoring diagnostics passed: allowlisted error reasons only, no provider details or tokens exposed.');

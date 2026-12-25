@@ -147,13 +147,38 @@ export function summarizeMonitorSeries(id,series,start,end){
   if(!Number.isSafeInteger(value))throw Error('Metric total overflow');
   return {value,observedAt};
 }
+// Only allowlisted Google error reasons are carried into the UI; never expose
+// response bodies, account identifiers, access tokens, or arbitrary API text.
+const MONITOR_ACCESS_HINTS=Object.freeze({
+  SERVICE_DISABLED:'The Cloud Monitoring API is not enabled for the requesting Google Cloud project.',
+  ACCESS_TOKEN_SCOPE_INSUFFICIENT:'The Google authorization did not include the required read-only Monitoring scope.',
+  IAM_PERMISSION_DENIED:'The signed-in account does not have the required Monitoring read permission.',
+  USER_PROJECT_DENIED:'The requesting project is not permitted to use the Monitoring API.',
+  CONSUMER_INVALID:'Google could not accept the requesting Cloud project.'
+});
+async function monitorRequestError(response){
+  const status=Number(response.status);let reason=null;
+  try{
+    const payload=await response.json();
+    for(const detail of payload?.error?.details??[]){
+      if(detail?.['@type']==='type.googleapis.com/google.rpc.ErrorInfo'&&Object.hasOwn(MONITOR_ACCESS_HINTS,detail.reason)){reason=detail.reason;break;}
+    }
+  }catch{}
+  const e=Error('Monitoring request failed');e.status=status;e.reason=reason;return e;
+}
+export function monitorAccessMessage(error){
+  if(![401,403].includes(error?.status))return 'Monitoring unavailable. Do not transfer data until readings are verified.';
+  const hint=Object.hasOwn(MONITOR_ACCESS_HINTS,error.reason)?MONITOR_ACCESS_HINTS[error.reason]:
+    error.status===401?'Reconnect the club Google account.':'Check Cloud Monitoring API enablement and read-only access for the club account.';
+  return 'Monitoring access unavailable (HTTP '+error.status+'). '+hint+' Do not transfer data.';
+}
 async function readMonitoringMetric(id,start,end,token,signal,fetcher=fetch){
   if(end<=start)return {value:null,observedAt:null};
   let page='',n=0;const series=[];
   do{
     if(++n>10)throw Error('Monitoring response exceeded safe page limit');
     const r=await fetcher(monitorUrl(id,start,end,page),{headers:{Authorization:'Bearer '+token},cache:'no-store',signal,redirect:'error'});
-    if(!r.ok){const e=Error('Monitoring request failed');e.status=r.status;throw e;}
+    if(!r.ok)throw await monitorRequestError(r);
     const data=await r.json();
     if(data.executionErrors?.length||data.unreachable?.length)throw Error('Incomplete monitoring response');
     if(data.timeSeries!==undefined&&!Array.isArray(data.timeSeries))throw Error('Invalid monitoring response');
@@ -167,7 +192,8 @@ export async function readMonitoredDay(day,{token,signal,now=Date.now(),fetcher=
   const {start,end}=quotaDayBounds(day),cutoff=Math.min(end,now-MONITOR_LAG);
   if(start>now)throw Error('Future quota day');
   const results=await Promise.allSettled(DAILY_METRICS.map(m=>readMonitoringMetric(m.id,start,cutoff,token,signal,fetcher)));
-  if(results.some(r=>r.status==='rejected'&&[401,403].includes(r.reason?.status)))throw Error('Monitoring access unavailable; reconnect or check Google permissions.');
+  const accessFailure=results.find(r=>r.status==='rejected'&&[401,403].includes(r.reason?.status));
+  if(accessFailure)throw Object.assign(accessFailure.reason,{message:monitorAccessMessage(accessFailure.reason)});
   if(signal?.aborted)throw Error('Monitoring cancelled');
   const values={},observedAt={},errors=[];
   DAILY_METRICS.forEach((m,i)=>{
@@ -182,7 +208,7 @@ export async function readMonitoredCurrent({token,signal,now=Date.now(),fetcher=
   const dayResult=await readMonitoredDay(day,{token,signal,now,fetcher});
   let storage={value:null,observedAt:null};
   try{storage=await readMonitoringMetric('storage',now-20*60*1000,cutoff,token,signal,fetcher);}
-  catch(e){if([401,403].includes(e.status))throw Error('Monitoring access unavailable; reconnect or check Google permissions.');dayResult.errors.push('storage');}
+  catch(e){if([401,403].includes(e.status))throw Object.assign(e,{message:monitorAccessMessage(e)});dayResult.errors.push('storage');}
   if(signal?.aborted)throw Error('Monitoring cancelled');
   return {...dayResult,values:{...dayResult.values,storage:storage.value,egress:null},
     observedAt:{...dayResult.observedAt,storage:storage.observedAt,egress:null},checkedAt:now};
@@ -334,11 +360,11 @@ export function render(host,options={}) {
       const result=await readMonitoredCurrent({token:monitorSession.token,signal:controller.signal});
       if(generation!==monitorGeneration||!authorized())return;
       monitorCurrent=result;
-      monitorNote.textContent='Last checked '+new Date(monitorCurrent.checkedAt).toLocaleTimeString()+' • delayed monitoring estimates, not billed totals. Outbound transfer requires a separate reading.';
+      monitorNote.textContent=monitorCurrent.errors.length?'Some Monitoring requests failed. Missing readings stay unknown; do not transfer data.':'Last checked '+new Date(monitorCurrent.checkedAt).toLocaleTimeString()+' • delayed monitoring estimates, not billed totals. Outbound transfer requires a separate reading.';
       redraw();
-    }catch{
+    }catch(error){
       if(generation!==monitorGeneration||!authorized())return;
-      monitorCurrent=null;monitorNote.textContent='Monitoring unavailable. Reconnect or check Google permissions; do not transfer data.';redraw();
+      monitorCurrent=null;monitorNote.textContent=monitorAccessMessage(error);redraw();
     }finally{clearTimeout(timeout);if(monitorController===controller)monitorController=null;}
   }
   async function loadMonitorHistory(day){
