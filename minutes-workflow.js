@@ -3433,8 +3433,8 @@
     }
 
 
-    // Separate restricted draft journal. Rehearsal never writes to Sheets or the minutes service.
-    const runRange = 'MeetingRuns!A:H';
+    // Restricted journals use identical persistence; rehearsal is isolated from official meeting and minutes records.
+    const runRange = rehearsal => rehearsal ? 'RehearsalRuns!A:H' : 'MeetingRuns!A:H';
     const runDate = () => {
       const p = new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
       const part = t => p.find(x=>x.type===t)?.value;
@@ -3450,18 +3450,19 @@
       if(heads.length>1) throw Error('Concurrent meeting changes detected. Do not continue until the Secretary resolves the journal versions.');
       return heads[0] || null;
     }
-    async function loadRun(id) {
-      return runHeads(await getSheetValues(runRange, confidential, 'UNFORMATTED_VALUE', false), id);
+    async function loadRun(id, rehearsal=false) {
+      return runHeads(await getSheetValues(runRange(rehearsal), confidential, 'UNFORMATTED_VALUE', false), id);
     }
-    async function saveRun(record, state, parent) {
-      const latest=await loadRun(record.id);
+    async function saveRun(record, state, parent, rehearsal=false) {
+      if(Boolean(state.rehearsal)!==rehearsal) throw Error('Meeting journal mode mismatch. Nothing saved.');
+      const latest=await loadRun(record.id,rehearsal);
       if((latest?.[1]||'')!==parent) throw Error('The meeting was updated elsewhere. Return to the agenda and reopen Conduct meeting.');
       const revision=crypto.randomUUID(), json=JSON.stringify(state);
       if(json.length>49000) throw Error('Meeting journal exceeds the single-record capacity. Contact the Secretary before continuing.');
-      const url='https://sheets.googleapis.com/v4/spreadsheets/'+confidential+'/values/'+encodeURIComponent(runRange)+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS';
-      const row=[record.id,revision,parent,record.date,record.session,new Date().toISOString(),json,state.end?'adjourned':'in progress'];
-      await writePortalSheetRequest(url,{method:'POST',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({majorDimension:'ROWS',values:[row]})},'Saved Board meeting journal','Club Records / Restricted MeetingRuns',1);
-      const confirmed=await loadRun(record.id);
+      const url='https://sheets.googleapis.com/v4/spreadsheets/'+confidential+'/values/'+encodeURIComponent(runRange(rehearsal))+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS';
+      const row=[record.id,revision,parent,record.date,record.session,new Date().toISOString(),json,state.draftSaved?'draft saved':state.end?'adjourned':state.start?'in progress':'not started'];
+      await writePortalSheetRequest(url,{method:'POST',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({majorDimension:'ROWS',values:[row]})},rehearsal?'Saved REHEARSAL journal':'Saved Board meeting journal',rehearsal?'Club Records / Restricted RehearsalRuns':'Club Records / Restricted MeetingRuns',1);
+      const confirmed=await loadRun(record.id,rehearsal);
       if(confirmed?.[1]!==revision) throw Error('Meeting save could not be confirmed. Reopen before entering more actions.');
       return revision;
     }
@@ -3506,22 +3507,25 @@
         const officerRows=await getSheetValues("'Officer List'!A1:D17", MEMBERSHIP_SPREADSHEET_ID,'FORMATTED_VALUE',false);
         const roster=boardSeats(officerRows, rollColumn(record));
         if(!roster.length) throw Error('Seated Board roster unavailable.');
-        let current=rehearsal?null:await loadRun(record.id);
+        let current=await loadRun(record.id,rehearsal);
         if(!active()) return;
         let parent=current?.[1]||'';
-        let state=current?JSON.parse(current[6]):{rehearsal,agendaRevision:record.revision,seats:roster.map(p=>({...p,status:'Not marked'})),confirmed:false,start:'',end:'',chair:'',secretary:'',entries:[],attendance:[],draftId:crypto.randomUUID(),draftSaved:false};
-        if(!rehearsal && state.rehearsal) throw Error('Invalid meeting journal.');
+        const fresh=()=>({rehearsal,agendaRevision:record.revision,seats:roster.map(p=>({...p,status:'Not marked'})),confirmed:false,start:'',end:'',chair:'',secretary:'',entries:[],attendance:[],draftId:crypto.randomUUID(),draftSaved:false});
+        let state=current?JSON.parse(current[6]):fresh();
+        if(Boolean(state.rehearsal)!==rehearsal) throw Error('Invalid meeting journal mode.');
         const agenda=record.history.find(v=>v.revision===state.agendaRevision)||record;
         const items=splitAgenda(agenda.body).slice(1);
         const shell=element('section','','agenda-reader conduct-shell');
         const top=element('header','','agenda-reader-top');
         const exit=button('Back to agenda',()=>showAgenda(record));
-        const notice=element('p',rehearsal?'REHEARSAL — no official records are saved.':'Live meeting — each confirmed action saves to the restricted meeting journal. Draft minutes are never automatically published.','conduct-notice');
+        const notice=element('p',rehearsal?'REHEARSAL — practice actions save to a separate cloud journal. No official records are changed.':'Live meeting — each confirmed action saves to the restricted meeting journal. Draft minutes are never automatically published.','conduct-notice');
         const statusLine=element('p','','conduct-status');statusLine.setAttribute('role','status');
+        if(current) statusLine.textContent='Restored saved '+(rehearsal?'rehearsal':'meeting')+' · '+new Date(current[5]).toLocaleString('en-US',{timeZone:'America/New_York'})+' ET';
         top.append(exit,element('h2',record.session+' Board — '+(rehearsal?'Rehearsal':'Conduct meeting')),notice,statusLine);
         const content=element('div','','conduct-content');
         shell.append(top,content);body.replaceChildren(shell);status.textContent='';
-        let selected=items[0]?.number||'1',busy=false;
+        let selected=state.lastItem||items[0]?.number||'1',busy=false;
+        if(rehearsal) top.append(button('Start a new rehearsal',()=>{if(busy||!window.confirm('Start a new practice run? The prior rehearsal remains in the practice journal history. Official records are unchanged.'))return;selected=items[0]?.number||'1';commit(fresh(),'New rehearsal ready.');}));
         const thresholdOptions={majorityCast:'Majority of votes cast',majorityPresent:'Majority of directors present',twoThirdsPresent:'Two-thirds of directors present',twoThirdsCast:'Two-thirds of votes cast',unanimousPresent:'Unanimous directors present'};
         const makeField=(label, control)=>{const l=element('label',label);l.append(control);return l;};
         const makeSelect=(choices,initial='')=>{const select=element('select');for(const [value,label] of Object.entries(choices)){const o=element('option',label);o.value=value;select.append(o);}select.value=initial;return select;};
@@ -3533,10 +3537,11 @@
         const clone=o=>JSON.parse(JSON.stringify(o));
         async function commit(next,message) {
           if(busy)return;busy=true;
-          statusLine.textContent='Saving…';
+          statusLine.textContent='Saving to cloud… Keep the portal open until saved.';
           try {
-            if(!rehearsal) { if(runDate()!==record.date) throw Error('Live changes are only allowed on the scheduled meeting date. Use Rehearsal today.'); parent=await saveRun(record,next,parent); }
-            state=next;statusLine.textContent=rehearsal?'Rehearsal only — '+message:message;draw();
+            if(!rehearsal && runDate()!==record.date) throw Error('Live changes are only allowed on the scheduled meeting date. Use Rehearsal today.');
+            next.lastItem=selected;parent=await saveRun(record,next,parent,rehearsal);
+            state=next;statusLine.textContent=(rehearsal?'Rehearsal — saved to cloud · ':'Saved to cloud · ')+message;draw();
           } catch(e){statusLine.textContent=e.message; }
           finally{busy=false;}
         }
@@ -3626,7 +3631,7 @@
           }
           content.append(itemCard);
           const mins=element('section','','conduct-card');mins.append(element('h3','Automatically generated draft minutes'));
-          const preview=element('pre',runMinutes(record,state),'conduct-preview');mins.append(preview);
+          const preview=element('pre',state.rehearsal&&state.finalMinutes?state.finalMinutes:runMinutes(record,state),'conduct-preview');mins.append(preview);
           if(!state.end) mins.append(button('Record adjournment',()=>{if(!window.confirm('Record the actual adjournment now?'))return;const next=clone(state);next.end=runTime();commit(next,'Adjournment recorded.');}));
           if(state.end&&!rehearsal&&!state.draftSaved) mins.append(button('Save draft to Minutes review',async()=>{
             if(busy)return;if(!window.confirm('Save this draft to the existing Minutes review queue? Confidential actions stay in the restricted journal. Nothing will be published.'))return;
@@ -3638,8 +3643,9 @@
               const next=clone(state);next.draftSaved=true;parent=await saveRun(record,next,parent);state=next;statusLine.textContent='Draft saved to Minutes review. Not published.';draw();
             }catch(e){statusLine.textContent=e.message+' Reopen Minutes review to check for the draft before retrying.';}finally{busy=false;}
           },true));
-          if(state.draftSaved)mins.append(element('p','Draft saved to Minutes review. Awaiting review and approval.'));
-          if(rehearsal)mins.append(element('p','Rehearsal — public and confidential records remain unchanged.'));
+          if(rehearsal&&state.end&&!state.draftSaved)mins.append(button('Save final rehearsal minutes',()=>{if(busy)return;const next=clone(state);next.finalMinutes=runMinutes(record,state);next.draftSaved=true;commit(next,'Final rehearsal minutes saved.');},true));
+          if(state.draftSaved)mins.append(element('p',rehearsal?'Final rehearsal minutes saved to the separate cloud journal. Reopen Rehearsal to view them.':'Draft saved to Minutes review. Awaiting review and approval.'));
+          if(rehearsal)mins.append(element('p','Rehearsal only — official agendas and minutes are unchanged.'));
           content.append(mins);
         }
         draw();
