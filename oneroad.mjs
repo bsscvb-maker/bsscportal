@@ -1,3 +1,4 @@
+import { BUDGET_METRICS, budgetDay, parseLedger, budgetForDay, budgetRemaining, budgetState, reserveBeforeRun, REHEARSAL_RESERVATION, GIB } from './oneroad-budget.mjs?v=20261225-meter1';
 // BSSC OneRoad: read-only monitoring and migration planning. No cloud data writes or stored monitoring credentials.
 export const METRICS = Object.freeze([
   {id:'reads',label:'Document reads',limit:50000,period:'daily',unit:'',integer:true},
@@ -270,10 +271,13 @@ function saveDailyHistory(sample){
   dailyHistory=recordDailyHistory(loadDailyHistory(),sample);
   try{localStorage.setItem(HISTORY_KEY,JSON.stringify(dailyHistory));return true;}catch{return false;}
 }
+const countFmt=new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
+const budgetFmt=(v,m)=>v===null?'Unknown':m.bytes?(v>=GIB?moneyless.format(v/GIB)+' GiB':moneyless.format(v/1048576)+' MiB')+' ('+countFmt.format(v)+' bytes)':countFmt.format(v);
+export function actualRemaining(value,metric){const n=parseMetric(value,metric);return n===null?null:Math.max(0,metric.limit-n);}
 const stages=[
   ['verified','Repository and portal inventory','Three source repositories located; existing Management Portal routes mapped.'],
   ['verified','Firebase plan and database readiness','Spark plan ($0/month) and empty Firestore Standard database verified in Northern Virginia (us-east4). No club data imported.'],
-  ['underway','Navigation and OneRoad tracker','Admin-only dashboard published. Reads, writes and deletes verified against Google’s Usage page. Storage and monthly transfer are not yet reported. Spark retained; automatic in-portal collection and permanent automated history remain blocked.'],
+  ['underway','Navigation and OneRoad tracker','Admin-only automatic migration budget meter and private journal added. Actual Google operation readings verified separately; actual project storage/transfer and production execution remain unverified.'],
   ['underway','Dependency and data-source review','Core workbook structures verified; one legacy reference unresolved. Classify authoritative and calculated tabs and map Apps Script, authentication, payment and document integrations.'],
   ['underway','Firebase foundation and permissions','49 access-control checks passed using a fake database. Production remains locked; real roster, garage photo and other module permissions still require validation.'],
   ['underway','Safe copy and reconciliation','Fake database transfer, interruption recovery, duplicate prevention and record-count/hash checks passed. Real source mapping, backups and quota confirmation still required.'],
@@ -326,7 +330,7 @@ function gauge(parent,label,value,limit,valueText){
  wrap.append(svg);
  return wrap;
 }
-const CSS = '.oneroad{grid-column:1/-1;min-width:0;color:#f5f5f5;background:#080809;border:1px solid #414146;border-radius:16px;padding:clamp(14px,3vw,26px);font:inherit;line-height:1.5}.oneroad *{box-sizing:border-box}.oneroad h2,.oneroad h3,.oneroad p{margin:0;color:inherit}.oneroad h2{font-size:1.4rem}.oneroad h3{font-size:1.05rem}.oneroad .or-muted{color:#b8b8c1;font-size:.9rem}.oneroad .or-heading{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:start}.oneroad .or-sub{margin-top:4px}.oneroad .or-section{margin-top:25px}.oneroad .or-panel{background:#17171b;border:1px solid #34343b;border-radius:12px;padding:16px;min-width:0}.oneroad .or-notice{margin-top:14px;padding:12px 14px;border-left:4px solid #e9af43;background:#232018;border-radius:6px;color:#f5e1b1;font-weight:650}.oneroad .or-notice.green{border-color:#36b979;background:#10261b;color:#bbefd2}.oneroad .or-notice.red{border-color:#ef676c;background:#301719;color:#ffc6c8}.oneroad .or-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin-top:12px}.oneroad .or-meter{display:flex;justify-content:center;margin:8px auto;width:min(100%,230px)}.oneroad .or-dial{display:block;width:100%;height:auto;overflow:visible}.oneroad .or-rim{fill:#09090b;stroke:#72747b;stroke-width:3}.oneroad .or-face{fill:#131316;stroke:#28282e;stroke-width:2}.oneroad .or-tick{stroke:#84848b;stroke-width:1.2}.oneroad .or-tick.major{stroke:#f6f6f6;stroke-width:2.4}.oneroad .or-zone{stroke-width:8;stroke-linecap:butt}.oneroad .or-zone.green{stroke:#45c885}.oneroad .or-zone.yellow{stroke:#f5c14e}.oneroad .or-zone.red{stroke:#f06c70}.oneroad .or-scale{fill:#e9e9ed;font-size:12px;font-weight:800;text-anchor:middle}.oneroad .or-needle{fill:#f5f5f7;stroke:#bd1838;stroke-width:1.5;filter:drop-shadow(0 0 3px #0008)}.oneroad .or-needle circle{fill:#bd1838;stroke:#fafafa;stroke-width:2}.oneroad .or-lcd{fill:#070708;stroke:#55555c;stroke-width:1}.oneroad .or-percent{fill:#fbfbfc;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;text-anchor:middle}.oneroad .or-dial-label{fill:#bcbcc7;font-size:8px;font-weight:700;letter-spacing:1px;text-anchor:middle}.oneroad .or-history-layout{display:grid;grid-template-columns:minmax(155px,240px) minmax(0,1fr);gap:16px;align-items:center}.oneroad .or-history-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.oneroad .or-history-controls select{max-width:100%;min-width:140px;background:#0b0b0e;border:1px solid #777781;border-radius:7px;padding:10px;color:white;font:inherit}.oneroad .or-history-readout{display:grid;gap:8px}.oneroad .or-history-metric{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #34343b}.oneroad .or-history-metric:last-child{border:0}.oneroad .or-history-metric strong{font-variant-numeric:tabular-nums}.oneroad .or-history .or-panel{margin-top:12px}@media(max-width:520px){.oneroad .or-history-layout{grid-template-columns:1fr}.oneroad .or-history-layout>.or-meter{max-width:205px}}.oneroad .or-value{font-size:1.32rem;font-weight:800;font-variant-numeric:tabular-nums}.oneroad .or-status{font-size:.82rem;font-weight:750;border-radius:6px;padding:4px 8px;display:inline-block;white-space:nowrap}.oneroad .or-status.verified,.oneroad .or-status.green{background:#153b28;color:#a3e9c1}.oneroad .or-status.underway,.oneroad .or-status.yellow{background:#3e3217;color:#ffe0a1}.oneroad .or-status.pending,.oneroad .or-status.red{background:#492126;color:#ffc4c6}.oneroad .or-status.unknown{background:#34343a;color:#e6e6ec}.oneroad .or-stages{display:grid;gap:8px;margin-top:12px}.oneroad .or-stage{display:grid;grid-template-columns:112px 1fr;gap:12px;align-items:start;padding:12px;background:#17171b;border:1px solid #34343b;border-radius:10px}.oneroad fieldset{min-width:0;border:1px solid #414146;border-radius:10px;padding:12px;margin:12px 0}.oneroad label{display:grid;gap:5px;font-size:.88rem;font-weight:700}.oneroad input{width:100%;min-width:0;background:#0b0b0e;border:1px solid #777781;border-radius:7px;padding:10px;color:white;font:inherit}.oneroad button{font:inherit;cursor:pointer;min-height:44px;border-radius:8px;border:1px solid #9b3349;color:white;background:#a91d36;padding:8px 14px;font-weight:750}.oneroad button.or-secondary{background:#28282f;border-color:#6c6c76}.oneroad input:focus-visible,.oneroad button:focus-visible,.oneroad a:focus-visible{outline:3px solid #e8b64d;outline-offset:2px}.oneroad .or-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.oneroad a{color:#f2b4be;text-decoration:underline}.oneroad .or-native-link{display:inline-flex;align-items:center;min-height:44px;padding:10px 15px;border-radius:8px;background:#a91d36;border:1px solid #9b3349;color:#fff;text-decoration:none;font-weight:750}.oneroad .or-native-link:hover{background:#bd2440}.oneroad .or-row{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}.oneroad .or-description{margin-top:6px}.oneroad .or-legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.oneroad .or-section>p{margin-top:5px}@media(max-width:520px){.oneroad .or-stage{grid-template-columns:1fr;gap:6px}.oneroad .or-panel{padding:12px}}@media(prefers-reduced-motion:reduce){.oneroad .or-needle{transition:none}}';
+const CSS = '.oneroad{grid-column:1/-1;min-width:0;color:#f5f5f5;background:#080809;border:1px solid #414146;border-radius:16px;padding:clamp(14px,3vw,26px);font:inherit;line-height:1.5}.oneroad *{box-sizing:border-box}.oneroad h2,.oneroad h3,.oneroad p{margin:0;color:inherit}.oneroad h2{font-size:1.4rem}.oneroad h3{font-size:1.05rem}.oneroad .or-muted{color:#b8b8c1;font-size:.9rem}.oneroad .or-heading{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:start}.oneroad .or-sub{margin-top:4px}.oneroad .or-section{margin-top:25px}.oneroad .or-panel{background:#17171b;border:1px solid #34343b;border-radius:12px;padding:16px;min-width:0}.oneroad .or-notice{margin-top:14px;padding:12px 14px;border-left:4px solid #e9af43;background:#232018;border-radius:6px;color:#f5e1b1;font-weight:650}.oneroad .or-notice.green{border-color:#36b979;background:#10261b;color:#bbefd2}.oneroad .or-notice.red{border-color:#ef676c;background:#301719;color:#ffc6c8}.oneroad .or-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin-top:12px}.oneroad .or-meter{display:flex;justify-content:center;margin:8px auto;width:min(100%,230px)}.oneroad .or-dial{display:block;width:100%;height:auto;overflow:visible}.oneroad .or-rim{fill:#09090b;stroke:#72747b;stroke-width:3}.oneroad .or-face{fill:#131316;stroke:#28282e;stroke-width:2}.oneroad .or-tick{stroke:#84848b;stroke-width:1.2}.oneroad .or-tick.major{stroke:#f6f6f6;stroke-width:2.4}.oneroad .or-zone{stroke-width:8;stroke-linecap:butt}.oneroad .or-zone.green{stroke:#45c885}.oneroad .or-zone.yellow{stroke:#f5c14e}.oneroad .or-zone.red{stroke:#f06c70}.oneroad .or-scale{fill:#e9e9ed;font-size:12px;font-weight:800;text-anchor:middle}.oneroad .or-needle{fill:#f5f5f7;stroke:#bd1838;stroke-width:1.5;filter:drop-shadow(0 0 3px #0008)}.oneroad .or-needle circle{fill:#bd1838;stroke:#fafafa;stroke-width:2}.oneroad .or-lcd{fill:#070708;stroke:#55555c;stroke-width:1}.oneroad .or-percent{fill:#fbfbfc;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;text-anchor:middle}.oneroad .or-dial-label{fill:#bcbcc7;font-size:8px;font-weight:700;letter-spacing:1px;text-anchor:middle}.oneroad .or-history-layout{display:grid;grid-template-columns:minmax(155px,240px) minmax(0,1fr);gap:16px;align-items:center}.oneroad .or-history-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.oneroad .or-history-controls select{max-width:100%;min-width:140px;background:#0b0b0e;border:1px solid #777781;border-radius:7px;padding:10px;color:white;font:inherit}.oneroad .or-history-readout{display:grid;gap:8px}.oneroad .or-history-metric{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #34343b}.oneroad .or-history-metric:last-child{border:0}.oneroad .or-history-metric strong{font-variant-numeric:tabular-nums}.oneroad .or-history .or-panel{margin-top:12px}@media(max-width:520px){.oneroad .or-history-layout{grid-template-columns:1fr}.oneroad .or-history-layout>.or-meter{max-width:205px}}.oneroad .or-value{font-size:1.32rem;font-weight:800;font-variant-numeric:tabular-nums}.oneroad .or-status{font-size:.82rem;font-weight:750;border-radius:6px;padding:4px 8px;display:inline-block;white-space:nowrap}.oneroad .or-status.verified,.oneroad .or-status.green{background:#153b28;color:#a3e9c1}.oneroad .or-status.underway,.oneroad .or-status.yellow{background:#3e3217;color:#ffe0a1}.oneroad .or-status.pending,.oneroad .or-status.red{background:#492126;color:#ffc4c6}.oneroad .or-status.unknown{background:#34343a;color:#e6e6ec}.oneroad .or-stages{display:grid;gap:8px;margin-top:12px}.oneroad .or-stage{display:grid;grid-template-columns:112px 1fr;gap:12px;align-items:start;padding:12px;background:#17171b;border:1px solid #34343b;border-radius:10px}.oneroad fieldset{min-width:0;border:1px solid #414146;border-radius:10px;padding:12px;margin:12px 0}.oneroad label{display:grid;gap:5px;font-size:.88rem;font-weight:700}.oneroad input{width:100%;min-width:0;background:#0b0b0e;border:1px solid #777781;border-radius:7px;padding:10px;color:white;font:inherit}.oneroad button{font:inherit;cursor:pointer;min-height:44px;border-radius:8px;border:1px solid #9b3349;color:white;background:#a91d36;padding:8px 14px;font-weight:750}.oneroad button.or-secondary{background:#28282f;border-color:#6c6c76}.oneroad input:focus-visible,.oneroad button:focus-visible,.oneroad a:focus-visible{outline:3px solid #e8b64d;outline-offset:2px}.oneroad .or-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:end}.oneroad [hidden]{display:none!important}.oneroad select{background:#0b0b0e;border:1px solid #777781;border-radius:7px;padding:10px;color:#fff;font:inherit;max-width:100%}.oneroad a{color:#f2b4be;text-decoration:underline}.oneroad .or-native-link{display:inline-flex;align-items:center;min-height:44px;padding:10px 15px;border-radius:8px;background:#a91d36;border:1px solid #9b3349;color:#fff;text-decoration:none;font-weight:750}.oneroad .or-native-link:hover{background:#bd2440}.oneroad .or-row{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}.oneroad .or-description{margin-top:6px}.oneroad .or-legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.oneroad .or-section>p{margin-top:5px}@media(max-width:520px){.oneroad .or-stage{grid-template-columns:1fr;gap:6px}.oneroad .or-panel{padding:12px}}@media(prefers-reduced-motion:reduce){.oneroad .or-needle{transition:none}}';
 const statusLabel={verified:'Verified',underway:'In progress',pending:'Pending',unknown:'Not connected',green:'Green',yellow:'Caution',red:'Hold'};
 let snapshot=null;
 let closeMonitoring=()=>{};
@@ -349,7 +353,15 @@ export function render(host,options={}) {
   const nativeLink=add(nativeActions,'a','or-native-link','Open automatic Google gauges');
   nativeLink.href=NATIVE_MONITOR_URL;nativeLink.target='_blank';nativeLink.rel='noopener noreferrer';
   const usageLink=add(nativeActions,'a','or-native-link','Open Firebase usage & billing');usageLink.href=FIREBASE_USAGE_URL;usageLink.target='_blank';usageLink.rel='noopener noreferrer';
-  add(quota,'p','or-muted or-description','Reads, writes and deletes are verified in Google. In that dashboard, select Today (Pacific) and turn on Auto refresh each time you open it. Storage and monthly transfer are not yet verified. OneRoad’s dials below display separately entered console readings; unknown is never zero. The $0 Spark plan remains unchanged.');
+  add(quota,'p','or-muted or-description','OneRoad measures its reserved migration allowance automatically. For actual Firebase counts, open Google’s dashboard and turn on Auto refresh. Storage and monthly transfer totals still need verification. The $0 Spark plan is unchanged.');
+  let displayMode='migration',ledgerState=null,ledgerLoading=false,ledgerTimer=null,ledgerError='';
+  const ledgerConfig=options.ledger;
+  const modeRow=add(quota,'div','or-actions');
+  const meterLabel=add(modeRow,'label','','Gauge mode');const modeSelect=add(meterLabel,'select');modeSelect.setAttribute('aria-label','Gauge mode');
+  for(const [value,label] of [['migration','Automatic migration meter'],['actual','Verified Firebase readings'],['rehearsal','Rehearsal (test only)']]){const opt=add(modeSelect,'option','',label);opt.value=value;}modeSelect.value=displayMode;
+  const refreshBudget=add(modeRow,'button','or-secondary','Refresh meter');refreshBudget.type='button';
+  const testBudget=add(modeRow,'button','or-secondary','Run gauge rehearsal');testBudget.type='button';testBudget.hidden=true;
+  const ledgerNote=add(quota,'p','or-muted or-description','Connecting to the private migration journal…');ledgerNote.setAttribute('role','status');
   const cards=add(quota,'div','or-grid or-current-gauges');
   const stamp=add(quota,'p','or-muted or-description','Usage unknown — live monitoring not connected.');
   const monitorConfig=DIRECT_MONITORING_ENABLED?options.monitoring:null;
@@ -357,7 +369,7 @@ export function render(host,options={}) {
   let monitorNote=null,monitorButton=null;
   const authorized=()=>root.isConnected&&monitorConfig?.authorized?.()===true;
   function stopMonitor(){
-    monitorGeneration++;monitorSession=null;monitorCurrent=null;monitorHistory=null;
+    monitorGeneration++;monitorSession=null;monitorCurrent=null;monitorHistory=null;clearInterval(ledgerTimer);ledgerTimer=null;
     monitorController?.abort();historyController?.abort();monitorController=null;historyController=null;clearInterval(monitorTimer);monitorTimer=null;
   }
   closeMonitoring=stopMonitor;
@@ -418,7 +430,7 @@ export function render(host,options={}) {
   const history=add(quota,'section','or-section or-history');add(history,'h2','','Daily usage history');
   const historyHint=add(history,'p','or-muted','Select a recorded day to see its highest daily quota, measured operations, and any recorded storage and transfer readings. Manual readings stay on this browser; automatic history is not connected yet.');
   const pastLink=add(history,'a','','View earlier days in Google’s automatic gauges');pastLink.href=NATIVE_MONITOR_URL;pastLink.target='_blank';pastLink.rel='noopener noreferrer';
-  add(history,'p','or-muted or-description','Google retains Firestore monitoring samples for about six weeks. Free backups below preserve your separately recorded history outside this browser. Automatic collection and a permanent automatic archive are not connected.');
+  add(history,'p','or-muted or-description','OneRoad reservations are kept permanently in the private club journal. Actual Firebase readings use Google’s short-term history or manually verified backups; they are not automatically archived here.');
   const backupActions=add(history,'div','or-actions');
   const backupBtn=add(backupActions,'button','or-secondary','Download history backup');backupBtn.type='button';
   const restoreBtn=add(backupActions,'button','or-secondary','Restore history backup');restoreBtn.type='button';
@@ -431,6 +443,22 @@ export function render(host,options={}) {
   let selectedHistoryDay='';
   function renderHistory(){
     const entries=loadDailyHistory();historyPanel.replaceChildren();
+    backupActions.hidden=displayMode!=='actual';backupNote.hidden=displayMode!=='actual';pastLink.hidden=displayMode!=='actual';
+    if(displayMode!=='actual'){
+      historyHint.textContent='Automatic daily history from the private club journal. Only OneRoad reservations are counted; this is not total Firebase usage.';
+      const controls=add(historyPanel,'div','or-history-controls');const label=add(controls,'label','','Quota day (Pacific)');const dayInput=add(label,'input');dayInput.type='date';dayInput.setAttribute('aria-label','Migration history day');
+      const today=budgetDay(),modeEvents=ledgerState?.events?.filter(e=>e.mode===displayMode)??[];
+      const earliest=modeEvents[0]?.day??today;dayInput.min=earliest;dayInput.max=today;
+      if(!selectedHistoryDay||selectedHistoryDay<earliest||selectedHistoryDay>today)selectedHistoryDay=today;dayInput.value=selectedHistoryDay;
+      dayInput.onchange=()=>{if(dayInput.value>=earliest&&dayInput.value<=today){selectedHistoryDay=dayInput.value;renderHistory();}};
+      const sample=ledgerState?budgetForDay(ledgerState.events,selectedHistoryDay,displayMode):null;
+      const peak=sample?BUDGET_METRICS.map(m=>({metric:m,ratio:sample.values[m.id]/m.limit})).reduce((a,b)=>a.ratio>=b.ratio?a:b):null;
+      const layout=add(historyPanel,'div','or-history-layout');gauge(layout,'Highest daily migration allowance used',peak?100*peak.ratio:null,100,peak?percentFmt.format(peak.ratio*100)+'% of '+peak.metric.label:'Unknown');
+      const readout=add(layout,'div','or-history-readout');add(readout,'h3','',sample?(sample.eventCount?'Highest allowance used: '+peak.metric.label:'No reservations on this day'):'Journal unavailable');
+      add(readout,'p','or-muted',displayMode==='rehearsal'?'TEST ONLY — synthetic reservations, no Firebase usage.':'Daily operations, cumulative storage and month-to-date transfer. Reservations remain counted after failure.');
+      for(const m of BUDGET_METRICS){const line=add(readout,'div','or-history-metric');add(line,'span','',m.label);add(line,'strong','',sample?budgetFmt(sample.values[m.id],m):'Unknown');}
+      return;
+    }
     if(monitorSession){
       historyHint.textContent='Choose one of the last 30 completed quota days. Counts come from Google Cloud Monitoring, not final billing; missing readings stay unknown. The permanent daily archive is not active.';
       const controls=add(historyPanel,'div','or-history-controls');const label=add(controls,'label','','Day');
@@ -489,6 +517,20 @@ export function render(host,options={}) {
   const clear=add(tools,'button','or-secondary','Clear snapshot');clear.type='button';
   const link=add(tools,'a','','Open Firebase console');link.href='https://console.firebase.google.com/';link.target='_blank';link.rel='noopener noreferrer';
   function redraw(){
+    form.hidden=displayMode!=='actual';testBudget.hidden=displayMode!=='rehearsal';refreshBudget.hidden=displayMode==='actual';
+    if(displayMode!=='actual'){
+      const connected=ledgerState!==null,results=connected?budgetForDay(ledgerState.events,budgetDay(),displayMode):null;
+      const peak=results?Math.max(...BUDGET_METRICS.map(m=>results.values[m.id]/m.limit)):null;
+      status.className='or-notice '+(displayMode==='rehearsal'&&connected&&peak<.8?(peak>=.6?'':'green'):'red');
+      status.textContent=!connected?'HOLD — private journal unavailable. Do not transfer data.':displayMode==='rehearsal'?(peak>=.8?'REHEARSAL HOLD — test allowance reached 80%.':'REHEARSAL ONLY — no Firebase operations or club data.'):peak>=.8?'HOLD — migration allowance reached 80%.':'HOLD — migration execution remains disabled. The meter does not measure total Firebase use.';
+      ledgerNote.textContent=ledgerLoading?'Refreshing private journal…':connected?'Private journal connected • updated '+new Date(ledgerState.checkedAt).toLocaleTimeString()+' • refreshes every minute while open. History survives browser closure.':ledgerError||'Connecting to the private migration journal…';
+      stamp.textContent='Migration allowance = 50% of Firebase’s free limits. Green below 60%, yellow 60%, red 80% of that smaller allowance. Storage and transfer are reserved byte estimates.';
+      cards.replaceChildren();
+      for(const m of BUDGET_METRICS){const value=results?results.values[m.id]:null,remaining=budgetRemaining(value,m.limit),state=budgetState(value,m.limit);const card=add(cards,'article','or-panel');const h=add(card,'div','or-row');add(h,'h3','',m.label);add(h,'span','or-status '+state,state==='unknown'?'No reading':statusLabel[state]);gauge(card,m.label,value,m.limit,budgetFmt(value,m)+' reserved');
+        add(card,'div','or-value','Used: '+budgetFmt(value,m));add(card,'div','or-value','Remaining: '+budgetFmt(remaining,m));add(card,'div','or-muted','Migration allowance: '+budgetFmt(m.limit,m));add(card,'div','or-muted','Firebase free limit: '+budgetFmt(m.freeLimit,m)+' / '+(m.period==='persistent'?'stored':m.period==='monthly'?'month':'day'));}
+      return;
+    }
+    ledgerNote.textContent='Verified Firebase values are separate from OneRoad’s automatic reservations. Enter only measured console readings.';
     const outcome=assess(snapshot,plan);
     const fresh=snapshotFresh(snapshot);
     status.className='or-notice '+(outcome.status==='low'?'green':outcome.status==='caution'?'':'red');
@@ -510,7 +552,8 @@ export function render(host,options={}) {
       const state=reading===null?'unknown':level(reading,m.limit);
       const h=add(card,'div','or-row');add(h,'h3','',m.label);add(h,'span','or-status '+state,state==='unknown'&&monitorSession?'No reading':statusLabel[state]);
       gauge(card,m.label,reading,m.limit,reading===null?'Unknown':fmt(reading,m)+' of '+fmt(m.limit,m));
-      add(card,'div','or-value',reading===null?'—':fmt(reading,m));
+      add(card,'div','or-value','Used: '+(reading===null?'Unknown':fmt(reading,m)));
+      const remaining=actualRemaining(reading,m);add(card,'div','or-value','Remaining: '+(remaining===null?'Unknown':(m.integer?'':'Approx. ')+fmt(remaining,m)));
       if(monitorSession)add(card,'div','or-muted',reading!==null?'Monitoring estimate':m.id==='egress'?'Separate quota reading needed':'No recent measurement');
       add(card,'div','or-muted','Limit '+fmt(m.limit,m)+' · '+m.period);
       add(card,'div','or-muted',projected===null?'After batch: unknown':(monitorSession?'Manual estimate after batch: ':'After batch: ')+fmt(projected,m)+' ('+moneyless.format(100*projected/m.limit)+'%)');
@@ -521,9 +564,25 @@ export function render(host,options={}) {
     snapshot={at:Date.now(),values};const persisted=saveDailyHistory(snapshot);selectedHistoryDay=periodKey(new Date(snapshot.at),'daily');renderHistory();if(!persisted)historyHint.textContent='Browser storage unavailable. Recorded history is temporary until automatic monitoring is connected.';redraw();
   };
   clear.onclick=()=>{clearSession();render(host,options);};
-  redraw();
+  async function refreshLedger(){
+    if(ledgerLoading||!root.isConnected||!ledgerConfig?.authorized?.()){if(!ledgerConfig?.authorized?.()){ledgerState=null;ledgerError='Club sign-in required to connect the private journal.';redraw();renderHistory();}return;}
+    ledgerLoading=true;
+    try{const rows=await ledgerConfig.read();if(!root.isConnected||!ledgerConfig.authorized())return;ledgerState={events:parseLedger(rows),checkedAt:Date.now()};ledgerError='';}
+    catch{ledgerState=null;ledgerError='Private journal could not be read. No migration is permitted.';}
+    finally{ledgerLoading=false;if(root.isConnected){redraw();renderHistory();}}
+  }
+  modeSelect.onchange=()=>{displayMode=modeSelect.value;selectedHistoryDay='';redraw();renderHistory();if(displayMode!=='actual')void refreshLedger();};
+  refreshBudget.onclick=()=>void refreshLedger();
+  testBudget.onclick=async()=>{
+    if(displayMode!=='rehearsal'||!ledgerConfig?.authorized?.()||!navigator.locks||!crypto.randomUUID){ledgerNote.textContent='Rehearsal requires the signed-in administrator and browser lock support.';return;}
+    testBudget.disabled=true;
+    try{await reserveBeforeRun({read:ledgerConfig.read,append:ledgerConfig.appendTest,exclusive:fn=>navigator.locks.request('bssc-oneroad-rehearsal-journal',fn),mode:'rehearsal',id:crypto.randomUUID(),values:REHEARSAL_RESERVATION,run:async()=>true});await refreshLedger();}
+    catch(e){await refreshLedger();if(root.isConnected)ledgerNote.textContent=e?.message?.startsWith('HOLD:')?'Rehearsal hold: allowance would reach 80%. No test was recorded.':'Rehearsal could not be verified; no Firebase operation ran.';}
+    finally{testBudget.disabled=false;}
+  };
+  redraw();void refreshLedger();ledgerTimer=setInterval(()=>{if(!root.isConnected||!ledgerConfig?.authorized?.()){clearInterval(ledgerTimer);ledgerTimer=null;ledgerState=null;if(root.isConnected){redraw();renderHistory();}return;}void refreshLedger();},60000);
   // Refresh freshness while the page remains visible; never poll a paid service.
-  const timer=setInterval(()=>{if(!root.isConnected){clearInterval(timer);stopMonitor();return;}if(monitorSession&&!authorized()){stopMonitor();if(monitorButton){monitorButton.textContent='Connect Firebase monitoring';monitorNote.textContent='Monitoring disconnected.';}renderHistory();}if(monitorSession||snapshot&&!snapshotFresh(snapshot))redraw();},30000);
+  const timer=setInterval(()=>{if(!root.isConnected){clearInterval(timer);stopMonitor();return;}if(monitorSession&&!authorized()){stopMonitor();if(monitorButton){monitorButton.textContent='Connect Firebase monitoring';monitorNote.textContent='Monitoring disconnected.';}renderHistory();}if(displayMode!=='actual'||monitorSession||snapshot&&!snapshotFresh(snapshot))redraw();},30000);
   const road=add(root,'section','or-section');add(road,'h2','','Migration roadmap');
   add(road,'p','or-muted','Green is evidence-backed, yellow is active work, red is pending or blocked. Staging is not production acceptance.');
   const stageGrid=add(road,'div','or-stages');
