@@ -287,36 +287,92 @@ function arc(radius,start,end){
  return 'M '+x1.toFixed(2)+' '+y1.toFixed(2)+' A '+radius+' '+radius+' 0 '+(end-start>180?1:0)+' 1 '+x2.toFixed(2)+' '+y2.toFixed(2);
 }
 export function needleAngle(ratio){return Number.isFinite(ratio)&&ratio>=0?-135+Math.min(1,ratio)*270:null;}
+// Presentation only: reuse the official, already-transparent club artwork.
+const cockpitLogoURL=new URL('./assets/club-skull.webp',import.meta.url).href;
+let cockpitDialId=0;
 function gauge(parent,label,value,limit,valueText,dialLabel='QUOTA USED'){
  const ratio=Number.isFinite(value)&&value>=0&&limit>0?value/limit:null;
  const state=ratio===null?'unknown':level(value,limit);
  const wrap=add(parent,'div','or-meter '+state);
  wrap.setAttribute('aria-label',label+(ratio===null?' usage unknown':' usage'));
  if(ratio!==null){wrap.setAttribute('role','meter');wrap.setAttribute('aria-valuemin','0');wrap.setAttribute('aria-valuemax',String(limit));wrap.setAttribute('aria-valuenow',String(Math.min(value,limit)));wrap.setAttribute('aria-valuetext',valueText);}
- const svg=svgNode('svg',{viewBox:'0 0 240 240',class:'or-dial','aria-hidden':'true'});
- svg.append(svgNode('circle',{cx:120,cy:120,r:116,class:'or-rim'}),svgNode('circle',{cx:120,cy:120,r:109,class:'or-face'}));
- for(const [start,end,cls] of [[-135,-135+270*CAUTION,'green'],[-135+270*CAUTION,-135+270*HOLD,'yellow'],[-135+270*HOLD,135,'red']]){
-  svg.append(svgNode('path',{d:arc(88,start,end),class:'or-zone '+cls,fill:'none'}));
+ const id='or-cockpit-'+(++cockpitDialId), svg=svgNode('svg',{viewBox:'0 0 240 240',class:'or-dial','aria-hidden':'true'});
+ const defs=svgNode('defs');
+ const gradient=(suffix,colors,attrs={})=>{
+  const g=svgNode('linearGradient',{id:id+suffix,x1:'0%',y1:'0%',x2:'0%',y2:'100%',...attrs});
+  for(const [offset,color] of colors)g.append(svgNode('stop',{offset,'stop-color':color}));
+  defs.append(g);return 'url(#'+id+suffix+')';
+ };
+ const metal=gradient('-metal',[['0%','#a4a6ab'],['12%','#f9faff'],['32%','#7e8188'],['54%','#272b31'],['72%','#c1c3c8'],['100%','#44484d']]);
+ const digits=gradient('-digits',[['0%','#ffffff'],['44%','#e6e8ed'],['100%','#a4a7af']]);
+ const face=gradient('-face',[['0%','#131519'],['100%','#050607']]);
+ const pattern=svgNode('pattern',{id:id+'-texture',width:6,height:6,patternUnits:'userSpaceOnUse'});
+ pattern.append(svgNode('path',{d:'M3 0 L6 1.5 V4.5 L3 6 L0 4.5 V1.5 Z',fill:'none',stroke:'#91959c','stroke-opacity':'.085','stroke-width':'.55'}));defs.append(pattern);
+ svg.append(defs,
+  svgNode('circle',{cx:120,cy:120,r:116,fill:'#08090b',stroke:'#292e35','stroke-width':2}),
+  svgNode('circle',{cx:120,cy:120,r:111,fill:'none',stroke:metal,'stroke-width':5}),
+  svgNode('circle',{cx:120,cy:120,r:105,fill:face,stroke:'#50535b','stroke-width':1}),
+  svgNode('circle',{cx:120,cy:120,r:95,fill:'url(#'+id+'-texture)',stroke:'#34383e','stroke-width':.8}),
+  svgNode('path',{d:arc(100,-135,135),fill:'none',stroke:'#373b42','stroke-width':13}),
+  svgNode('path',{d:arc(90,-135,135),fill:'none',stroke:'#1c2026','stroke-width':1}));
+ const fraction=ratio===null?0:Math.min(1,ratio);
+ for(let i=0;i<50;i++){
+  const start=-135+i*270/50+1.1,end=-135+(i+1)*270/50-1.1;
+  const active=fraction>0&&i/50<fraction;
+  svg.append(svgNode('path',{d:arc(100,start,end),fill:'none',class:'or-cockpit-segment'+(active?' active':''),'data-segment':i}));
  }
- for(let i=0;i<=50;i++){
-  const angle=-135+i*270/50,outer=point(105,angle),inner=point(i%10===0?94:100,angle);
-  svg.append(svgNode('line',{x1:outer[0],y1:outer[1],x2:inner[0],y2:inner[1],class:i%10===0?'or-tick major':'or-tick'}));
- }
+ // Numeric ticks remain visible; threshold positions stay tied to the existing policy.
  for(let i=0;i<=5;i++){
-  const angle=-135+i*270/5,pos=point(70,angle);
-  svg.append(svgNode('text',{x:pos[0],y:pos[1]+4,class:'or-scale'},String(20*i)));
+  const angle=-135+i*270/5,pos=point(79,angle);
+  svg.append(svgNode('text',{x:pos[0],y:pos[1]+3,class:'or-cockpit-scale'},String(20*i)));
  }
- const angle=needleAngle(ratio);
- if(angle!==null){
-  const needle=svgNode('g',{class:'or-needle',transform:'rotate('+angle+' 120 120)','data-angle':angle});
-  needle.append(svgNode('path',{d:'M 116 133 L 120 36 L 124 133 Z'}),svgNode('circle',{cx:120,cy:120,r:7}));svg.append(needle);
+ for(const [threshold,cls] of [[CAUTION,'caution'],[HOLD,'hold']]){
+  const angle=-135+270*threshold,p1=point(107,angle),p2=point(116,angle);
+  svg.append(svgNode('line',{x1:p1[0],y1:p1[1],x2:p2[0],y2:p2[1],class:'or-cockpit-threshold '+cls}));
  }
- svg.append(svgNode('rect',{x:74,y:153,width:92,height:48,rx:7,class:'or-lcd'}),svgNode('text',{x:120,y:178,class:'or-percent'},compactPercent(ratio)),svgNode('text',{x:120,y:193,class:'or-dial-label'},ratio===null?'NO READING':dialLabel));
+ svg.append(svgNode('image',{x:85,y:44,width:70,height:70,href:cockpitLogoURL,preserveAspectRatio:'xMidYMid meet',class:'or-cockpit-logo'}),
+  svgNode('text',{x:120,y:148,class:'or-cockpit-percent',fill:digits,'font-size':compactPercent(ratio).length>5?30:37},compactPercent(ratio)),
+  svgNode('text',{x:120,y:164,class:'or-cockpit-label'},ratio===null?'NO READING':dialLabel),
+  svgNode('path',{d:'M72 187 H168 L178 198 L168 209 H72 L62 198 Z',class:'or-cockpit-plaque'}),
+  svgNode('text',{x:120,y:202,class:'or-cockpit-state'},ratio===null?'UNKNOWN':compactPercent(Math.max(0,1-ratio))+' LEFT'));
  wrap.append(svg);
  return wrap;
 }
 const CSS = '.oneroad{grid-column:1/-1;min-width:0;color:#f5f5f5;background:#080809;border:1px solid #414146;border-radius:16px;padding:clamp(14px,3vw,26px);font:inherit;line-height:1.5}.oneroad *{box-sizing:border-box}.oneroad h2,.oneroad h3,.oneroad p{margin:0;color:inherit}.oneroad h2{font-size:1.4rem}.oneroad h3{font-size:1.05rem}.oneroad .or-muted{color:#b8b8c1;font-size:.9rem}.oneroad .or-heading{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:start}.oneroad .or-sub{margin-top:4px}.oneroad .or-section{margin-top:25px}.oneroad .or-panel{background:#17171b;border:1px solid #34343b;border-radius:12px;padding:16px;min-width:0}.oneroad .or-notice{margin-top:14px;padding:12px 14px;border-left:4px solid #e9af43;background:#232018;border-radius:6px;color:#f5e1b1;font-weight:650}.oneroad .or-notice.green{border-color:#36b979;background:#10261b;color:#bbefd2}.oneroad .or-notice.red{border-color:#ef676c;background:#301719;color:#ffc6c8}.oneroad .or-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin-top:12px}.oneroad .or-meter{display:flex;justify-content:center;margin:8px auto;width:min(100%,230px)}.oneroad .or-dial{display:block;width:100%;height:auto;overflow:visible}.oneroad .or-rim{fill:#09090b;stroke:#72747b;stroke-width:3}.oneroad .or-face{fill:#131316;stroke:#28282e;stroke-width:2}.oneroad .or-tick{stroke:#84848b;stroke-width:1.2}.oneroad .or-tick.major{stroke:#f6f6f6;stroke-width:2.4}.oneroad .or-zone{stroke-width:8;stroke-linecap:butt}.oneroad .or-zone.green{stroke:#45c885}.oneroad .or-zone.yellow{stroke:#f5c14e}.oneroad .or-zone.red{stroke:#f06c70}.oneroad .or-scale{fill:#e9e9ed;font-size:12px;font-weight:800;text-anchor:middle}.oneroad .or-needle{fill:#f5f5f7;stroke:#bd1838;stroke-width:1.5;filter:drop-shadow(0 0 3px #0008)}.oneroad .or-needle circle{fill:#bd1838;stroke:#fafafa;stroke-width:2}.oneroad .or-lcd{fill:#070708;stroke:#55555c;stroke-width:1}.oneroad .or-percent{fill:#fbfbfc;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;text-anchor:middle}.oneroad .or-dial-label{fill:#bcbcc7;font-size:8px;font-weight:700;letter-spacing:1px;text-anchor:middle}.oneroad .or-history-layout{display:grid;grid-template-columns:minmax(155px,240px) minmax(0,1fr);gap:16px;align-items:center}.oneroad .or-history-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.oneroad .or-history-controls select{max-width:100%;min-width:140px;background:#0b0b0e;border:1px solid #777781;border-radius:7px;padding:10px;color:white;font:inherit}.oneroad .or-history-readout{display:grid;gap:8px}.oneroad .or-history-metric{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #34343b}.oneroad .or-history-metric:last-child{border:0}.oneroad .or-history-metric strong{font-variant-numeric:tabular-nums}.oneroad .or-history .or-panel{margin-top:12px}@media(max-width:520px){.oneroad .or-history-layout{grid-template-columns:1fr}.oneroad .or-history-layout>.or-meter{max-width:205px}}.oneroad .or-value{font-size:1.32rem;font-weight:800;font-variant-numeric:tabular-nums}.oneroad .or-status{font-size:.82rem;font-weight:750;border-radius:6px;padding:4px 8px;display:inline-block;white-space:nowrap}.oneroad .or-status.verified,.oneroad .or-status.green{background:#153b28;color:#a3e9c1}.oneroad .or-status.underway,.oneroad .or-status.yellow{background:#3e3217;color:#ffe0a1}.oneroad .or-status.pending,.oneroad .or-status.red{background:#492126;color:#ffc4c6}.oneroad .or-status.unknown{background:#34343a;color:#e6e6ec}.oneroad .or-stages{display:grid;gap:8px;margin-top:12px}.oneroad .or-stage{display:grid;grid-template-columns:112px 1fr;gap:12px;align-items:start;padding:12px;background:#17171b;border:1px solid #34343b;border-radius:10px}.oneroad fieldset{min-width:0;border:1px solid #414146;border-radius:10px;padding:12px;margin:12px 0}.oneroad label{display:grid;gap:5px;font-size:.88rem;font-weight:700}.oneroad input{width:100%;min-width:0;background:#0b0b0e;border:1px solid #777781;border-radius:7px;padding:10px;color:white;font:inherit}.oneroad button{font:inherit;cursor:pointer;min-height:44px;border-radius:8px;border:1px solid #9b3349;color:white;background:#a91d36;padding:8px 14px;font-weight:750}.oneroad button.or-secondary{background:#28282f;border-color:#6c6c76}.oneroad input:focus-visible,.oneroad button:focus-visible,.oneroad a:focus-visible{outline:3px solid #e8b64d;outline-offset:2px}.oneroad .or-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:end}.oneroad [hidden]{display:none!important}.oneroad select{background:#0b0b0e;border:1px solid #777781;border-radius:7px;padding:10px;color:#fff;font:inherit;max-width:100%}.oneroad a{color:#f2b4be;text-decoration:underline}.oneroad .or-native-link{display:inline-flex;align-items:center;min-height:44px;padding:10px 15px;border-radius:8px;background:#a91d36;border:1px solid #9b3349;color:#fff;text-decoration:none;font-weight:750}.oneroad .or-native-link:hover{background:#bd2440}.oneroad .or-row{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}.oneroad .or-description{margin-top:6px}.oneroad .or-legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.oneroad .or-section>p{margin-top:5px}@media(max-width:520px){.oneroad .or-stage{grid-template-columns:1fr;gap:6px}.oneroad .or-panel{padding:12px}}@media(prefers-reduced-motion:reduce){.oneroad .or-needle{transition:none}}';
 const DASHBOARD_CSS = '.oneroad button.or-kpi-button{display:block;text-align:left;padding:12px;min-width:0;width:100%;min-height:86px;background:#101014;border:1px solid #34343b;border-radius:10px;color:#f5f5f5;position:relative}.oneroad button.or-kpi-button:not(:disabled):hover,.oneroad button.or-kpi-button[aria-pressed=true]{border-color:#e4ad42;background:#252119}.oneroad button.or-kpi-button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #e4ad42}.oneroad button.or-kpi-button:disabled{cursor:default;opacity:.7}.oneroad button.or-kpi-button .or-status{white-space:normal}.oneroad .or-milestone-drilldown{margin:0 0 12px}.oneroad .or-milestone-drilldown .or-stages{max-height:min(48vh,480px);overflow:auto;overscroll-behavior:contain;padding:2px 5px 2px 0}.oneroad .or-task-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:9px}.oneroad .or-task-actions button,.oneroad .or-task-link{font-size:.83rem;min-height:38px}.oneroad .or-task-link{display:inline-flex;align-items:center;text-decoration:none;border:1px solid #666670;background:#25252b;padding:6px 10px;border-radius:7px;color:#f5f5f5;font-weight:700}.oneroad .or-task-link:hover{border-color:#e4ad42}.oneroad .or-section{margin-top:20px}.oneroad .or-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0}.oneroad .or-kpi{padding:12px;background:#101014;border:1px solid #34343b;border-radius:10px;min-width:0}.oneroad .or-kpi strong{font-size:1.5rem;display:block;font-variant-numeric:tabular-nums}.oneroad .or-kpi .or-muted{font-size:.78rem}.oneroad .or-next-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px}.oneroad .or-next{padding:12px;border:1px solid #45454e;border-radius:9px;background:#111115;display:grid;gap:5px;align-content:start}.oneroad .or-next h3{font-size:1rem}.oneroad .or-next button{justify-self:start;margin-top:3px}.oneroad .or-details{margin-top:12px;border:1px solid #414146;border-radius:9px;background:#111114;padding:10px 12px}.oneroad .or-details>summary{cursor:pointer;font-weight:750;list-style-position:inside;padding:4px 0}.oneroad .or-details>summary:focus-visible{outline:3px solid #e8b64d}.oneroad .or-module-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;border-bottom:1px solid #34343b;padding:9px 0}.oneroad .or-module-row:last-child{border-bottom:0}.oneroad .or-current-gauges{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}.oneroad .or-current-gauges .or-panel{padding:12px}.oneroad .or-current-gauges .or-value{font-size:1rem;overflow-wrap:anywhere}.oneroad .or-current-gauges h3{font-size:.95rem}.oneroad .or-current-gauges .or-muted{font-size:.8rem}.oneroad .or-current-gauges .or-meter{width:min(100%,210px)}.oneroad .or-compact-status{margin-top:8px;font-size:.86rem}.oneroad .or-dashboard-tools{margin:12px 0}.oneroad .or-dashboard-tools .or-actions{margin-top:8px}.oneroad .or-stage h3{font-size:.95rem}.oneroad .or-stage p{font-size:.86rem}@media(max-width:760px){.oneroad .or-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:440px){.oneroad .or-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.oneroad .or-module-row{grid-template-columns:minmax(0,1fr) auto}.oneroad .or-module-row .or-status{grid-column:1/-1;justify-self:start}.oneroad .or-current-gauges{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))}}';
+// OneRoad cockpit skin only. Existing semantic status classes, tools and layouts remain intact.
+const COCKPIT_CSS=`
+.oneroad{background:radial-gradient(ellipse at top,#202226 0,#0a0b0d 38%,#070809 78%);border-color:#555a62;box-shadow:inset 0 1px #777b8530}
+.oneroad .or-heading{align-items:center;border-bottom:1px solid #565a60;padding-bottom:14px}
+.oneroad .or-cockpit-brand{display:flex;align-items:center;gap:12px;min-width:0}
+.oneroad .or-cockpit-brand img{width:64px;height:64px;object-fit:contain;flex:none}
+.oneroad .or-cockpit-brand h2{font-size:clamp(1.2rem,3vw,2rem);font-weight:900;letter-spacing:.025em;line-height:1.1;color:#f1f2f4}
+.oneroad .or-cockpit-brand h2 span{color:#ff3849}
+.oneroad .or-cockpit-brand p{font-size:.8rem;color:#b8bdc7;letter-spacing:.06em;margin-top:3px;text-transform:uppercase}
+.oneroad .or-panel,.oneroad .or-next,.oneroad .or-kpi,.oneroad button.or-kpi-button{background:linear-gradient(155deg,#202227,#101215 55%,#0b0c0e);border-color:#50535b;box-shadow:inset 0 1px #bfc2cc12}
+.oneroad .or-current-gauges .or-panel{border-top:2px solid #a82637;box-shadow:inset 0 1px #ffffff14,0 5px 12px #0006}
+.oneroad .or-current-gauges .or-panel h3{font-weight:800;color:#f2f3f5}
+.oneroad .or-current-gauges .or-meter{width:min(100%,230px)}
+.oneroad .or-cockpit-segment{stroke:#666c75;stroke-width:9;stroke-linecap:butt}
+.oneroad .or-cockpit-segment.active{stroke:#ff3648;filter:drop-shadow(0 0 2px #ff2038)}
+.oneroad .or-meter.yellow .or-cockpit-segment.active{stroke:#ffc34f;filter:drop-shadow(0 0 2px #d98920)}
+.oneroad .or-meter.red .or-cockpit-segment.active{stroke:#ff6673;filter:drop-shadow(0 0 3px #ff2239)}
+.oneroad .or-cockpit-scale{font-size:8px;fill:#bac0c9;text-anchor:middle;font-weight:700;font-variant-numeric:tabular-nums}
+.oneroad .or-cockpit-threshold{stroke-width:2.2;stroke-linecap:round}
+.oneroad .or-cockpit-threshold.caution{stroke:#eab64e}
+.oneroad .or-cockpit-threshold.hold{stroke:#ff6673}
+.oneroad .or-cockpit-percent{font-weight:900;text-anchor:middle;letter-spacing:-.04em;font-variant-numeric:tabular-nums;paint-order:stroke;stroke:#08090a;stroke-width:.7}
+.oneroad .or-cockpit-label{fill:#d5d9df;text-anchor:middle;font-size:9px;font-weight:800;letter-spacing:1.1px}
+.oneroad .or-cockpit-plaque{fill:#08090b;stroke:#a42b3a;stroke-width:1.4}
+.oneroad .or-cockpit-state{fill:#dcdfe5;text-anchor:middle;font-size:9px;font-weight:800;letter-spacing:1.1px}
+.oneroad .or-meter.yellow .or-cockpit-plaque{stroke:#eab64e}
+.oneroad .or-meter.yellow .or-cockpit-state{fill:#ffd88d}
+.oneroad .or-meter.red .or-cockpit-plaque{stroke:#ff5465}
+.oneroad .or-meter.red .or-cockpit-state{fill:#ff9ba5}
+.oneroad .or-meter.unknown .or-cockpit-plaque{stroke:#777d88}
+.oneroad .or-meter.unknown .or-cockpit-state{fill:#b5bbc5}
+@media(max-width:440px){.oneroad .or-cockpit-brand img{width:48px;height:48px}.oneroad .or-current-gauges .or-panel{padding:10px}}
+`;
 const statusLabel={verified:'Verified',underway:'In progress',pending:'Pending',unknown:'Not connected',green:'Green',yellow:'Caution',red:'Hold'};
 
 /* Coarse, conservative planning bands based on source inventory (2026-12-25).
@@ -581,9 +637,12 @@ export function render(host,options={}) {
   closeMonitoring();
   host.replaceChildren();
   const root=add(host,'section','oneroad');root.setAttribute('aria-label','BSSC OneRoad migration tracker');
-  const style=add(root,'style');style.textContent=CSS+DASHBOARD_CSS;
+  const style=add(root,'style');style.textContent=CSS+DASHBOARD_CSS+COCKPIT_CSS;
   const top=add(root,'div','or-heading');
-  add(top,'h2','','Migration dashboard');
+  const brand=add(top,'div','or-cockpit-brand');
+  const clubLogo=add(brand,'img');clubLogo.src=cockpitLogoURL;clubLogo.alt='Boneshakers Social Club';clubLogo.width=64;clubLogo.height=64;
+  const wordmark=add(brand,'div');const title=add(wordmark,'h2','','BSSC ');add(title,'span','','ONE');title.append(document.createTextNode('ROAD'));
+  add(wordmark,'p','','Migration dashboard');
   add(top,'span','or-status verified','Spark plan · $0/month');
   let closeTracker=()=>{},trackerRows=null,budgetUI=null;
   const trackerAllowed=()=>root.isConnected&&options.tracker?.authorized?.()===true;
@@ -855,4 +914,5 @@ export function render(host,options={}) {
   if(trackerAllowed()){const budgetPanel=add(root,'section','or-section or-panel');budgetUI=makeBudgetTable(budgetPanel);budgetUI.reveal.onclick=()=>{hideVerifiedCutovers=!hideVerifiedCutovers;refreshModuleBudget();};refreshModuleBudget();}
   const sources=add(gaugeTools,'p','or-muted or-section');const doc=add(sources,'a','','Firestore limits reference');doc.href='https://firebase.google.com/docs/firestore/quotas';doc.target='_blank';doc.rel='noopener noreferrer';
 }
+
 
