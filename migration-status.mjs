@@ -75,6 +75,9 @@ export function mountMigrationTracker(host,config){
   function jumpTo(selector,focusSelector,expand=false){
     if(!authorized())return;
     const target=host.closest('.oneroad')?.querySelector(selector);if(!target)return;
+    // A completed comparison lives in the optional diagnostics panel. Reveal its parent before focus.
+    const enclosing=target.parentElement?.closest?.('details');
+    if(enclosing)enclosing.open=true;
     if(expand)target.open=true;
     target.scrollIntoView({block:'start'});target.querySelector(focusSelector)?.focus({preventScroll:true});
   }
@@ -144,3 +147,4 @@ export function mountMigrationTracker(host,config){
   interval=setInterval(()=>void load(),60000);
   return close;
 }
+
