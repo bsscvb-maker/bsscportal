@@ -27,3 +27,5 @@ test('OneRoad only extends existing routes and denies unapproved access',()=>{
   assert.ok(!/method\s*:\s*['"](?:POST|PUT|PATCH|DELETE)['"]/.test(monitor));
   assert.ok(!/https:\/\/firestore\.googleapis\.com\/v1/.test(monitor));
 });
+
+test('OneRoad private archive logic (synthetic)',()=>{require('./migration/oneroad/usage-archive/archive.test.cjs');});
