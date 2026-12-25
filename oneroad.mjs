@@ -1,4 +1,5 @@
 import {mountBikePreview} from './bike-preview.mjs?v=20261225-bikepreview1';
+import {mountMigrationTracker} from './migration-status.mjs?v=20261225-live-tracker1';
 import { BUDGET_METRICS, budgetDay, parseLedger, budgetForDay, budgetRemaining, budgetState, reserveBeforeRun, REHEARSAL_RESERVATION, GIB } from './oneroad-budget.mjs?v=20261225-meter1';
 // BSSC OneRoad: read-only monitoring and migration planning. No cloud data writes or stored monitoring credentials.
 export const METRICS = Object.freeze([
@@ -344,8 +345,10 @@ export function render(host,options={}) {
   const style=add(root,'style');style.textContent=CSS;
   const top=add(root,'div','or-heading');
   const heading=add(top,'div');add(heading,'h2','','One website. One login. One database.');
-  add(heading,'p','or-muted or-sub','Migration control center — Bike Nights copied and verified. No portal cutover or production migration is enabled here.');
+  add(heading,'p','or-muted or-sub','Migration control center — current milestones, quota guard and verification. No production cutover is enabled here.');
   add(top,'span','or-status underway','Review stage');
+  let closeTracker=()=>{};
+  if(options.tracker?.authorized?.()){const liveTracker=add(root,'section','or-section or-panel');closeTracker=mountMigrationTracker(liveTracker,options.tracker);}
   const quota=add(root,'section','or-section');add(quota,'h2','','Firebase quota guard');
   add(quota,'p','or-muted','Cloud Firestore Standard free tier • daily limits reset approximately midnight Pacific; storage persists and outbound transfer is monthly.');
   const status=add(quota,'div','or-notice red','No live monitoring connection. Do not start a data transfer.');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
@@ -374,7 +377,7 @@ export function render(host,options={}) {
     monitorController?.abort();historyController?.abort();monitorController=null;historyController=null;clearInterval(monitorTimer);monitorTimer=null;
   }
   let closeBikePreview=()=>{};
-  closeMonitoring=()=>{closeBikePreview();stopMonitor();};
+  closeMonitoring=()=>{closeTracker();closeBikePreview();stopMonitor();};
   if(monitorConfig){
     const actions=add(quota,'div','or-actions');monitorButton=add(actions,'button','or-secondary','Connect Firebase monitoring');monitorButton.type='button';
     monitorNote=add(quota,'p','or-muted or-description','Read-only connection • refreshes every five minutes while signed in. No Firebase records are read or changed.');
@@ -586,10 +589,7 @@ export function render(host,options={}) {
   // Refresh freshness while the page remains visible; never poll a paid service.
   const timer=setInterval(()=>{if(!root.isConnected){clearInterval(timer);stopMonitor();return;}if(monitorSession&&!authorized()){stopMonitor();if(monitorButton){monitorButton.textContent='Connect Firebase monitoring';monitorNote.textContent='Monitoring disconnected.';}renderHistory();}if(displayMode!=='actual'||monitorSession||snapshot&&!snapshotFresh(snapshot))redraw();},30000);
   if(options.bikePreview?.authorized?.()){const preview=add(root,'section','or-section or-panel');closeBikePreview=mountBikePreview(preview,options.bikePreview,()=>void refreshLedger());}
-  const road=add(root,'section','or-section');add(road,'h2','','Migration roadmap');
-  add(road,'p','or-muted','Green is evidence-backed, yellow is active work, red is pending or blocked. Staging is not production acceptance.');
-  const stageGrid=add(road,'div','or-stages');
-  for(const [state,title,detail] of stages){const r=add(stageGrid,'article','or-stage');add(r,'span','or-status '+state,statusLabel[state]);const c=add(r,'div');add(c,'h3','',title);add(c,'p','or-muted or-description',detail);}
+  if(!options.tracker?.authorized?.()){const notice=add(root,'section','or-section');add(notice,'p','or-notice red','Private migration tracker unavailable. Sign in as the club administrator to view current status.');}
   const scope=add(root,'section','or-section');add(scope,'h2','','Migration scope');
   const groupGrid=add(scope,'div','or-grid');for(const [title,description] of groups){const c=add(groupGrid,'article','or-panel');add(c,'h3','',title);add(c,'p','or-muted or-description',description);}
   const sources=add(root,'p','or-muted or-section');add(sources,'span','','Quota reference: ');const doc=add(sources,'a','','Firestore usage and limits');doc.href='https://firebase.google.com/docs/firestore/quotas';doc.target='_blank';doc.rel='noopener noreferrer';
