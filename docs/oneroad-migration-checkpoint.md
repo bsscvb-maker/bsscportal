@@ -1,0 +1,29 @@
+# BSSC OneRoad — migration checkpoint
+
+## Objective
+One website, one login, one structured database, one connected club. Eventual target: BoneShakersSocialClub.org on Firebase Hosting, Firebase Authentication and server-enforced roles, Firestore Standard for structured records, and Google Workspace for existing documents, media, history and backups. Preserve existing public, member and management workflows until each replacement has passed acceptance. No production switch, account change, DNS change, paid plan, database creation or real data transfer is authorized by this checkpoint.
+
+## Current review (December 25, 2026)
+- Verified repository roles: existing public website, current .org including Members Only, and Management Portal. Existing routes and data handlers remain authoritative.
+- Management Portal: 12 existing operational module routes plus Administration. Events groups Bike Nights with Events & Volunteers; Commerce groups Marketplace, Merchandise Catalog and Shipments. Existing buttons are moved (not cloned); module keys, loaders and authorization stay intact. Bikes for Tykes remains standalone.
+- The OneRoad sidebar route is restricted to the same verified club web administrator as Administration. It is excluded from delegated role assignments, denied by default and removed from mobile navigation on sign-out. The preview exposes only general migration status and manual non-sensitive quota estimates; no member/financial records or credentials are included.
+- The Firebase console confirms that the existing Members Portal is Spark ($0/month) and has no Firestore database provisioned. A real monitoring source is not connected. Five main workbook structures were verified; an apparently dormant sixth reference needs resolution. No record contents were copied.
+- The Firestore guard starts with unknown usage, requires explicit current measurements and a batch estimate, is fail-closed after 15 minutes or a quota period rollover, and warns at 60%, holds at 80%. These are conservative internal planning thresholds, not provider limits. Metrics are not billing data and do not authorize transfers. A restricted server-side live monitoring adapter is still needed before actual bulk work.
+- The isolated branch does not modify production. Node syntax and quota boundary checks passed. Full visual, signed-in role, mobile and actual migration acceptance remain pending.
+
+## Next sequence
+1. Complete the authoritative source register: workbook tabs and used record counts, stable keys, formula dependencies, document references, service endpoints, code versions, triggers and access controls. Distinguish canonical inputs from calculated reports, projections, duplicate/dormant sources, and archival exports. Keep any private inventories and data outside public Git.
+2. Confirm the final Firebase project and permanent Firestore region. Establish default-deny rules and test member/admin/unauthenticated and owner-only access using synthetic fixtures before connecting production data. Privileged migration tooling never runs in a publicly delivered browser and must not rely on frontend visibility as security.
+3. Schema: preserve stable legacy IDs and references, immutable event/transaction IDs, financial integer cents and documented rounding, source timestamps and explicit time zones, audit provenance and membership role/eligibility history. Do not assume zero, unpaid or absent values for missing source information. Use private structured collections and separately allowlisted public projections. Leave Workspace files in Workspace with existing restricted permissions; do not duplicate binary media into Firestore.
+4. Inventory and archive authoritative original data and code privately. Build an idempotent, bounded copy/reconciliation process with dry-run manifests, checkpoint/resume, expected reads/writes/deletes/storage/egress, retries/index-read margin, and per-batch stop conditions. Never import real data into public Git or test fixtures.
+5. Provision only after design and account review. Use restricted access and Spark; no paid features (managed export/backup/PITR or billing upgrade) without explicit authorization. Connect administrator-only aggregate monitoring, record timestamps and data availability, compare dashboard metrics to quota/billing caveats, and prevent transfers on unknown/stale data or projected threshold breaches.
+6. Validate one synthetic end-to-end record first; next limited source batch with count/hash and critical-value reconciliation. Verify all current member/admin roles, owner-only garage edits, requests, audit visibility, dues, attendance, payment/settlement flow, training, documents, notifications, tasks, mobile and existing integrations. Payment tests must use sandbox unless explicitly authorized; no duplicate transactions or messages.
+7. Run dual-read comparisons before switching a module. Maintain one authoritative writer until a planned cutover, then replay verified deltas with consistent keys and preserve rollback. Verify Firebase Hosting preview and the exact custom domain, authentication origins, callback URLs and redirects; preserve mail/DNS and old services until accepted. Cutover requires separate approval.
+
+## Source references
+- Current portal: index.html, portal-navigation.js, module-specific scripts and existing Apps Script services.
+- Current member site: .org repository docs/member-login, migration/member-pilot-checkpoint.md, migration/launch-readiness.md.
+- Firestore free quotas and resets: https://firebase.google.com/docs/firestore/quotas
+- Monitoring and billed-usage differences: https://docs.cloud.google.com/firestore/native/docs/monitor-usage
+
+The tracker and navigation are staged, not a deployment or migration completion receipt. Keep this checkpoint updated as real verification completes.
