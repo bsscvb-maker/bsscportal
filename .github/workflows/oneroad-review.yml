@@ -20,6 +20,8 @@ jobs:
           node-version: '22'
       - name: Check quota safety and route preservation
         run: node --test oneroad-regression.test.cjs
+      - name: Reconcile interrupted synthetic copy in memory
+        run: node migration/oneroad/dry-run/synthetic-reconciliation.mjs
       - name: Install browser for synthetic fixture only
         run: |
           npm install --no-save --no-package-lock playwright@1.58.2
