@@ -29,3 +29,5 @@ test('OneRoad only extends existing routes and denies unapproved access',()=>{
 });
 
 test('OneRoad private archive logic (synthetic)',()=>{require('./migration/oneroad/usage-archive/archive.test.cjs');});
+
+test('OneRoad restored session still verifies exact identity',()=>{require('node:child_process').execFileSync(process.execPath,['tests/oneroad-session-restore.cjs'],{stdio:'inherit'});});

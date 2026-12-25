@@ -911,6 +911,23 @@
     updateLinks(user);
     if (user.isAdmin) return startSession();
   };
+  // An already-restored portal session can finish before this external script
+  // loads. Revalidate the server identity rather than relying on the startup
+  // wrapper or a click in Administration. Never trust a visible display name.
+  async function syncRestoredOneRoad() {
+    if (!accessToken || !gate.classList.contains('hidden')) return;
+    const checkedToken = accessToken;
+    try {
+      const user = await identity();
+      if (checkedToken !== accessToken || !gate.classList.contains('hidden')) return;
+      window.bsscSyncOneRoadNavigation?.(allowed(user,'oneroad'));
+    } catch {
+      if (checkedToken === accessToken) window.bsscSyncOneRoadNavigation?.(false);
+    }
+  }
+  new MutationObserver(()=>void syncRestoredOneRoad()).observe(gate,{attributes:true,attributeFilter:['class']});
+  window.addEventListener('pageshow',()=>void syncRestoredOneRoad());
+  void syncRestoredOneRoad();
   window.bsscSharedCatalog = async (caller, action, data) => {
     if (caller !== frame.contentWindow || !gate.classList.contains('hidden') || !accessToken) throw Error('Open the catalog from the portal.');
     if (action === 'portalAccess') {
