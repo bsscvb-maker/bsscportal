@@ -1,0 +1,20 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const fs=require('node:fs');
+const path=require('node:path');
+const env=vm.createContext({});
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../staged/portal-member-access-policy.gs'),'utf8'),env);
+const identity={verified:true,revoked:false,emailVerified:true,uid:'test-member',email:'member@example.invalid',authTime:200};
+const registry=[{uid:'test-member',email:'member@example.invalid',status:'active',setupComplete:true,emailOwnershipVerified:true,minimumAuthTime:100}];
+const roster=[{email:'member@example.invalid',status:'Active'}];
+const config={mode:'pilot',pilotUids:['test-member']};
+function check(i=identity,r=registry,m=roster,c=config){return JSON.parse(JSON.stringify(env.portalMemberAccess_(i,r,m,c)));}
+test('standalone active member has no training prerequisite and cannot grant admin role',()=>{assert.deepEqual(check({...identity,role:'admin'},[{...registry[0],role:'admin'}],[{...roster[0],membershipType:'President',dues:'Paid'}]),{allowed:true,role:'member'});});
+test('closed is default, pilot is singular and unbounded member mode is denied',()=>{for(const c of [{},{mode:'closed'},{mode:'pilot',pilotUids:[]},{mode:'pilot',pilotUids:['test-member','other']},{mode:'all'},{mode:'members'}])assert.equal(check(identity,registry,roster,c).allowed,false);});
+test('unverified or revoked token and unverified email rejected',()=>{for(const change of [{verified:false},{revoked:true},{revoked:undefined},{emailVerified:false},{uid:''},{email:'other@example.invalid'}])assert.equal(check({...identity,...change}).allowed,false);});
+test('accounts not activated, setup complete or email verified are rejected',()=>{for(const change of [{status:'suspended'},{status:'pending'},{setupComplete:false},{emailOwnershipVerified:false},{minimumAuthTime:201}])assert.equal(check(identity,[{...registry[0],...change}]).allowed,false);});
+test('duplicate email or UID and mismatched account rejected',()=>{for(const r of [[...registry,...registry],[...registry,{...registry[0],uid:'other'}],[{...registry[0],email:'other@example.invalid'}],[{...registry[0],uid:'other'}]])assert.equal(check(identity,r).allowed,false);});
+test('inactive, suspended, prospective, absent or duplicate roster entries rejected',()=>{for(const m of [[],...['Suspended','Prospect','Archived','Inactive','Pending'].map(status=>[{...roster[0],status}]),[...roster,{...roster[0],status:'inactive'}]])assert.equal(check(identity,registry,m).allowed,false);});
+test('membership is evaluated on every decision, including year turnover and removal',()=>{assert.equal(check().allowed,true);assert.equal(check(identity,registry,[]).allowed,false);assert.equal(check(identity,registry,[{...roster[0],status:'Inactive'}]).allowed,false);});
+test('missing account revocation timestamp and invalid authentication timestamp fail closed',()=>{assert.equal(check({...identity,authTime:undefined}).allowed,false);assert.equal(check(identity,[{...registry[0],minimumAuthTime:undefined}]).allowed,false);});
