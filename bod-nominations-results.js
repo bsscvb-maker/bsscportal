@@ -4,8 +4,9 @@
   else root.BSSCBodNominations = api;
 })(typeof window === 'undefined' ? globalThis : window, function () {
   'use strict';
-  const SHEET = 'BOD Nominations 2027';
-  let selectedYear=2027, discoveredSheets=[];
+  const ACTIVE_ELECTION_YEAR = 2027;
+  const SHEET = 'BOD Nominations '+ACTIVE_ELECTION_YEAR;
+  let selectedYear=ACTIVE_ELECTION_YEAR, discoveredSheets=[];
   function selectYear(value){selectedYear=yearSheets(value).year;return load();}
   function yearSheets(year) {
     year=Number(year);
@@ -13,10 +14,11 @@
     return {year,nominations:'BOD Nominations '+year,candidates:'BOD Candidates '+year,audit:'BOD Nomination Changes '+year};
   }
   function availableYears(sheets=[]) {
-    const years=new Set();
+    // The active election is known even before an archive view loads sheet metadata.
+    const years=new Set([ACTIVE_ELECTION_YEAR]);
     Object.keys((typeof window!=='undefined'?window:globalThis).BSSCBodElectionHistoryData||{}).forEach(year=>years.add(Number(year)));
     sheets.forEach(entry=>{const match=/^BOD Nominations (20[0-9]{2}|2100)$/.exec(entry.properties?.title||'');if(match)years.add(Number(match[1]));});
-    return [...years].filter(year=>Number.isInteger(year)&&year<=2027).sort((a,b)=>b-a);
+    return [...years].filter(year=>Number.isInteger(year)&&year<=ACTIVE_ELECTION_YEAR).sort((a,b)=>b-a);
   }
   function yearSelector(year,years) {
     return `<label class="bod-year-picker">Board service year <select data-bod-year aria-label="Board service year">${years.map(value=>`<option value="${value}" ${value===year?'selected':''}>${value}</option>`).join('')}</select></label>`;
@@ -1205,7 +1207,7 @@
       if (!active()) return;
       const sourceUrl='https://docs.google.com/spreadsheets/d/'+MEMBERSHIP_SPREADSHEET_ID+'/edit'+(sheet?'#gid='+sheet.properties.sheetId:'');
       const updatedAt = new Date().toLocaleString('en-US',{timeZone:'America/New_York',timeZoneName:'short'});
-      target.innerHTML=(year==='2027'?"<section class=\"workspace-card\" aria-labelledby=\"bod-2027-result-title\"><h2 id=\"bod-2027-result-title\">2027 Board Election Results</h2><p><strong>Voting closed</strong> on <time datetime=\"2026-12-01T19:00:00-05:00\">December 1, 2026 at 7:00 p.m. Eastern</time>.</p><h3>Elected Directors</h3><ul><li><strong>Austin Reiter</strong> · Director Seat 2</li><li><strong>Toni Biffle</strong> · Director Seat 3</li></ul><p>Their terms begin when the December 29, 2026 Board meeting adjourns.</p></section>":'')+(typeof notice==='string'?'<p class="bod-admin-toast" role="status">'+html(notice)+'</p>':'')+(admin?electionCards():'')+'<div data-bod-nomination-content '+(admin?'hidden':'')+'>'+markup(model,updatedAt,sourceUrl,admin,year,availableYears(metadata.sheets),ADMIN_EMAILS.includes(actor),metadata.properties?.timeZone)+'</div>'+(admin?invitationPanel(year)+'<div data-bod-history-content hidden>'+historyMarkup(history)+'</div>':'')+(adminError?'<p class="bod-results-note" role="alert">Results are available, but administrative controls could not load: '+html(adminError)+'</p>':'');
+      target.innerHTML=(year===2027?"<section class=\"workspace-card\" aria-labelledby=\"bod-2027-result-title\"><h2 id=\"bod-2027-result-title\">2027 Board Election Results</h2><p><strong>Voting closed</strong> on <time datetime=\"2026-12-01T19:00:00-05:00\">December 1, 2026 at 7:00 p.m. Eastern</time>.</p><h3>Elected Directors</h3><ul><li><strong>Austin Reiter</strong> · Director Seat 2</li><li><strong>Toni Biffle</strong> · Director Seat 3</li></ul><p>Their terms begin when the December 29, 2026 Board meeting adjourns.</p></section>":'')+(typeof notice==='string'?'<p class="bod-admin-toast" role="status">'+html(notice)+'</p>':'')+(admin?electionCards():'')+'<div data-bod-nomination-content '+(admin?'hidden':'')+'>'+markup(model,updatedAt,sourceUrl,admin,year,availableYears(metadata.sheets),ADMIN_EMAILS.includes(actor),metadata.properties?.timeZone)+'</div>'+(admin?invitationPanel(year)+'<div data-bod-history-content hidden>'+historyMarkup(history)+'</div>':'')+(adminError?'<p class="bod-results-note" role="alert">Results are available, but administrative controls could not load: '+html(adminError)+'</p>':'');
       status.textContent='BOD Nominations '+year+' · '+model.submissions.length+' member submission'+(model.submissions.length===1?'':'s');
       target.querySelector('[data-bod-refresh]').addEventListener('click',()=>load(undefined,'nominations'));
       target.querySelector('[data-bod-year]').addEventListener('change',event=>{selectedYear=yearSheets(event.target.value).year;load();});
